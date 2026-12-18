@@ -124,10 +124,20 @@ sudo ~/rktools/flashtool/flash.x86_64 UF ~/ohos7/out/orangepi_5b/packages/phone/
 
 ---
 
-## 5. 详细文档与致谢
+## 5. 参考仓库与致谢（References & Acknowledgments）
+
+本项目的完成离不开以下上游开源社区与参考仓库的底座工作，特此列出完整参考来源并致以诚挚感谢：
+
+| 上游组织 / 社区 | 参考仓库 | 分支 / 基线 | 在本项目中的作用 |
+| :--- | :--- | :--- | :--- |
+| **OpenHarmony 官方** | [openharmony/manifest](https://gitcode.com/openharmony/manifest) | `OpenHarmony-v7.0-Release` (`2cf9dc1e`) | OpenHarmony 7.0 标准系统主干代码、构建框架、ArkWebCore、SystemUI 与 `dayu210`（RK3588）官方参考配置 |
+| **OpenHarmony 官方** | [openharmony/device_soc_rockchip](https://gitcode.com/openharmony/device_soc_rockchip) | `master` (`0aa6ba1`) | 提供 OH 7.0 `rk3588` Display VDI (`display_device`) 协议接口实现参考，用于升级 `rk3588s` 显示合成层 |
+| **OpenHarmony-DG 社区** | [OpenHarmony-DG/device_board_orangepi](https://gitee.com/OpenHarmony-DG/device_board_orangepi) | `OpenHarmony-6.0-Beta1` (`ea1d42e`) | Orange Pi 5B 板级工程底座（`device_board_orangepi` 仓上游基线） |
+| **OpenHarmony-DG 社区** | [OpenHarmony-DG/vendor_orangepi](https://gitee.com/OpenHarmony-DG/vendor_orangepi) | `OpenHarmony-6.0-Beta1` (`f4f0aaa`) | Orange Pi 5B 产品配置、预装列表与 HDF 配置底座（`vendor_orangepi` 仓上游基线） |
+| **OpenHarmony-DG 社区** | [OpenHarmony-DG/device_soc_rockchip](https://gitee.com/OpenHarmony-DG/device_soc_rockchip) | `OpenHarmony-6.0-Beta1` | 提供 `rk3588s` SoC 目录、闭源 Mali-G610 GPU 驱动（`libmali-g610-ohos.so`）、MPP/OMX 硬件编解码底座 |
+| **ohos-porting-communities** | [ohos-porting-communities/linux_5.10_opi](https://gitcode.com/ohos-porting-communities/linux_5.10_opi) | `OpenHarmony-6.0-Beta1` (`1c5178c0a`) | 带 OpenHarmony 补丁（`CONFIG_ACCESS_TOKENID`、Binder 扩展、HMDFS）的香橙派 Linux 5.10 内核底座（`linux_5.10_opi` 仓上游基线） |
+| **ohos-porting-communities** | [ohos-porting-communities/rktools](https://gitcode.com/ohos-porting-communities/rktools) | `OpenHarmony-6.1-RK-LTS` (`d79f606`) | 提供 Rockchip `afptool`、`rkImageMaker` 与跨平台 Maskrom 烧录工具 `flash.x86_64` |
+| **Orange Pi 官方（迅龙）** | [orangepi-xunlong/linux-orangepi](https://github.com/orangepi-xunlong/linux-orangepi) | `orange-pi-5.10-rk3588` | Orange Pi 5B RK3588S 硬件 BSP、设备树与外设驱动参考 |
 
 - 详细排障记录、增量编译方法（含 Mini-Ninja 44 秒速编技巧）、串口调优实录请阅读：[docs/HANDOVER_AND_ISSUES.md](docs/HANDOVER_AND_ISSUES.md)
-- 致谢上游社区仓库：
-  - [OpenHarmony](https://gitcode.com/openharmony) (`OpenHarmony-v7.0-Release`)
-  - [OpenHarmony-DG](https://gitee.com/OpenHarmony-DG) (`device_board_orangepi` / `vendor_orangepi` / `device_soc_rockchip`)
-  - [ohos-porting-communities](https://gitcode.com/ohos-porting-communities) (`linux_5.10_opi` / `rktools`)
+- 所有原仓库的开源协议与版权声明均按各自仓库保持不变。
