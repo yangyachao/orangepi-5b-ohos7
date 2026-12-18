@@ -1,0 +1,133 @@
+# Orange Pi 5B — OpenHarmony 7.0 (`OpenHarmony-v7.0-Release`) 完整适配工程
+
+将 **OpenHarmony 7.0 (`OpenHarmony-v7.0-Release`)** 标准系统（Standard System, `arm64`）完整移植并真机点亮到 **Orange Pi 5B（香橙派 5B，RK3588S）** 的多仓库工程、补丁集、定制系统应用与打包脚本。
+
+> **硬件实测平台**：Orange Pi 5B U4 V1.1（RK3588S 4×A76 + 4×A55 + Mali-G610 GPU，16 GiB LPDDR4X，128 GB eMMC，AP6275P Wi-Fi 6 / Bluetooth）
+
+---
+
+## 1. 真机验证通过功能清单
+
+| 模块 / 功能 | 状态 | 说明 |
+| :--- | :---: | :--- |
+| **冷启动 & 1080p HDMI 桌面** | ✅ | 约 11.6~14s 冷启动进入桌面，Mali-G610 GPU 硬件加速 |
+| **自定义开机画面** | ✅ | 凯泉 \| OpenHarmony 联合 Logo（`brand.ppm` 单图居中，无 8 只小企鹅）+ 图片序列开机动画 |
+| **显示零闪屏 & 鼠标指针** | ✅ | 同步 DRM Atomic Commit + 全图层 Mali-G610 合成 + `DRM_MODE_CONNECTED` 过滤修复 HDMI `screenId=0` |
+| **USB 触控屏（ILITEK-TP）** | ✅ | 点击、滑动、多点交互正常 |
+| **锁屏 & 秒醒** | ✅ | 拦截 BL31 S3 深度休眠 PLL 死锁，电源键 / 触控 / 鼠标均可稳定唤醒 |
+| **AP6275P Wi-Fi 6** | ✅ | 完整打通 OH 7.0 HDI Chip 2.0 + nl80211 原生 `libwifi_hal_default.z.so`，扫描 & 联网正常 |
+| **蓝牙 / BLE HID** | ✅ | `blue_host` + `bluetooth_service` + 设置页 BLE HID 键鼠扫描支持 |
+| **浏览器（ArkWebCore）** | ✅ | 修正预装配置为 `com.ohos.arkwebcore`，ArkWeb 渲染引擎正常加载，HTTPS 返回 200 |
+| **联网校时 & 状态栏时间** | ✅ | `ntp.aliyun.com` / `ntp.tencent.com` / `1.cn.pool.ntp.org` 三源 NTP 校时 + 状态栏整分钟自动刷新 |
+| **横屏下拉控制中心 & 导航栏** | ✅ | 1080p 横屏响应式布局（960vp 居中、双列无线卡片、4~6 列快捷键）+ 三键/手势导航切换 |
+| **横屏虚拟键盘（KikaInput）** | ✅ | 参考平板横屏布局重做（百分比宽度、四排 60vp 键帽、324vp 面板、光标左右移动） |
+| **有线网卡 (`eth0`) & 系统版本** | ✅ | `rk_gmac-dwmac` 正常 UP；设置 → 关于设备显示 `OpenHarmony 7.0.0.38` |
+
+---
+
+## 2. 多仓库结构说明
+
+由于 OpenHarmony 7.0 完整树约 100 GB，本适配工程采用标准多仓拆分架构（均在 `OpenHarmony-v7.0-Release` 分支维护）：
+
+| 仓库 | 地址 | 说明 |
+| :--- | :--- | :--- |
+| **主入口 & 补丁仓（本仓）** | https://github.com/yangyachao/orangepi-5b-ohos7 | OH 7.0 上游仓补丁集（`patches/`）、SoC 显示/USB Overlay（`overlays/`）、重编签名 HAP 与开机动画（`prebuilt/`）、一键装配与打包脚本（`scripts/`）、完整排障文档（`docs/`） |
+| **板级仓 (`device/board/orangepi`)** | https://github.com/yangyachao/device_board_orangepi | Orange Pi 5B 板级配置、内核构建脚本、`brand.ppm` / `logo.bmp`、NTP/存储配置、定制 `SystemUI-DropdownPanel.hap` & `SystemUI-NavigationBar.hap` |
+| **产品仓 (`vendor/orangepi`)** | https://github.com/yangyachao/vendor_orangepi | `config.json`、Wi-Fi HDI Chip 2.0 `device_info.hcs`、`power_config`、`preinstall-config`（ArkWebCore/权限）、`security_config`、`bootanimation_custom_config.json` |
+| **Linux 5.10 内核仓 (`kernel/linux/linux-5.10_rockchip`)** | https://github.com/yangyachao/linux_5.10_opi | 基于 `ohos-porting-communities/linux_5.10_opi`，适配 OH 7.0 `access_tokenid.c`、6 个 OH 7.0 公共内核模块、`drm_gem_fb_prepare_fb` 空指针守卫、eMMC 固定 `mmc0` 别名与 Clang 15+ 编译修复 |
+
+---
+
+## 3. 目录结构（本仓）
+
+```text
+orangepi-5b-ohos7/
+├── README.md
+├── docs/
+│   └── HANDOVER_AND_ISSUES.md        # 完整编译、真机点亮、串口排障与修复实录
+├── patches/
+│   ├── 01_build/                     # OH 7.0 构建白名单、deps_guard、taihe、hdc、toybox、libjpeg-turbo
+│   ├── 02_system/                    # libselinux Double-Free、selinux_adapter、appspawn、time_service、storage_service
+│   ├── 03_drivers_hal/               # rk3588s Display VDI (OH 7.0)、power_interface_impl、wifi scan、bluetooth BLE HID
+│   └── 04_apps_ui/                   # SystemUI (控制中心/状态栏)、KikaInput 平板键盘、prebuilt_hap BUILD.gn
+├── overlays/
+│   ├── device/soc/rockchip/          # rk3588s Display VDI (OH 7.0 同步+防闪屏+screenId=0) & USB HAL
+│   └── kernel/linux/patches/         # orangepi_5b_patch/hdf.patch
+├── prebuilt/
+│   ├── hap/                          # 签名后的 SystemUI-StatusBar.hap & kikaInput.hap
+│   └── graphic/                      # 凯泉 | OpenHarmony 开机动画 bootpic.zip & bootvideo.mp4
+└── scripts/
+    ├── setup.sh                      # 一键拉取 3 个子仓 + 上游 rk3588s SoC 并合入全部补丁与 Overlay
+    ├── pack_update_img.sh            # Rockchip 官方单文件 update.img 打包与反向解包 SHA256 校验脚本
+    └── hap-build/                    # macOS DevEco Studio / Hvigor 系统应用重编配置与脚本
+```
+
+---
+
+## 4. 快速复现与编译指南
+
+### 4.1 拉取 OpenHarmony 7.0 官方基线源码
+
+```bash
+mkdir -p ~/ohos7 && cd ~/ohos7
+repo init -u https://gitcode.com/openharmony/manifest.git -b refs/tags/OpenHarmony-v7.0-Release --no-repo-verify
+repo sync -c -j8
+repo forall -c 'git lfs pull'
+bash build/prebuilts_download.sh
+```
+
+### 4.2 一键装配 Orange Pi 5B 子仓与全部补丁
+
+```bash
+git clone https://github.com/yangyachao/orangepi-5b-ohos7.git ~/orangepi-5b-ohos7
+bash ~/orangepi-5b-ohos7/scripts/setup.sh ~/ohos7
+```
+
+`setup.sh` 会自动完成：
+1. 克隆 `device_board_orangepi`、`vendor_orangepi`、`linux_5.10_opi` 到 `~/ohos7` 对应位置；
+2. 拉取上游 `OpenHarmony-DG/device_soc_rockchip` 中的 `rk3588s/`（含闭源 Mali-G610 驱动），并覆盖本仓 OH 7.0 显示与 USB HAL；
+3. 按序应用 `patches/` 下的全部补丁，并放置定制 `SystemUI-StatusBar.hap`、`kikaInput.hap` 及开机动画资源。
+
+### 4.3 构建镜像
+
+推荐使用官方 OpenHarmony Docker/Podman 构建容器（Linux 宿主若开启 SELinux，请加 `--security-opt label=disable`）：
+
+```bash
+# 1. 前置构建 ohos-sdk（启用 WebView/ArkWeb 必需）
+./build.sh --product-name ohos-sdk --ccache
+
+# 2. 全量构建 Orange Pi 5B 镜像
+./build.sh --product-name orangepi_5b --ccache
+```
+
+构建完成后，分区散包位于 `out/orangepi_5b/packages/phone/images/`。
+
+### 4.4 封装 Rockchip 单文件 `update.img` 并烧录 eMMC
+
+```bash
+# 需要 https://gitcode.com/ohos-porting-communities/rktools.git
+bash ~/orangepi-5b-ohos7/scripts/pack_update_img.sh \
+  ~/ohos7/out/orangepi_5b/packages/phone/images \
+  ~/ohos7/out/orangepi_5b/packages/phone/release \
+  ~/rktools
+```
+
+开发板按住 `MaskROM` 键通过 Type-C 连接主机后烧录：
+
+```bash
+sudo ~/rktools/flashtool/flash.x86_64 LD
+# 首次从 Armbian/Linux 切换过来建议先整盘擦除 eMMC：
+# sudo ~/rktools/flashtool/flash.x86_64 DB ~/ohos7/out/orangepi_5b/packages/phone/images/MiniLoaderAll.bin
+# sudo ~/rktools/flashtool/flash.x86_64 EF ~/ohos7/out/orangepi_5b/packages/phone/release/update.img
+sudo ~/rktools/flashtool/flash.x86_64 UF ~/ohos7/out/orangepi_5b/packages/phone/release/update.img
+```
+
+---
+
+## 5. 详细文档与致谢
+
+- 详细排障记录、增量编译方法（含 Mini-Ninja 44 秒速编技巧）、串口调优实录请阅读：[docs/HANDOVER_AND_ISSUES.md](docs/HANDOVER_AND_ISSUES.md)
+- 致谢上游社区仓库：
+  - [OpenHarmony](https://gitcode.com/openharmony) (`OpenHarmony-v7.0-Release`)
+  - [OpenHarmony-DG](https://gitee.com/OpenHarmony-DG) (`device_board_orangepi` / `vendor_orangepi` / `device_soc_rockchip`)
+  - [ohos-porting-communities](https://gitcode.com/ohos-porting-communities) (`linux_5.10_opi` / `rktools`)

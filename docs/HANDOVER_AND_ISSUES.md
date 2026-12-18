@@ -1,0 +1,319 @@
+# Orange Pi 5B 适配 OpenHarmony 7.0 问题报告与技术交接文档
+
+> **最后更新**：2026-12-18 14:13 (UTC+8)  
+> **交接对象**：Astra / 后续接手工程师  
+> **关联思源笔记**：笔记本 `Orange Pi 5B OpenHarmony 7.0 编译与适配全指南`（ID: `20261218081828-ff2b73v`，共 8 篇文档，已同步至最新状态）
+
+---
+
+> **最新验收见第 8 节。** 第 1 至 7 节保留 13:52 交接基线，涉及开机画面、控制中心、WebView 和镜像版本的状态以第 8 节为准。
+
+## 1. 项目概览与当前状态（刷写前）
+
+### 1.1 目标硬件
+- **开发板**：Orange Pi 5B U4 V1.1
+- **SoC**：Rockchip RK3588S（4×A76 + 4×A55 + Mali-G610 GPU）
+- **内存 / 存储**：16 GiB LPDDR4X @ 2112 MHz / 128 GB 板载 eMMC
+- **无线模块**：板载 AP6275P（PCIe Wi-Fi 6 + UART 蓝牙）
+- **实测外设**：
+  - 1080p HDMI 物理触控显示器（USB 触控 `ILITEK ILITEK-TP`）
+  - 2.4G 无线键鼠（`MOSART Semi. 2.4G Keyboard Mouse`）
+  - CH340G USB-TTL 调试串口（1500000 8N1，连接至编译机 `/dev/ttyUSB1`）
+
+### 1.2 当前进展总览（Status Matrix）
+
+| 模块 / 功能 | 当前状态 | 实测验证说明 |
+| :--- | :--- | :--- |
+| 系统冷启动 & 1080p HDMI 桌面 | **已真机验证通过** | 约 11.6~14s 冷启动进入 1080p 桌面，Mali-G610 GPU 加速 + WebView 正常 |
+| USB 触摸屏（`ILITEK-TP`） | **已真机验证通过** | 接好触控线启动后，滑动、点击、开应用正常 |
+| 触控开应用 / 移动鼠标防闪屏 | **已真机验证通过** | `hdi_drm_composition.cpp` 恢复同步提交 `DRM_MODE_ATOMIC_ALLOW_MODESET` + 全图层统一 `COMPOSITION_CLIENT` |
+| 鼠标指针显示与平滑移动 | **已真机验证通过** | `drm_device.cpp:217` 恢复 `DRM_MODE_CONNECTED` 过滤，HDMI 拿回 `screenId=0`，指针显示平滑 |
+| 锁屏 & 电源键 / 触控 / 鼠标唤醒 | **已真机验证通过** | `power_interface_impl.cpp` 拦截 BL31 S3 深度休眠死锁 + `power_config` 调优 |
+| 设置 → 关于设备 软件版本号 | **已真机验证通过** | 已修正为 `OpenHarmony 7.0.0.38`（原为 `5.0.2.126`） |
+| **AP6275P Wi-Fi 扫描与连接** | **已真机验证通过** | 打通 OH 7.0 HDI Chip 2.0 + `libwifi_hal_default.z.so`（nl80211），实测扫出 **23 个热点** 且用户确认 Wi-Fi 连接正常 |
+| 有线网卡（`eth0`） | **已验证 UP** | `rk_gmac-dwmac` 正常识别并 `UP` |
+| **自定义开机画面（凯泉 \| OpenHarmony）** | **未生效（仍显示 8 只小企鹅）** | 已生成素材并刷入 `resource.img`/`boot_linux.img`/`system.img`，但实机仍见 8 只小企鹅，详见 **5.2 节 #14**（已锁定两个重点排查点） |
+| **下拉控制中心横屏比例异常** | **根因已定位，待重编 HAP** | 预置竖屏 `SystemUI-DropdownPanel.hap` 硬编码 `720` 基准宽度导致 1080p 横屏放大 `2.67×`，详见 **5.2 节 #15** |
+| 蓝牙搜索较慢 | **已工作，待硬件/参数观察** | `blue_host` + `bluetooth_service` 每秒可扫出 15+ 条 BLE 广播，见 **5.3 节** |
+| USB Type-C OTG `hdc` | **待排查（可选）** | `fc000000.usb` 已绑定 gadget (`0x2207:0x5000`)，需排查 `&u2phy0_otg` VBUS 检测 |
+| 最终单文件 `update.img` 整包 | **待开机画面等收尾后统一封版** | 封版前记得先移出 `packages/phone/system/etc/graphic/*.orig` 再重打干净的 `system.img` |
+
+---
+
+## 2. 源码仓库与版本基线
+
+所有源码均部署在编译主机 **`yyc-pc`**（`ssh yyc-pc`，用户名 `kaiquan`，需 sudo 权限，Fedora Linux 45）的 `/home/kaiquan/ohos7/` 目录下：
+
+| 组件 | 本地路径（`yyc-pc`） | 上游仓库地址 | 分支 / Commit / 备注 |
+| :--- | :--- | :--- | :--- |
+| **OpenHarmony 主仓 Manifest** | `~/ohos7/.repo/manifests` | `https://gitcode.com/openharmony/manifest.git` | Tag: `OpenHarmony-v7.0-Release` (`2cf9dc1e`) |
+| **Orange Pi 5B Board** | `~/ohos7/device/board/orangepi` | `https://gitee.com/OpenHarmony-DG/device_board_orangepi.git` | `ea1d42e` (`update version 5.0.2.126`) |
+| **Orange Pi 5B Vendor** | `~/ohos7/vendor/orangepi` | `https://gitee.com/OpenHarmony-DG/vendor_orangepi.git` | `f4f0aaa` (`update install_list.json`) |
+| **Rockchip SoC** | `~/ohos7/device/soc/rockchip` | `https://gitcode.com/openharmony/device_soc_rockchip` | `0aa6ba1` (`!448 merge master into master`)；`rk3588s/` 引自 OpenHarmony-DG，其 `hardware/display/src/display_device/` 已升级为 OH 7.0 `rk3588` 协议（原版备份在 `display_device.orig/`） |
+| **Orange Pi 5B Linux 5.10 内核** | `~/ohos7/kernel/linux/linux-5.10_rockchip` | `https://gitcode.com/ohos-porting-communities/linux_5.10_opi.git` | `1c5178c0a` (`update`)；原纯上游内核备份在 `~/ohos7/kernel/linux/linux-5.10_rockchip.upstream_backup` |
+| **Rockchip 刷机与整包工具** | `~/rktools` | `https://gitcode.com/ohos-porting-communities/rktools.git` | `d79f606`（含 `flashtool/flash.x86_64`、`afptool` v2.31、`rkImageMaker` v2.30、`mk_update_img.sh`） |
+| **凯泉 Logo 原始素材** | 本机 Mac ``<brand-media-dir>/`` | 本地项目 `iws-oh` | `logo.png` + `openharmony.png`；合成脚本与预览图保存在对话 scratch 目录 ``<bootlogo-work-dir>`` |
+
+> **关键约定**：在 `yyc-pc` 上修改的源码/配置文件均保留了 `.orig`（或 `.oh7.orig`）原始备份，方便 `diff -u` 审计或回滚。**注意**：`packages/phone/system/etc/graphic/` 下目前残留了 `bootpic.zip.orig` 与 `bootvideo.mp4.orig`，正式封版重打 `system.img` 前请先移到 staging 目录外（如 `~/ohos7/out/orangepi_5b/backup_graphic/`）。
+
+---
+
+## 3. 编译环境与快速增量编译/打包方法
+
+### 3.1 容器与编译宿主信息
+- **宿主**：`yyc-pc`（Fedora Linux 45，Podman，SELinux 开启 -> 运行容器**必须**加 `--security-opt label=disable`）
+- **构建容器镜像**：`localhost/ohos7-builder:latest`
+- **重要避坑原则**：
+  1. **绝对不要**轻易跑全量 `./build.sh`（耗时极长），也**不要**跑 `gn gen --check=system`（会扫描 10 万+ 头文件耗 4 分钟且在第三方 curl/musl 报错）。
+  2. 如果修改了 `args.gn` / `config.json` 并运行了 `gn gen out/orangepi_5b`（不带 `--check=system`，约 25s），直接运行 `ninja` 可能会因传递性 `.stamp` / `||` order-only 依赖触发重建 13,890 个无关的 `es2panda_lib` 宿主目标！
+     - **Mini-Ninja 加速技巧（已实战验证，44 秒编完 81 个 Wi-Fi 目标）**：在 `/tmp/mini_build/build.ninja` 中只引入 `out/orangepi_5b/build.ninja` 的 `pool` 定义、`toolchain.ninja` 顶层 `rule`、以及目标 `.ninja` 文件（剥离无关 `.stamp` 与 `||` order-only 依赖），直接 `-C out/orangepi_5b -f /tmp/mini_build/build.ninja` 定点编出目标 `.so`！
+
+### 3.2 定点增量编译 `.so` 并重打包 `vendor.img` / `system.img`（约 10~20 秒）
+
+```bash
+podman run --rm --security-opt label=disable \
+  -v /home/kaiquan/ohos7:/home/openharmony \
+  -w /home/openharmony \
+  localhost/ohos7-builder:latest bash -c '
+set -e
+# 1. 定点编译目标（按需替换）
+/home/openharmony/prebuilts/build-tools/linux-x86/bin/ninja -w dupbuild=warn -C out/orangepi_5b -j16 \
+  hdf/rockchip_products/libdisplay_composer_vendor.z.so \
+  hdf/rockchip_products/libdisplay_composer_vdi_impl.z.so \
+  hdf/drivers_peripheral_power/libpower_interface_service_1.3.z.so
+
+# 2. 同步产物到 staging 目录（示例）
+cp -a out/orangepi_5b/hdf/rockchip_products/libdisplay_composer_vendor.z.so \
+      out/orangepi_5b/hdf/rockchip_products/libdisplay_composer_vdi_impl.z.so \
+      out/orangepi_5b/hdf/drivers_peripheral_power/libpower_interface_service_1.3.z.so \
+      out/orangepi_5b/packages/phone/vendor/lib64/
+
+cd /home/openharmony/out/orangepi_5b
+
+# 3. 重打包 vendor.img (~4s)
+/usr/bin/env ../../build/ohos/images/build_image.py \
+  --depfile gen/build/ohos/images/phone_vendor_image.d \
+  --image-name vendor --input-path packages/phone/vendor \
+  --image-config-file ../../build/ohos/images/mkimage/vendor_image_conf.txt \
+  --device-image-config-file packages/imagesconf/vendor_image_conf.txt \
+  --output-image packages/phone/images/vendor.img \
+  --target-cpu arm64 --build-variant root \
+  --build-image-tools-path clang_x64/thirdparty/e2fsprogs clang_x64/thirdparty/f2fs-tools ../../third_party/e2fsprogs/prebuilt/host/bin ../../build/ohos/images/mkimage
+
+# 4. 重打包 system.img (~5s)
+/usr/bin/env ../../build/ohos/images/build_image.py \
+  --depfile gen/build/ohos/images/phone_system_image.d \
+  --image-name system --input-path packages/phone/system \
+  --image-config-file ../../build/ohos/images/mkimage/system_image_conf.txt \
+  --device-image-config-file packages/imagesconf/system_image_conf.txt \
+  --output-image packages/phone/images/system.img \
+  --target-cpu arm64 --build-variant root \
+  --build-image-tools-path clang_x64/thirdparty/e2fsprogs clang_x64/thirdparty/f2fs-tools ../../third_party/e2fsprogs/prebuilt/host/bin ../../build/ohos/images/mkimage
+'
+```
+
+### 3.3 快速重编内核（`boot_linux.img` + `resource.img`，约 19 秒）
+
+```bash
+podman run --rm --security-opt label=disable \
+  -v /home/kaiquan/ohos7:/home/openharmony \
+  -w /home/openharmony/out/orangepi_5b \
+  localhost/ohos7-builder:latest bash \
+  /home/openharmony/device/board/orangepi/orangepi_5b/kernel/rebuild_kernel.sh \
+  /home/openharmony/out/orangepi_5b \
+  /home/openharmony/out/orangepi_5b/packages/phone/images \
+  /home/openharmony/device/board/orangepi/orangepi_5b \
+  vendor/orangepi/orangepi_5b \
+  /home/openharmony orangepi orangepi_5b orangepi enable_ramdisk
+```
+
+### 3.4 单独重编 `hdf_default.hcb`（当修改 `vendor/orangepi/orangepi_5b/hdf_config/uhdf/device_info.hcs` 时）
+使用预置/编出的 `hc-gen` 工具将 `hdf_config/uhdf/hdf.hcs` 编译为 `packages/phone/vendor/etc/hdfconfig/hdf_default.hcb`，再重打包 `vendor.img`。
+
+### 3.5 官方单文件 `update.img` 整包重打包（收尾封版时执行）
+使用 `~/rktools` 中的 `afptool` + `rkImageMaker -RK3588`（参考思源笔记文档 `05`）打包 `~/ohos7/out/orangepi_5b/packages/phone/images/` 下全部分区至 `~/ohos7/out/orangepi_5b/packages/phone/release/update.img`，并用 `rkImageMaker -unpack` + `afptool -unpack` 反向逐分区比对 SHA256。
+
+---
+
+## 4. 刷机与串口实时排障方法论
+
+### 4.1 硬件调试串口（CH340G，1500000 8N1）
+- **设备节点**：`yyc-pc` 上当前为 **`/dev/ttyUSB1`**（如重新插拔可能变回 `/dev/ttyUSB0`，先 `ls -la /dev/ttyUSB*` 确认，需 `sudo chmod 666 /dev/ttyUSB1`）。
+- **后台无阻塞采集进程**：`/tmp/op5b_serial_reader.py`（PID 存于 `/tmp/op5b_serial.pid`），持续把串口原始流写入 `/tmp/op5b_serial_log.txt`。
+  - **注意**：不要使用 `pkill -f` 杀串口脚本（易误杀 SSH 自身），统一通过 `/tmp/op5b_serial.pid` 管理。
+- **串口交互技巧**：
+  - OpenHarmony 默认 `ttyFIQ0` 控制台需要发送回车 `\n` 激活 `console` 服务（`# ` 提示符）。
+  - 向串口发送命令并截取干净输出：记录发送前 `/tmp/op5b_serial_log.txt` 的字节偏移，写入命令并等待 1.5~2s 后从偏移处读取新增内容（检索重启后的日志需用 `grep -a`）。
+
+### 4.2 Maskrom 单分区热刷（无需擦除 `userdata`）
+开发板进入 Maskrom 模式（按住板上 `MaskROM` 键插 Type-C 数据线到 `yyc-pc`）后：
+```bash
+FLASH=/home/kaiquan/rktools/flashtool/flash.x86_64
+IMG=/home/kaiquan/ohos7/out/orangepi_5b/packages/phone/images
+
+sudo "$FLASH" LD                          # 确认 Vid=0x2207, Pid=0x350b Mode=Maskrom
+sudo "$FLASH" DB "$IMG/MiniLoaderAll.bin" # 加载 Loader
+# 按需选择以下分区热刷：
+sudo "$FLASH" DI -resource "$IMG/resource.img"
+sudo "$FLASH" DI -boot_linux "$IMG/boot_linux.img"
+sudo "$FLASH" DI -vendor "$IMG/vendor.img"
+sudo "$FLASH" DI -system "$IMG/system.img"
+: > /tmp/op5b_serial_log.txt
+sudo "$FLASH" RD                          # 自动复位重启
+```
+- 单刷 `vendor.img`（256 MB）仅需约 **11~12 秒**；刷 `resource` + `boot_linux` + `system` 约 **55~65 秒**。
+
+### 4.3 本次实战沉淀的高效排障手法
+1. **57s `sysrq` 重启抢救法**：在 `bootevent.samgr.ready`（约 `t=6s`）立刻发 `\n` 唤醒串口 `console`，抢在 4 次崩溃触发 `DoRebootPanic` 前读 `/data/log/faultlog/faultlogger/cppcrash-*`。
+2. **精准域级 `hilog` 抓取**：`hilog -r` 清缓冲 -> `hilog -b D -D <domain>` 临时开 Debug（如 `0xD002804` PointerDrawingManager、`0xD001406` RenderService、`0xD001560` WifiFrameWork）-> 触发动作（或用 `/system/bin/uinput -M -m 640 480` 模拟鼠标）-> `hilog -x | grep ...` 精准抓取 -> 恢复 `-b I`。
+3. **`hidumper` 注意事项**：在串口 `uid=0` 下直接执行 `hidumper -s 1120` 会返回 `request error`，优先使用 `hilog -x`、`param get`、`ps -ef`、`ifconfig -a`、`/proc/bus/input/devices`。
+
+---
+
+## 5. 完整问题报告与根因/修复清单
+
+### 5.1 已解决并真机验证通过的问题（#1 ~ #13）
+
+| # | 问题现象 | 根因定位 | 修复方案与涉及文件 | 状态 |
+| :--- | :--- | :--- | :--- | :--- |
+| **1** | OH 7.0 全量编译报错（依赖/白名单/相机/reboot_loader/toybox/hdc/flashd/security_config） | OH 6.0 移植仓直接接入 OH 7.0 构建系统 | 补全 `camera/vdi_impl/v4l2/BUILD.gn`、`startup/reboot_loader/BUILD.gn`、同步 `vendor/orangepi/orangepi_5b/security_config/*.json` 与白名单，裁剪无用组件（保留桌面/HDMI/WebView） | **已验证** |
+| **2** | 切换 `linux_5.10_opi` 内核后 Clang 编译失败 | `!CONFIG_HCK` 分支 `lite_hck_code_sign.h` 缺 `#undef` + `CONFIG_WERROR=y` | `kernel/linux/linux-5.10_rockchip/include/linux/hck/lite_hck_code_sign.h` 补 `#undef`；`rk3588s_standard_defconfig` 关 `CONFIG_WERROR` | **已验证** |
+| **3** | 内核启动在 `dw_hdmi_qp_bind+0x66c` 空指针崩溃（仅亮红灯无绿灯心跳） | `build_kernel.sh`/`rebuild_kernel.sh` 用旧版 DTS 覆盖了 `linux_5.10_opi` 配套 DTS，缺少 `hdmi@fde80000` 第 2 组 HDCP14 `reg` (`0xfde90000`) | 停止覆盖 `rk3588s.dtsi` / `rk3588s-orangepi-5b.dts` / `rk3588s-orangepi-5-lcd.dtsi` | **已验证** |
+| **4** | `TryAddPermissionToKernel ret=1 (-EPERM)` 且 `access_tokenid` 报 `-EINVAL` | `linux_5.10_opi` 的 `access_tokenid.c` 停留在 OH 6.0，拒绝 `pid=1` root 且不兼容 OH 7.0 SPM ioctl | 同步 OH 7.0 主线 `drivers/accesstokenid/access_tokenid.c`（允许 `GLOBAL_ROOT_UID`、未知 ioctl 返回 `-EOPNOTSUPP`、静默 tty `21523` 刷屏） | **已验证** |
+| **5** | eMMC 变成 `mmcblk1` 导致 `init.rk3588.usb.cfg` 读 `mmcblk0` CID 失败 | `rk3588-linux.dtsi` 中 `mmc0`/`mmc1` 别名未固定指向 `sdhci` | `arch/arm64/boot/dts/rockchip/rk3588-linux.dtsi` 固定 `aliases { mmc0 = &sdhci; mmc1 = &sdmmc; }` | **已验证** |
+| **6** | `foundation` 连续 4 次 `SIGSEGV` 触发 57s `DoRebootPanic` | **上游 OH 7.0 `libselinux` Double-Free Bug**：`build_selinux=false` 时 `label_file.c:1011` `closef()` 释放 `data` 后未置 `rec->data = NULL` | 修复 `third_party/selinux/libselinux/src/label_file.c`（置空 `rec->data`）及 `selinux_restorecon.c` `index == 0` 早退 | **已验证** |
+| **7** | 画面永远卡在 8 只 Linux 小企鹅（`failed to get display by id: 0`） | `composer_host` 报错 `[LoadVdiAdapter:114] pointer is null`：OH 7.0 改用 `dlsym` 直接加载 `extern "C"` 符号，旧版 `rk3588s` VDI 为 OH 6.0 接口 | 将 OH 7.0 `device/soc/rockchip/rk3588/hardware/display/src/display_device/*` 同步至 `rk3588s/.../display_device/`（原版备份 `display_device.orig/`） | **已验证** |
+| **8** | 鼠标层被丢弃且图层合成打架 | `hdi_gfx_composition.cpp` 把 `COMPOSITION_CURSOR` 交给未实现的硬件，且 ≤4 层走 RGA `ClearRect`+`BlitLayer` | `hdi_gfx_composition.cpp` 强制所有图层走 `COMPOSITION_CLIENT`（Mali-G610 GPU 统一合成）并加 `case COMPOSITION_CLIENT: break;` | **已验证** |
+| **9** | 触控打开应用 / 移动鼠标时全屏剧烈黑闪 | 同步自 `rk3588` 的 `hdi_drm_composition.cpp:305` 用了 `DRM_MODE_ATOMIC_NONBLOCK`，与 `GetGemBuffer()` 立刻 `drmModeRmFB()` 冲突导致扫描中删 FB 黑闪 | `hdi_drm_composition.cpp:305` 恢复同步提交 `DRM_MODE_ATOMIC_ALLOW_MODESET` | **已验证** |
+| **10** | 锁屏/息屏后无法唤醒（按电源键也不行） | 息屏后写 `mem` 进 `/sys/power/state` 触发 `PM: suspend entry (deep)` -> `BL31` 唤醒时在 `ERROR: Can't wait pll(0xfd812020) lock` 死锁 | 1) `drivers/peripheral/power/interfaces/hdi_service/src/power_interface_impl.cpp` `StartSuspend()` 拦截深度休眠；<br>2) `vendor/orangepi/orangepi_5b/power_config/` 配置 `power_suspend.json` (`action: 0`)、`power_wakeup.json` (`click: 1`)、`power_mode_config.xml` (5 分钟息屏 `300000ms`) | **已验证** |
+| **11** | **鼠标看不到指针 / 圆点** | `drm_device.cpp:217` 缺 `connector->connection != DRM_MODE_CONNECTED` 过滤，未接线的 DP/eDP 抢占 `screenId=0`，把 HDMI 挤到 `screenId=1`，而 `PointerDrawingManager` 始终画在 `screenId=0` | `device/soc/rockchip/rk3588s/hardware/display/src/display_device/drm_device.cpp:217` 恢复 `DRM_MODE_CONNECTED` 过滤并移除调试日志 | **已验证** |
+| **12** | **Wi-Fi 搜不到任何网络（AP6275P）** | 存在**三层联动问题**：<br>① `wifi_scan_service_impl.cpp:160` `Scan()` 漏判 `GET_WIFI_PEERS_MAC` 权限，导致 `com.ohos.settings` 被拒；<br>② `orangepi_5b/config.json` 沿用旧版 `wifi_feature_with_hdi_chip_supported = false` 且 `device_info.hcs` 缺少 `wifi_chip_device` (`chip_interface_service`)，导致 `RegisterSupplicantEventCallback failed`；<br>③ `drivers_peripheral_wlan_feature_vendor` 默认 `"hardware"` 试图加载不存在的 `libwifi_hal_hw.z.so` | 1) `wifi_scan_service_impl.cpp:160` 补 `GET_WIFI_PEERS_MAC` + `install_list_permissions.json` 给设置预授 `LOCATION`；<br>2) 在 `vendor/orangepi/orangepi_5b/config.json` & `args.gn` 开启 `wifi_feature_with_hdi_chip_supported=true`、`drivers_peripheral_wlan_feature_enable_HDF_NL80211=true`、`drivers_peripheral_wlan_feature_vendor="default"`、`drivers_peripheral_wlan_p2p_name="p2p-dev-wlan0"`；<br>3) 在 `hdf_config/uhdf/device_info.hcs` 添加 `wifi_chip_device` (`libchip_hdi_driver.z.so` / `chip_interface_service`) 并重编 `hdf_default.hcb`；<br>4) 重编并合入 `libwifi_manager_service.z.so`、`libwifi_ap_service.z.so`、`libwifi_scan_ability.z.so`（system）与 `libwifi_hal_default.z.so`（80KB nl80211 原生 HAL）、`libchip_controller_chip_interface_service_2.0.z.so`、`libwifi_hal.z.so`、`libwifi_driver_client.z.so`（vendor）-> **实测扫出 23 个热点并成功联网** | **已验证** |
+| **13** | **关于设备软件版本显示 `OpenHarmony 5.0.2.126`** | `device/board/orangepi/orangepi_5b/cfg/etc/param/arm{,64}/ohos.para` 沿用旧版默认值 | 更新为 `const.product.software.version=OpenHarmony 7.0.0.38` | **已验证** |
+
+---
+
+### 5.2 待 Astra 重点排查与处理的问题（#14 ~ #15）
+
+#### #14 自定义开机画面（凯泉 | OpenHarmony）未生效，开机仍看到 8 只小企鹅
+- **已完成的工作**：
+  - 使用 ``<brand-media-dir>/`{logo.png,openharmony.png}` 合成了适配纯黑底色的 `凯泉 | OpenHarmony` 联合启动图（OpenHarmony 黑色文字反色为 `#F5F8FC` 纯白，凯泉深蓝微提亮，中置细竖分隔线），预览图与生成脚本位于本机 ``<bootlogo-work-dir>``。
+  - 已替换 `logo.bmp` & `logo_kernel.bmp`（`1024×600` 24-bit RGB BMP）到 `device/board/orangepi/orangepi_5b/kernel/` 与 `out/kernel/src_tmp/linux-5.10/`，重编并刷入 `resource.img`（`0766a1de...`）与 `boot_linux.img`（`ff6485c7...`，`debugfs` 已确认镜像内包含 `1843254` 字节新版 BMP）。
+  - 已替换 `/system/etc/graphic/bootpic.zip`（90 帧 30fps 800×800 渐显呼吸动画）与 `bootvideo.mp4`（3s 1080p H.264），重编并刷入 `system.img`（`7f75dacc...`）。
+- **真机现象**：用户反馈重启时**依然只看到小企鹅画面**，未看到凯泉/鸿蒙新 Logo。
+- **已初步定位的两条核心线索（建议 Astra 按序核查）**：
+  1. **内核阶段被 `CONFIG_LOGO=y` 强行画上 8 只小企鹅**：
+     - 核查 `out/kernel/OBJ/linux-5.10/.config` 确认当前开启了 `CONFIG_FRAMEBUFFER_CONSOLE=y` + `CONFIG_LOGO=y`（`CONFIG_LOGO_LINUX_CLUT224=y`），且 `extlinux.conf` 未加 `logo.nologo`。
+     - 串口日志显示 `[ 3.629231] Freeing drm_logo memory: 7208K`：也就是说 U-Boot 加载了 `logo.bmp`，但在 HDMI 显示器冷启动握手亮屏（约 3~4 秒）前，Linux `fbcon` 就已经用 8 只小企鹅覆盖了帧缓冲！
+     - **排查/修复方向**：在 `device/board/orangepi/orangepi_5b/kernel/config/rk3588s_standard_defconfig` 关闭 `CONFIG_LOGO`（或同时在 `make-ohos.sh` / `remake-ohos.sh` 的 `extlinux.conf` 内核参数加上 `logo.nologo vt.global_cursor_default=0`），并确认 U-Boot 的 `resource.img` 分区中打包进去的 `logo.bmp` 格式是否被 Rockchip U-Boot BMP 解析器接受（例如检查是否需要 RLE / 8-bit 还是 24-bit bottom-up BMP，以及串口 U-Boot 阶段有无 `bmp` 报错）。
+  2. **用户态 `bootanimation` 阶段（`t=8.71s ~ 11.62s`）疑似未渲染新版 `bootpic.zip`**：
+     - 串口确认 `bootanimation`（pid 643）在 `t=5.84s` 启动、`8.71s` `started`、`11.62s` `finished`、`14.15s` 退出码 `0`。
+     - 对比 `zipinfo` 发现：**原版 `bootpic.zip.orig` 包含显式的 0 字节目录项 `OH_bootAni compressed/`（stored）**，而我们用 Python `zipfile` 生成的 `bootpic.zip` 没有单独写入目录项！此外还需确认 `BootPicturePlayer` 是否对 `OH_bootAni_00000.jpg` 的路径遍历、JPEG 编码（baseline vs progressive）或 `config.json` 换行符（CRLF vs LF）敏感，以及系统当前走的是 `bootpic.zip` 还是 `bootvideo.mp4` 路径。
+     - **快速验证命令**（串口直接测试，无需重刷）：
+       - 重启后立刻执行 `hilog -x | grep -iE "bootani|bootpic|bootvideo|BootPicture|BootVideo"`；
+       - 或在系统起来后直接观察 `/system/etc/graphic/` 权限和手动跑一次 `/system/bin/bootanimation` 看 `hilog` 报错。
+
+#### #15 下拉控制中心横屏比例异常（超大截断）
+- **真机现象**：在 1920×1080 横屏显示器上下拉控制中心，WLAN / 蓝牙卡片巨大且底部被截断（图见会话附件 `media_1797571332108_e1de8554.jpg`）。
+- **已确认根因**：
+  - 系统 DPI（`160`）本身完全正常（桌面图标、设置页面比例正常）。
+  - 根因是 OpenHarmony 预置的竖屏手机版 `applications/standard/hap/SystemUI-DropdownPanel.hap`，对应源码 `applications/standard/systemui/product/phone/dropdownpanel/src/main/ets/pages/common/StyleManager.ts` 硬编码了 `STANDARD_DISPLAY_WIDTH = 720`，按 `rect.width / 720` 等比缩放所有卡片——在 1920 横屏上直接被放大了 **`1920 / 720 = 2.67 倍`**！
+- **修复方向**：
+  - 使用 DevEco Studio / Hvigor 修改 `StyleManager.ts`（改为以 `Math.min(rect.width, rect.height)` 为基准，或改用平板/PC 形态 `product/pc/controlpanel`），重新编译并系统签名 `SystemUI-DropdownPanel.hap`，替换 `packages/phone/system/app/com.ohos.systemui/SystemUI-DropdownPanel.hap` 后重打包 `system.img`。
+
+---
+
+### 5.3 其他待观察 / 可选优化项
+
+1. **蓝牙搜索偏慢**：
+   - 实时 `hilog` 证实 `blue_host` + `bluetooth_service` 正常工作，每秒可收到 15+ 条 BLE 广播（`GapRecvLeExtendedAdvertisingReportEvent`）。
+   - 原因：经典蓝牙 Inquiry 协议单轮默认约 10.24 秒、设置页会过滤无名 BLE 设备，且当前黑色 IPEX 贴片天线藏在金属外壳内部有信号衰减。建议移出天线实测。
+2. **USB Type-C OTG `hdc` 通道（可选）**：
+   - `/config/usb_gadget/g1/UDC` 已绑定 `fc000000.usb`（`0x2207:0x5000`），`dr_mode = "peripheral"`，曾报 `not attached`。如需免串口 `hdc`，排查 `rk3588s-orangepi-5b.dts` 的 `&u2phy0_otg` `rockchip,typec-vbus-det` / `extcon`。
+3. **日志降噪（非阻塞，可选）**：
+   - `display_buffer_vdi_impl.cpp` 的 `RegisterBuffer`/`SetMetadata`/`GetMetadata` 返回 `DISPLAY_NOT_SUPPORT (-5)` 在 `render_service` 中打印冗余错误日志，不影响显示与性能。
+4. **封版清理与最终整包 `update.img`**：
+   - 待 #14（及按需 #15）解决后：
+     1. 将 `packages/phone/system/etc/graphic/{bootpic.zip.orig,bootvideo.mp4.orig}` 移出 `packages/phone/system/`；
+     2. 重打包干净的 `system.img`；
+     3. 用 `~/rktools` 重新打包官方单文件 `~/ohos7/out/orangepi_5b/packages/phone/release/update.img`、两个 `.tar.gz` 发布包及 `SHA256SUMS`，并反向 `unpack` 核验所有分区 SHA256。
+
+---
+
+## 6. 当前分区镜像与修改文件索引（`yyc-pc`）
+
+### 6.1 当前开发板已刷入并运行的分区镜像（`~/ohos7/out/orangepi_5b/packages/phone/images/`）
+
+| 分区镜像 | 大小 | 构建时间 | SHA256 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| `resource.img` | 3.8M | 12-18 13:41 | `0766a1ded7fd7ce4e4dbce9bdc41be7cce40b0cf78a51f0bdb54fe7f936eb57a` | 已刷机（含新版 `logo.bmp`，受 #14 影响待查） |
+| `boot_linux.img` | 64M | 12-18 13:41 | `ff6485c7d43436f017bd439a87f4643cf6cc89428a36e63b8914690c25e16bb3` | 已刷机（含新版 `logo.bmp` & `logo_kernel.bmp`） |
+| `system.img` | 1.5G | 12-18 13:41 | `7f75dacc8824b60b820789469af6b97b8b71697d9da950afbae44e81ad842b9d` | **已刷机验证**（含 #12 Wi-Fi 权限+HDI服务 + #13 版本号 `7.0.0.38` + 新版 `bootpic.zip`/`bootvideo.mp4`；注意残留 2 个 `.orig` 待清理） |
+| `vendor.img` | 256M | 12-18 13:45 | `ffaf7639c6dff3f1de48ef5fbed2ae3f331b2c5a6e9a0a342a9ade84d9582245` | **已刷机验证**（含 #8/#9 防闪屏 + #10 防休眠死锁 + #11 鼠标 `screenId=0` + #12 `hdf_default.hcb` & `libwifi_hal_default.z.so` nl80211 全栈） |
+
+### 6.2 全部修改文件清单（均保留对应 `.orig` / `.oh7.orig` 备份）
+
+- **内核（`~/ohos7/kernel/linux/linux-5.10_rockchip/`）**：
+  - `arch/arm64/boot/dts/rockchip/rk3588-linux.dtsi`
+  - `arch/arm64/boot/dts/rockchip/rk3588s-orangepi-5b.dts`
+  - `arch/arm64/kernel/traps.c`
+  - `drivers/accesstokenid/access_tokenid.c`
+  - `include/linux/hck/lite_hck_code_sign.h`
+- **Board / SoC（`~/ohos7/device/`）**：
+  - `board/orangepi/orangepi_5b/BUILD.gn`
+  - `board/orangepi/orangepi_5b/camera/vdi_impl/v4l2/BUILD.gn`
+  - `board/orangepi/orangepi_5b/startup/reboot_loader/BUILD.gn`
+  - `board/orangepi/orangepi_5b/cfg/etc/param/arm/ohos.para` & `arm64/ohos.para`
+  - `board/orangepi/orangepi_5b/kernel/{build_kernel.sh,rebuild_kernel.sh,make-ohos.sh,remake-ohos.sh,patch_hdf.sh}`
+  - `board/orangepi/orangepi_5b/kernel/config/rk3588s_standard_defconfig`
+  - `board/orangepi/orangepi_5b/kernel/{logo.bmp,logo_kernel.bmp}`（原版备份 `.orig`）
+  - `soc/rockchip/rk3588s/hardware/display/BUILD.gn`
+  - `soc/rockchip/rk3588s/hardware/display/src/display_device/{drm_device.cpp,hdi_drm_composition.cpp,hdi_gfx_composition.cpp}`（整个原 OH 6.0 目录备份在 `display_device.orig/`）
+- **Vendor 配置（`~/ohos7/vendor/orangepi/orangepi_5b/`）**：
+  - `config.json`（+ `out/orangepi_5b/args.gn` 同步 Wi-Fi HDI Chip 2.0 开关）
+  - `hdf_config/uhdf/device_info.hcs`（新增 `wifi_chip_device` -> 重编 `hdf_default.hcb`）
+  - `power_config/{power_suspend.json,power_wakeup.json,power_mode_config.xml}`
+  - `preinstall-config/install_list_permissions.json`
+  - `security_config/{critical_reboot_process_list.json,high_privilege_process_list.json,sanitizer_check_list.gni}`
+- **系统框架 / HDI 修复（`~/ohos7/`）**：
+  - `third_party/selinux/libselinux/src/label_file.c`
+  - `base/security/selinux_adapter/framework/policycoreutils/src/selinux_restorecon.c`
+  - `drivers/peripheral/power/interfaces/hdi_service/src/power_interface_impl.cpp`
+  - `foundation/communication/wifi/wifi/services/wifi_standard/wifi_framework/wifi_manage/wifi_scan_sa/wifi_scan_service_impl.cpp`
+
+---
+
+## 7. 上轮交接清单（历史记录）
+
+1. **优先解决 #14（开机画面仍见 8 只小企鹅）**：
+   - [ ] 关闭内核 `CONFIG_LOGO`（`rk3588s_standard_defconfig`）并在 `extlinux.conf` 加上 `logo.nologo`，检查 U-Boot 串口日志确认 `logo.bmp` 是否在 U-Boot/DRM 阶段正确加载；
+   - [ ] 通过串口抓 `bootanimation` 的 `hilog`，定位为何 `t=8.71s~11.62s` 未显示新版 `bootpic.zip`（重点核查 zip 目录项 `OH_bootAni compressed/`、JPEG 编码与 `bootvideo.mp4` 优先级）；
+   - [ ] 移走 `packages/phone/system/etc/graphic/*.orig` 备份文件。
+2. **按需评估 #15（下拉控制中心横屏比例）**：
+   - [ ] 如需完美横屏控制中心，使用 DevEco Studio 重编并签名 `SystemUI-DropdownPanel.hap`（修改 `StyleManager.ts` 缩放基准或改用 `product/pc/controlpanel`）。
+3. **最终封版打包与归档**：
+   - [ ] 全部确认无误后，使用 `~/rktools` 重新打包官方单文件 `release/update.img`、两份 `.tar.gz` 发布包及 `SHA256SUMS`，并反向 `unpack` 逐分区核验 SHA256；
+   - [ ] 将最终封版 `update.img` 的 SHA256 回填至思源笔记 `Orange Pi 5B OpenHarmony 7.0 编译与适配全指南`（`20261218081828-ff2b73v`）文档 `01` 与 `05`。
+
+## 8. 2026-12-18 横屏与系统应用修复（opi5b.20261218.01）
+
+本节更新第 7 节的交接状态。前文镜像哈希为上一轮基线。系统仍显示 OpenHarmony 7.0.0.38，增量版本变化用于触发 BMS 的升级扫描。
+
+- 开机画面。实拍 8 只企鹅对应 Linux fbcon 按 CPU 数绘图。板级 kernel/brand.ppm 由既有 logo.bmp 去黑边并转为 224 色以内的 P3 格式，全量和增量内核脚本均将其复制到临时内核的 logo_linux_clut224.ppm。extlinux 传入 `fbcon=logo-count:1,logo-pos:center`。OH 启动阶段原配置同时指定视频和图片，BootAnimationOperation 优先视频。本版将 sys_prod 的 bootanimation_custom_config.json 改为图片序列与原有声音，移出 system 中的旧备份文件。
+- 横屏控制中心。phone_dropdownpanel 在 1080p 下最大宽度 960 vp，WLAN 与蓝牙双列，快捷键随宽高排 4～6 列，内容可滚动。保留竖屏逻辑，未改 DPI。
+- 状态栏。原 ClockIcon 依赖事件，本版增加整分钟定时刷新、重新可见时刷新和组件退出时回收计时器。联网校时使用系统 time_service，板端已读到 persist.time.auto_time=ON 和 Asia/Shanghai。
+- 浏览器。修复前 wlan0 已有地址，域名解析和公网 ping 正常。旧预装清单指向不存在的 com.ohos.nweb。改为 com.ohos.arkwebcore，按 Dayu210 配置补齐与实际 ArkWebCore 签名一致的能力项。
+- 输入法。修改 applications/standard/app_samples/code/Solutions/InputMethod/KikaInput。参考用户提供的华为平板横屏截图，宽屏按键使用百分比宽度、四排 60 vp 键帽、324 vp 面板、字母数字符号切换及光标左右移动。未增加语音或中文词库。关闭示例中记录按键和光标周围文本的调试输出。
+- 构建。Mac 端使用 DevEco 随附 Hvigor、隔离的 OpenHarmony SDK 26.0.0.38 与 yyc-pc 的系统 API 声明。SystemUI 构建副本使用 modelVersion 6.0.0，compileSdkVersion 为 26.0.0，target 和 compatible 保持 12。三个 release HAP 已在 yyc-pc 签名并验签，签名证书和 profile 与对应原包一致。Mac 重建脚本与配置备份在 ~/opi-fix/opi-build-files/（脚本已检查语法，未独立复跑）。源码已同步至 yyc-pc，预置包与 staging 同步更新。
+- 回退与校验。yyc-pc 的 ~/opi-fix/before/ 保存刷前镜像、HAP 与源文件，~/opi-fix/ 下有 ui.patch、pack.sh、SHA256SUMS 及校验日志。三个分区通过 e2fsck -fn，已从镜像读回对比内核、HAP 和预装清单。未更新 release/update.img。
+ 
+| 本轮分区 | SHA256 |
+| --- | --- |
+| boot_linux.img | 374b372e9aa2f96e2d0c882699e878ecb73e48d10825d4b3c0afec5c160ce922 |
+| system.img | 9514007ffa78f82e0dcd803a96282f53664317727a9a1d75db5be29f3ba91231 |
+| sys_prod.img | d5779f301a32011d2cc776d65ccafdd129f17693f228d0097c17ec7e7348c490 |
+
+### 刷写与验收结果
+
+- 仅刷写上表三个分区，保留 userdata、vendor 和 resource。三个分区均返回 Download image ok，复位后 bootevent.boot.completed=true。串口确认单图居中参数、8.39 秒启动动画、11.82 秒结束动画。用户确认联合 Logo 正常且不再见企鹅，控制中心、键盘、顶部时间及网页正常。
+- BMS 已识别 com.ohos.arkwebcore，浏览器已映射 libarkweb_engine.so，出现独立 render 进程。冷启动初期系统曾显示 2021 年，HTTPS 证书日期报错。默认 1.cn.pool.ntp.org 有接收超时，板端已设置持久参数 `persist.time.ntpserver=ntp.aliyun.com,ntp.tencent.com,1.cn.pool.ntp.org`。日志出现 ntp updated，板端和编译机时间一致，14:12:47 Chromium 记录 HTTPS 页面 HTTP 200。
+- 三服务器设置在本轮刷写后生效。为后续全量构建添加板级 cfg/time/time.para 并仅在 orangepi_5b 选用，GN 格式检查通过。上表 system.img 本身仍是原单服务器默认值。全新清空数据后的校时、断电再启动及最终整包未验证。未修改 HTTPS 证书校验。

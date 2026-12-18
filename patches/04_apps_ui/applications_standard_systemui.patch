@@ -1,0 +1,144 @@
+diff --git a/features/clockcomponent/src/main/ets/default/pages/clockIcon.ets b/features/clockcomponent/src/main/ets/default/pages/clockIcon.ets
+index 6762c12..fd39215 100644
+--- a/features/clockcomponent/src/main/ets/default/pages/clockIcon.ets
++++ b/features/clockcomponent/src/main/ets/default/pages/clockIcon.ets
+@@ -29,22 +29,42 @@ const TAG = 'ClockComponent-clockIcon';
+ 
+ @Component
+ export default struct ClockIcon {
+-  @State mTime: string = '16:01';
++  @State mTime: string = '';
+   @State mTintContentInfo: TintContentInfo = ViewModel.getTintContentInfo();
+   @State style: ClockComponentStyle = StyleConfiguration.getClockComponentStyle();
+   @State styleCommon: CommonStyle = StyleConfigurationCommon.getCommonStyle();
+   unSubscriber?: unsubscribe;
+ 
++  private minuteTimer: number = -1;
++
++  private stopMinuteTimer(): void {
++    if (this.minuteTimer !== -1) {
++      clearTimeout(this.minuteTimer);
++      this.minuteTimer = -1;
++    }
++  }
++
++  // Screen policy can suppress TIME_TICK. Re-align after wake or wall-clock changes.
++  private refreshClock(): void {
++    this.stopMinuteTimer();
++    const now = new Date();
++    this.mTime = TimeManager.formatTime(now);
++    this.minuteTimer = setTimeout(() => {
++      this.refreshClock();
++    }, 60000 - now.getTime() % 60000 + 50);
++  }
++
+   aboutToAppear() {
+     Log.showInfo(TAG, 'aboutToAppear');
+     this.unSubscriber = EventManager.subscribe(TIME_CHANGE_EVENT, (args: TimeEventArgs) => {
+-      this.mTime = TimeManager.formatTime(args.date);
++      this.refreshClock();
+     });
+-    this.mTime = TimeManager.formatTime(new Date());
++    this.refreshClock();
+   }
+ 
+   aboutToDisappear() {
+     Log.showInfo(TAG, 'aboutToDisappear');
++    this.stopMinuteTimer();
+     this.unSubscriber && this.unSubscriber();
+     this.unSubscriber = undefined;
+   }
+@@ -60,5 +80,10 @@ export default struct ClockIcon {
+         .margin({ left: $r("app.float.mTime_text_margin_left") })
+       Row().width(this.styleCommon.statusBarMarginLeftRight).height('100%')
+     }.opacity($r("app.float.icon_component_opacity"))
++    .onVisibleAreaChange([0], (visible: boolean) => {
++      if (visible) {
++        this.refreshClock();
++      }
++    })
+   }
+ }
+\ No newline at end of file
+diff --git a/features/controlcentercomponent/src/main/ets/com/ohos/pages/ControlCenterComponent.ets b/features/controlcentercomponent/src/main/ets/com/ohos/pages/ControlCenterComponent.ets
+index 91852fe..8ae2cb6 100644
+--- a/features/controlcentercomponent/src/main/ets/com/ohos/pages/ControlCenterComponent.ets
++++ b/features/controlcentercomponent/src/main/ets/com/ohos/pages/ControlCenterComponent.ets
+@@ -40,6 +40,7 @@ export default struct ControlCenterComponent {
+   private mControlCenterComponentConfig: ControlCenterConfig | undefined = undefined;
+   @State mIsEditSimpleToggleLayout: boolean = false;
+   @State style: ControlCenterComponentStyle = StyleConfiguration.getControlCenterComponentStyle();
++  private fitContent: boolean = false;
+   private mWidthPx: number = 0;
+   private mDisplayingSimpleToggles: string[] = [];
+   private mHidingSimpleToggles: string[] = [];
+@@ -156,7 +157,7 @@ export default struct ControlCenterComponent {
+         .transition({ type: TransitionType.Delete, opacity: 0 })
+       }
+     }
+-    .height('100%')
++    .height(this.fitContent ? 'auto' : '100%')
+     .width('100%')
+     .onAreaChange((e, e2) => {
+       Log.showInfo(TAG, `onAreaChange, e: ${JSON.stringify(e)} e2: ${JSON.stringify(e2)}`);
+diff --git a/product/phone/dropdownpanel/src/main/ets/pages/common/StyleManager.ts b/product/phone/dropdownpanel/src/main/ets/pages/common/StyleManager.ts
+index 4cb60bd..d629771 100644
+--- a/product/phone/dropdownpanel/src/main/ets/pages/common/StyleManager.ts
++++ b/product/phone/dropdownpanel/src/main/ets/pages/common/StyleManager.ts
+@@ -26,11 +26,28 @@ export default class StyleManager {
+   static readonly STANDARD_DISPLAY_HEIGHT: number = 1280;
+   static maxWidth: number = StyleManager.STANDARD_DISPLAY_WIDTH;
+ 
++  static panelWidth: string = '100%';
++  static columns: number = 4;
++  static landscape: boolean = false;
++
+   static setStyle(): void {
+     Log.showDebug(TAG, 'setStyle');
+ 
+     let rect = AbilityManager.getAbilityData(AbilityManager.ABILITY_NAME_DROPDOWN_PANEL, 'rect');
++    // The window covers the display. Size controls independently of the backdrop.
++    StyleManager.landscape = rect.height > 0 && rect.width > rect.height;
+     StyleManager.maxWidth = rect.width;
++    StyleManager.panelWidth = '100%';
++    StyleManager.columns = 4;
++    if (StyleManager.landscape) {
++      const width = Math.min(rect.width, vp2px(960), rect.height * 1.18);
++      const scaleWidth = Math.min(width, vp2px(600), Math.max(vp2px(400), rect.height * 0.62));
++      StyleManager.panelWidth = Math.floor(width) + 'px';
++      StyleManager.maxWidth = scaleWidth;
++      // Allow 140 design pixels for margins and at least 132 per shortcut.
++      const slots = Math.floor((width * 720 / scaleWidth - 140) / 132);
++      StyleManager.columns = Math.max(4, Math.min(6, slots));
++    }
+ 
+     // ControlCenter
+     StyleManager.setControlCenterComponentStyle();
+diff --git a/product/phone/dropdownpanel/src/main/ets/pages/control.ets b/product/phone/dropdownpanel/src/main/ets/pages/control.ets
+index 5ae3691..60488f5 100644
+--- a/product/phone/dropdownpanel/src/main/ets/pages/control.ets
++++ b/product/phone/dropdownpanel/src/main/ets/pages/control.ets
+@@ -28,6 +28,7 @@ import NfcIcon from '../../../../../../../features/nfccomponent/src/main/ets/com
+ import Log from '../../../../../../../common/src/main/ets/default/Log'
+ import Constants from './common/constants'
+ import StyleConfiguration, { ControlStyle } from './common/StyleConfiguration'
++import StyleManager from './common/StyleManager';
+ import ControlCenterConfig from './common/ControlCenterConfig';
+ import { TouchMoveData } from '@ohos/common';
+ 
+@@ -72,11 +73,14 @@ export default struct Control {
+             touchMoveCallback: (data: TouchMoveData): void => this.controlCenterTouchMoveCallback(data),
+             mControlCenterComponentConfig: ControlCenterConfig,
+             moduleName: 'phone_dropdownpanel',
++            mSimpleToggleColumnCount: StyleManager.columns,
++            fitContent: StyleManager.landscape,
+           })
+         }
+-        .width('100%')
++        .width(StyleManager.panelWidth)
+       }
+       .width('100%')
++      .align(Alignment.Top)
+       .scrollBarColor(Color.Gray).scrollBarWidth(10)
+       .layoutWeight(1)
+     }

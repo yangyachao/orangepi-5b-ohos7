@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# One-click setup script to assemble Orange Pi 5B OpenHarmony 7.0 repos, overlays,
+# patches, and prebuilt HAP/bootanimation assets onto a fresh OpenHarmony-v7.0-Release tree.
+#
+# Usage:
+#   bash scripts/setup.sh /path/to/ohos7
+
+OHOS_ROOT="${1:-$HOME/ohos7}"
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+BRANCH="OpenHarmony-v7.0-Release"
+GH_BASE="https://github.com/yangyachao"
+
+if [ ! -d "$OHOS_ROOT/build" ]; then
+  echo "[ERROR] '$OHOS_ROOT' does not look like an OpenHarmony root directory (missing build/)."
+  echo "Usage: bash $0 /path/to/ohos7"
+  exit 1
+fi
+
+echo "============================================================"
+echo "  Orange Pi 5B OpenHarmony 7.0 Setup"
+echo "  OHOS_ROOT : $OHOS_ROOT"
+echo "  REPO_ROOT : $REPO_ROOT"
+echo "============================================================"
+
+clone_or_update() {
+  local url="$1" dest="$2" branch="$3"
+  if [ -d "$dest/.git" ]; then
+    echo "[SKIP] $dest already exists as a git repo (leaving untouched)."
+  else
+    rm -rf "$dest"
+    mkdir -p "$(dirname "$dest")"
+    echo "[CLONE] $url ($branch) -> $dest"
+    git clone --depth=1 -b "$branch" "$url" "$dest"
+  fi
+}
+
+echo ""
+echo "=== 1. Cloning board, vendor, and Linux 5.10 kernel sub-repos ==="
+clone_or_update "${GH_BASE}/device_board_orangepi.git" "$OHOS_ROOT/device/board/orangepi" "$BRANCH"
+clone_or_update "${GH_BASE}/vendor_orangepi.git"       "$OHOS_ROOT/vendor/orangepi"       "$BRANCH"
+clone_or_update "${GH_BASE}/linux_5.10_opi.git"        "$OHOS_ROOT/kernel/linux/linux-5.10_rockchip" "$BRANCH"
+
+echo ""
+echo "=== 2. Preparing device/soc/rockchip/rk3588s (upstream SoC + OH 7.0 overlay) ==="
+if [ ! -d "$OHOS_ROOT/device/soc/rockchip/rk3588s" ]; then
+  TMP_SOC="$(mktemp -d)"
+  trap 'rm -rf "$TMP_SOC"' EXIT
+  echo "[CLONE] Fetching upstream rk3588s base from OpenHarmony-DG/device_soc_rockchip..."
+  git clone --depth=1 -b OpenHarmony-6.0-Beta1 https://gitee.com/OpenHarmony-DG/device_soc_rockchip.git "$TMP_SOC/device_soc_rockchip"
+  cp -a "$TMP_SOC/device_soc_rockchip/rk3588s" "$OHOS_ROOT/device/soc/rockchip/rk3588s"
+fi
+echo "[OVERLAY] Applying OH 7.0 rk3588s Display VDI & USB HAL overlays..."
+cp -a "$REPO_ROOT/overlays/device/soc/rockchip/rk3588s/hardware/display/BUILD.gn" \
+      "$OHOS_ROOT/device/soc/rockchip/rk3588s/hardware/display/BUILD.gn"
+rm -rf "$OHOS_ROOT/device/soc/rockchip/rk3588s/hardware/display/src/display_device"
+cp -a "$REPO_ROOT/overlays/device/soc/rockchip/rk3588s/hardware/display/src/display_device" \
+      "$OHOS_ROOT/device/soc/rockchip/rk3588s/hardware/display/src/display_device"
+mkdir -p "$OHOS_ROOT/device/soc/rockchip/common/hal/usb"
+cp -a "$REPO_ROOT/overlays/device/soc/rockchip/common/hal/usb/rk3588s" \
+      "$OHOS_ROOT/device/soc/rockchip/common/hal/usb/"
+mkdir -p "$OHOS_ROOT/kernel/linux/patches/linux-5.10"
+cp -a "$REPO_ROOT/overlays/kernel/linux/patches/linux-5.10/orangepi_5b_patch" \
+      "$OHOS_ROOT/kernel/linux/patches/linux-5.10/"
+
+echo ""
+echo "=== 3. Applying OpenHarmony 7.0 upstream patches ==="
+apply_patch() {
+  local target="$1" patch_file="$2"
+  if [ ! -s "$patch_file" ]; then
+    echo "[SKIP] Empty patch: $patch_file"
+    return
+  fi
+  if [ ! -d "$OHOS_ROOT/$target" ]; then
+    echo "[WARN] Target repo missing, skipping: $target"
+    return
+  fi
+  if git -C "$OHOS_ROOT/$target" apply --check "$patch_file" 2>/dev/null; then
+    git -C "$OHOS_ROOT/$target" apply "$patch_file"
+    echo "[APPLIED] $target <- $(basename "$patch_file")"
+  elif git -C "$OHOS_ROOT/$target" apply --reverse --check "$patch_file" 2>/dev/null; then
+    echo "[ALREADY] $target <- $(basename "$patch_file")"
+  else
+    echo "[ERROR] Patch conflict in $target <- $patch_file"
+    exit 1
+  fi
+}
+
+apply_patch "build"                                        "$REPO_ROOT/patches/01_build/build.patch"
+apply_patch "arkcompiler/taihe_ffi_gen"                    "$REPO_ROOT/patches/01_build/arkcompiler_taihe_ffi_gen.patch"
+apply_patch "developtools/hdc"                             "$REPO_ROOT/patches/01_build/developtools_hdc.patch"
+apply_patch "developtools/integration_verification"        "$REPO_ROOT/patches/01_build/developtools_integration_verification.patch"
+apply_patch "third_party/libjpeg-turbo"                    "$REPO_ROOT/patches/01_build/third_party_libjpeg_turbo.patch"
+apply_patch "third_party/toybox"                           "$REPO_ROOT/patches/01_build/third_party_toybox.patch"
+
+apply_patch "base/security/selinux_adapter"                "$REPO_ROOT/patches/02_system/base_security_selinux_adapter.patch"
+apply_patch "third_party/selinux"                          "$REPO_ROOT/patches/02_system/third_party_selinux.patch"
+apply_patch "base/startup/appspawn"                        "$REPO_ROOT/patches/02_system/base_startup_appspawn.patch"
+apply_patch "base/time/time_service"                       "$REPO_ROOT/patches/02_system/base_time_time_service.patch"
+apply_patch "foundation/filemanagement/storage_service"    "$REPO_ROOT/patches/02_system/foundation_filemanagement_storage_service.patch"
+
+apply_patch "drivers/peripheral"                           "$REPO_ROOT/patches/03_drivers_hal/drivers_peripheral_power.patch"
+apply_patch "foundation/communication/wifi"                "$REPO_ROOT/patches/03_drivers_hal/foundation_communication_wifi.patch"
+apply_patch "foundation/communication/bluetooth"           "$REPO_ROOT/patches/03_drivers_hal/foundation_communication_bluetooth.patch"
+
+apply_patch "applications/standard/hap"                    "$REPO_ROOT/patches/04_apps_ui/applications_standard_hap_build.patch"
+apply_patch "applications/standard/systemui"               "$REPO_ROOT/patches/04_apps_ui/applications_standard_systemui.patch"
+apply_patch "applications/standard/app_samples"            "$REPO_ROOT/patches/04_apps_ui/applications_standard_app_samples_kikainput.patch"
+
+echo ""
+echo "=== 4. Installing prebuilt signed HAPs and custom boot animation ==="
+cp -a "$REPO_ROOT/prebuilt/hap/SystemUI-StatusBar.hap" "$OHOS_ROOT/applications/standard/hap/SystemUI-StatusBar.hap"
+cp -a "$REPO_ROOT/prebuilt/hap/kikaInput.hap"          "$OHOS_ROOT/applications/standard/hap/kikaInput.hap"
+cp -a "$REPO_ROOT/prebuilt/graphic/bootpic.zip"        "$OHOS_ROOT/foundation/graphic/graphic_2d/frameworks/bootanimation/data/bootpic.zip"
+cp -a "$REPO_ROOT/prebuilt/graphic/bootvideo.mp4"      "$OHOS_ROOT/foundation/graphic/graphic_2d/frameworks/bootanimation/data/bootvideo.mp4"
+
+echo ""
+echo "============================================================"
+echo "  Setup complete! Ready to build:"
+echo "    cd $OHOS_ROOT"
+echo "    ./build.sh --product-name ohos-sdk --ccache"
+echo "    ./build.sh --product-name orangepi_5b --ccache"
+echo "============================================================"

@@ -1,0 +1,16 @@
+diff --git a/wifi/services/wifi_standard/wifi_framework/wifi_manage/wifi_scan_sa/wifi_scan_service_impl.cpp b/wifi/services/wifi_standard/wifi_framework/wifi_manage/wifi_scan_sa/wifi_scan_service_impl.cpp
+index b71c87f24..7e810aeb8 100644
+--- a/wifi/services/wifi_standard/wifi_framework/wifi_manage/wifi_scan_sa/wifi_scan_service_impl.cpp
++++ b/wifi/services/wifi_standard/wifi_framework/wifi_manage/wifi_scan_sa/wifi_scan_service_impl.cpp
+@@ -157,8 +157,9 @@ int32_t WifiScanServiceImpl::Scan(bool compatible)
+         return WIFI_OPT_PERMISSION_DENIED;
+     }
+     if (compatible) {
+-        if (WifiPermissionUtils::VerifyGetScanInfosPermission() == PERMISSION_DENIED) {
+-            WIFI_LOGE("Scan:VerifyGetScanInfosPermission PERMISSION_DENIED!");
++        if ((WifiPermissionUtils::VerifyGetScanInfosPermission() == PERMISSION_DENIED) &&
++            (WifiPermissionUtils::VerifyGetWifiPeersMacPermission() == PERMISSION_DENIED)) {
++            WIFI_LOGE("Scan:VerifyGetScanInfosPermission && GET_WIFI_PEERS_MAC PERMISSION_DENIED!");
+             WriteWifiScanApiFailHiSysEvent(WifiConfigCenter::GetInstance().GetWifiScanConfig()->GetScanDeviceInfo().
+                 GetScanInitiatorName(), WifiScanFailReason::PERMISSION_DENIED);
+             return WIFI_OPT_PERMISSION_DENIED;

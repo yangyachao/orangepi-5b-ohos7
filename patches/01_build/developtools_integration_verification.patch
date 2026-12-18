@@ -1,0 +1,187 @@
+diff --git a/tools/deps_guard/rules/chipsetsdk_dep_whitelist.json b/tools/deps_guard/rules/chipsetsdk_dep_whitelist.json
+index 26959a2..c2536c9 100644
+--- a/tools/deps_guard/rules/chipsetsdk_dep_whitelist.json
++++ b/tools/deps_guard/rules/chipsetsdk_dep_whitelist.json
+@@ -670,7 +670,7 @@
+         "dep_file_name": "ld-musl-arm.so.1",
+         "dep_file_path": "system/lib/ld-musl-arm.so.1",
+         "description": "vendor only lib libcamera_stub_1.5.z.so deps wrong lib ld-musl-arm.so.1 in system/lib/ld-musl-arm.so.1"
+-    },    
++    },
+     {
+         "so_file_name": "libhdi_light.z.so",
+         "so_file_path": "vendor/lib/libhdi_light.z.so",
+@@ -5234,7 +5234,8 @@
+         "dep_file_name": "libutils.z.so",
+         "dep_file_path": "system/lib/module/arkts/libutils.z.so",
+         "description": "lib libcodec_component_manager_service_4.0.z.so with innerapi_tags [passthrough] cannot depend system only lib libutils.z.so in system/lib/module/arkts/libutils.z.so"
+-    },{
++    },
++    {
+         "so_file_name": "libextractortool.z.so",
+         "so_file_path": "system/lib/chipset-sdk/libextractortool.z.so",
+         "dep_file_name": "libutils.z.so",
+@@ -10470,7 +10471,7 @@
+         "dep_file_path": "system/lib/libclang_rt.asan.so",
+         "description": "lib libaudio_proxy_6.0.z.so with innerapi_tags [chipsetsdk] cannot deps system only lib libclang_rt.asan.so in system/lib/libclang_rt.asan.so"
+     },
+-        {
++    {
+         "so_file_name": "libaudio_proxy_6.1.z.so",
+         "so_file_path": "system/lib/chipset-sdk/libaudio_proxy_6.1.z.so",
+         "dep_file_name": "ld-musl-arm.so.1",
+@@ -10618,11 +10619,11 @@
+         "description": "libalsa_midi.so with innerapi_tags [passthrough_indirect] cannot depend system only file ld-musl-arm.so.1 with //build/common/musl:ld-musl-arm.so.1"
+     },
+     {
+- 	   	"so_file_name": "libEGL.so",
+- 	   	"so_file_path": "system/lib/platformsdk/libEGL.so",
+- 	    "dep_file_name": "libmali-bifrost-g52-g7p0-ohos.so",
+- 	   	"dep_file_path": "vendor/lib/chipsetsdk/libmali-bifrost-g52-g7p0-ohos.so",
+- 	    "description": "system_only cannot depend system only lib libmali-bifrost-g52-g7p0-ohos.so in vendor/lib/chipsetsdk/libmali-bifrost-g52-g7p0-ohos.so"
++        "so_file_name": "libEGL.so",
++        "so_file_path": "system/lib/platformsdk/libEGL.so",
++        "dep_file_name": "libmali-bifrost-g52-g7p0-ohos.so",
++        "dep_file_path": "vendor/lib/chipsetsdk/libmali-bifrost-g52-g7p0-ohos.so",
++        "description": "system_only cannot depend system only lib libmali-bifrost-g52-g7p0-ohos.so in vendor/lib/chipsetsdk/libmali-bifrost-g52-g7p0-ohos.so"
+     },
+     {
+         "so_file_name": "libusb_adapter.z.so",
+@@ -11303,12 +11304,12 @@
+         "dep_file_path": "system/lib/module/arkts/libutils.z.so",
+         "description": "lib libhicollie.z.so with innerapi_tags [chipsetsdk_sp, platformsdk] cannot depend system only lib libutils.z.so in system/lib/module/arkts/libutils.z.so"
+     },
+-        {
+-      "so_file_name": "libans.z.so",
+-      "so_file_path": "system/lib/libans.z.so",
+-      "dep_file_name": "libans_ext.z.so",
+-      "dep_file_path": "",
+-      "description": "system only module libans.z.so depends on libans_ext.z.so which is unknown so type"
++    {
++        "so_file_name": "libans.z.so",
++        "so_file_path": "system/lib/libans.z.so",
++        "dep_file_name": "libans_ext.z.so",
++        "dep_file_path": "",
++        "description": "system only module libans.z.so depends on libans_ext.z.so which is unknown so type"
+     },
+     {
+         "so_file_name": "libans.z.so",
+@@ -14012,47 +14013,47 @@
+         "dep_file_path": "",
+         "description": "system only module libcodec_component_manager_service_4.0.z.so depends on libomx_audio_codec.z.so which is unknown so type"
+     },
+-    	{
+-		"so_file_name": "libcodec_image_service_2.1.z.so",
+-		"so_file_path": "vendor/lib/libcodec_image_service_2.1.z.so",
+-		"dep_file_name": "libheif_vdi_impl.z.so",
+-		"dep_file_path": "",
+-		"description": "vendor only module libcodec_image_service_2.1.z.so depends on libheif_vdi_impl.z.so which is unknown so type"
+-	}, 
+-	{
+-		"so_file_name": "libunwinder.z.so",
+-		"so_file_path": "system/lib/chipset-sdk-sp/libunwinder.z.so",
+-		"dep_file_name": "libjsvm.so",
+-		"dep_file_path": "",
+-		"description": "system only module libunwinder.z.so depends on libjsvm.so which is unknown so type"
+-	}, 
+-	{
+-		"so_file_name": "libunwinder.z.so",
+-		"so_file_path": "system/lib/chipset-sdk-sp/libunwinder.z.so",
+-		"dep_file_name": "libarkweb_engine.so",
+-		"dep_file_path": "",
+-		"description": "system only module libunwinder.z.so depends on libarkweb_engine.so which is unknown so type"
+-	}, 
+-	{
+-		"so_file_name": "libunwinder.z.so",
+-		"so_file_path": "system/lib/chipset-sdk-sp/libunwinder.z.so",
+-		"dep_file_name": "libv8_shared.so",
+-		"dep_file_path": "",
+-		"description": "system only module libunwinder.z.so depends on libv8_shared.so which is unknown so type"
+-	}, 
+-	{
+-		"so_file_name": "libomxvpu_dec.z.so",
+-		"so_file_path": "vendor/lib/passthrough/indirect/libomxvpu_dec.z.so",
+-		"dep_file_name": "librk_vpuapi.so",
+-		"dep_file_path": "",
+-		"description": "system only module libomxvpu_dec.z.so depends on librk_vpuapi.so which is unknown so type"
+-	}, 
+-	{
+-		"so_file_name": "libomxvpu_enc.z.so",
+-		"so_file_path": "vendor/lib/passthrough/indirect/libomxvpu_enc.z.so",
+-		"dep_file_name": "librk_vpuapi.so",
+-		"dep_file_path": "",
+-		"description": "system only module libomxvpu_enc.z.so depends on librk_vpuapi.so which is unknown so type"
++    {
++        "so_file_name": "libcodec_image_service_2.1.z.so",
++        "so_file_path": "vendor/lib/libcodec_image_service_2.1.z.so",
++        "dep_file_name": "libheif_vdi_impl.z.so",
++        "dep_file_path": "",
++        "description": "vendor only module libcodec_image_service_2.1.z.so depends on libheif_vdi_impl.z.so which is unknown so type"
++    },
++    {
++        "so_file_name": "libunwinder.z.so",
++        "so_file_path": "system/lib/chipset-sdk-sp/libunwinder.z.so",
++        "dep_file_name": "libjsvm.so",
++        "dep_file_path": "",
++        "description": "system only module libunwinder.z.so depends on libjsvm.so which is unknown so type"
++    },
++    {
++        "so_file_name": "libunwinder.z.so",
++        "so_file_path": "system/lib/chipset-sdk-sp/libunwinder.z.so",
++        "dep_file_name": "libarkweb_engine.so",
++        "dep_file_path": "",
++        "description": "system only module libunwinder.z.so depends on libarkweb_engine.so which is unknown so type"
++    },
++    {
++        "so_file_name": "libunwinder.z.so",
++        "so_file_path": "system/lib/chipset-sdk-sp/libunwinder.z.so",
++        "dep_file_name": "libv8_shared.so",
++        "dep_file_path": "",
++        "description": "system only module libunwinder.z.so depends on libv8_shared.so which is unknown so type"
++    },
++    {
++        "so_file_name": "libomxvpu_dec.z.so",
++        "so_file_path": "vendor/lib/passthrough/indirect/libomxvpu_dec.z.so",
++        "dep_file_name": "librk_vpuapi.so",
++        "dep_file_path": "",
++        "description": "system only module libomxvpu_dec.z.so depends on librk_vpuapi.so which is unknown so type"
++    },
++    {
++        "so_file_name": "libomxvpu_enc.z.so",
++        "so_file_path": "vendor/lib/passthrough/indirect/libomxvpu_enc.z.so",
++        "dep_file_name": "librk_vpuapi.so",
++        "dep_file_path": "",
++        "description": "system only module libomxvpu_enc.z.so depends on librk_vpuapi.so which is unknown so type"
+     },
+     {
+         "so_file_name": "libcj_environment.z.so",
+@@ -14125,11 +14126,11 @@
+         "description": "system only module libunwinder.z.so depends on libcangjie-demangle.so which is unknown so type"
+     },
+     {
+-      "so_file_name": "libdisplay_gralloc.z.so",
+-      "so_file_path": "vendor/lib64/libdisplay_gralloc.z.so",
+-      "dep_file_name": "libdisplay_adapter_impl.z.so",
+-      "dep_file_path": "",
+-      "description": "system only module libdisplay_gralloc.z.so depends on libdisplay_adapter_impl.z.so which is unknown so type"
++        "so_file_name": "libdisplay_gralloc.z.so",
++        "so_file_path": "vendor/lib64/libdisplay_gralloc.z.so",
++        "dep_file_name": "libdisplay_adapter_impl.z.so",
++        "dep_file_path": "",
++        "description": "system only module libdisplay_gralloc.z.so depends on libdisplay_adapter_impl.z.so which is unknown so type"
+     },
+     {
+         "so_file_name": "libstagefrighthw.z.so",
+@@ -14172,5 +14173,12 @@
+         "dep_file_name": "libhuks_engine_core_standard.z.so",
+         "dep_file_path": "system/lib/libhuks_engine_core_standard.z.so",
+         "description": "libhuks_hdi_service_1.2.z.so with innerapi_tags [passthrough] cannot depend system only file libhuks_engine_core_standard.z.so with //base/security/huks/services/huks_standard/huks_engine/main/core:huks_engine_core_standard"
++    },
++    {
++        "so_file_name": "libEGL.so",
++        "so_file_path": "system/lib64/platformsdk/libEGL.so",
++        "dep_file_name": "libmali-g610-ohos.so",
++        "dep_file_path": "vendor/lib64/chipsetsdk/libmali-g610-ohos.so",
++        "description": "libEGL.so with innerapi_tags [llndk] cannot depend vendor only file libmali-g610-ohos.so with //device/soc/rockchip/rk3588s/hardware/gpu:mali-g610-ohos"
+     }
+ ]

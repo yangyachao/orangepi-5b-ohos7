@@ -1,0 +1,664 @@
+diff --git a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/DeleteItem.ets b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/DeleteItem.ets
+index 787aa07eb3..e0b746bbb7 100644
+--- a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/DeleteItem.ets
++++ b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/DeleteItem.ets
+@@ -27,22 +27,23 @@ import lazy { KeyStyle, StyleConfiguration } from '../common/StyleConfiguration'
+ // 删除组件
+ @Component
+ export struct DeleteItem {
++  @StorageLink('wideKeys') wideKeys: boolean = false;
+   @StorageLink('inputStyle') inputStyle: KeyStyle = StyleConfiguration.getSavedInputStyle();
+ 
+   build() {
+     Stack() {
+       Image($rawfile('delete.svg'))
+-        .width(this.inputStyle.featurePicSize)
+-        .height(this.inputStyle.featurePicSize)
++        .width(this.wideKeys ? 26 : this.inputStyle.featurePicSize)
++        .height(this.wideKeys ? 26 : this.inputStyle.featurePicSize)
+     }
+     .backgroundColor($r('app.color.key_item_gray'))
+-    .borderRadius(4)
++    .borderRadius(this.wideKeys ? 9 : 4)
+     .onClick(() => {
+       InputHandler.getInstance().deleteForward(1);
+     })
+-    .width(this.inputStyle.switchButtonWidth)
++    .width(this.wideKeys ? '12.7%' : this.inputStyle.switchButtonWidth)
+     .height('100%')
+-    .shadow({ radius: 1, color: $r('app.color.shadow'), offsetY: 3 })
++    .shadow({ radius: 1, color: this.wideKeys ? '#35405979' : $r('app.color.shadow'), offsetY: this.wideKeys ? 1 : 3 })
+     .stateStyles({
+       normal: normalStyles, pressed: pressedStyles
+     })
+diff --git a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/KeyItem.ets b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/KeyItem.ets
+index f2f8ffa145..e30a67e4f4 100644
+--- a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/KeyItem.ets
++++ b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/KeyItem.ets
+@@ -29,21 +29,22 @@ import lazy { InputHandler } from '../model/KeyboardController';
+ @Component
+ export struct KeyItem {
+   private keyValue: keySourceListType | undefined = undefined;
++  @StorageLink('wideKeys') wideKeys: boolean = false;
+   @StorageLink('inputStyle') inputStyle: KeyStyle = StyleConfiguration.getSavedInputStyle();
+ 
+   build() {
+     Flex({ direction: FlexDirection.Column, alignItems: ItemAlign.Center, justifyContent: FlexAlign.Center }) {
+       if (this.keyValue) {
+         Text(this.keyValue.content)
+-          .fontSize(this.inputStyle.symbol_fontSize)
++          .fontSize(this.wideKeys ? 20 : this.inputStyle.symbol_fontSize)
+           .fontColor(Color.Black)
+       }
+     }
+     .backgroundColor($r('app.color.key_item_normal'))
+-    .borderRadius(4)
+-    .width(this.inputStyle.basicButtonWidth)
++    .borderRadius(this.wideKeys ? 9 : 4)
++    .width(this.wideKeys ? '9.43%' : this.inputStyle.basicButtonWidth)
+     .height('100%')
+-    .shadow({ radius: 1, color: $r('app.color.shadow'), offsetY: 3 })
++    .shadow({ radius: 1, color: this.wideKeys ? '#35405979' : $r('app.color.shadow'), offsetY: this.wideKeys ? 1 : 3 })
+     .onClick(() => {
+       if (this.keyValue) {
+         InputHandler.getInstance().insertText(this.keyValue.content);
+diff --git a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/KeyItemGray.ets b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/KeyItemGray.ets
+index 35b27c5a21..44f1daf252 100644
+--- a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/KeyItemGray.ets
++++ b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/KeyItemGray.ets
+@@ -28,17 +28,18 @@ import lazy { MenuKey, MenuType } from '../model/KeyboardKeyData';
+ @Component
+ export struct KeyItemGray {
+   private keyValue: string | undefined = undefined;
++  @StorageLink('wideKeys') wideKeys: boolean = false;
+   @StorageLink('inputStyle') inputStyle: KeyStyle = StyleConfiguration.getSavedInputStyle();
+   @Consume menuType: number;
+ 
+   build() {
+     Stack() {
+       if (this.keyValue) {
+-        Text(this.keyValue).fontSize(this.inputStyle.switchNumberFontSize).fontColor('black')
++        Text(this.keyValue).fontSize(this.wideKeys ? 18 : this.inputStyle.switchNumberFontSize).fontColor('black')
+       }
+     }
+     .backgroundColor($r('app.color.key_item_gray'))
+-    .borderRadius(4)
++    .borderRadius(this.wideKeys ? 9 : 4)
+     .onClick(() => {
+       if (this.keyValue === MenuKey.NUMBER_KEY) {
+         this.menuType = MenuType.NUMBER;
+@@ -49,8 +50,8 @@ export struct KeyItemGray {
+       }
+     })
+     .height('100%')
+-    .width(this.inputStyle.switchButtonWidth)
+-    .shadow({ radius: 1, color: $r('app.color.shadow'), offsetY: 3 })
++    .width(this.wideKeys ? '12.7%' : this.inputStyle.switchButtonWidth)
++    .shadow({ radius: 1, color: this.wideKeys ? '#35405979' : $r('app.color.shadow'), offsetY: this.wideKeys ? 1 : 3 })
+     .stateStyles({
+       normal: normalStyles, pressed: pressedStyles
+     })
+diff --git a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/KeyItemNumber.ets b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/KeyItemNumber.ets
+index 1c498429a4..fe6bf87009 100644
+--- a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/KeyItemNumber.ets
++++ b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/KeyItemNumber.ets
+@@ -28,46 +28,50 @@ import lazy { KeyStyle, StyleConfiguration } from '../common/StyleConfiguration'
+ // 有大小写的按键组件
+ @Component
+ export struct KeyItemNumber {
++  @StorageLink('wideKeys') wideKeys: boolean = false;
+   @StorageLink('inputStyle') inputStyle: KeyStyle = StyleConfiguration.getSavedInputStyle();
+   @Consume keyState: number;
+   private keyValue: keySourceListType | undefined = undefined;
+ 
+   build() {
+     Flex({ direction: FlexDirection.Column, alignItems: ItemAlign.Center, justifyContent: FlexAlign.Center }) {
+-      if (AppStorage.get<boolean>('isLandscape') && this.keyValue) {
++      if (this.wideKeys && this.keyValue) {
++        Text(this.keyState === KeyState.LOWER_CASE ? this.keyValue.content : this.keyValue.upperContent)
++          .fontSize(27).fontColor(Color.Black).textAlign(TextAlign.Center)
++      } else if (AppStorage.get<boolean>('isLandscape') && this.keyValue) {
+         Stack({ alignContent: Alignment.TopEnd }) {
+           Text(this.keyState === KeyState.LOWER_CASE ? this.keyValue.content : this.keyValue.upperContent)
+-            .fontSize(this.inputStyle.en_fontSize)
++            .fontSize(this.wideKeys ? 27 : this.inputStyle.en_fontSize)
+             .fontColor(Color.Black)
+             .fontWeight(FontWeight.Regular)
+             .width('100%')
+             .height('100%')
+             .textAlign(TextAlign.Center)
+           Text(this.keyValue.title)
+-            .fontSize(this.inputStyle.litterNumberFontSize)
++            .fontSize(this.wideKeys ? 11 : this.inputStyle.litterNumberFontSize)
+             .fontColor(Color.Black)
+             .fontWeight(FontWeight.Regular)
+             .width('12vp')
+             .height('12vp')
+             .textAlign(TextAlign.Center)
+-            .margin({ top: 1, right: 1 })
++            .margin({ top: 4, right: 6 })
+         }
+         .width('100%')
+         .height('100%')
+       } else if (this.keyValue) {
+         Text(this.keyValue.title)
+-          .fontSize(this.inputStyle.litterNumberFontSize)
++          .fontSize(this.wideKeys ? 11 : this.inputStyle.litterNumberFontSize)
+           .fontColor($r('app.color.key_item_normal_text'))
+           .fontWeight(FontWeight.Regular)
+           .margin({ top: 4 })
+         Text(this.keyState === KeyState.LOWER_CASE ? this.keyValue.content : this.keyValue.upperContent)
+-          .fontSize(this.inputStyle.en_fontSize)
++          .fontSize(this.wideKeys ? 27 : this.inputStyle.en_fontSize)
+           .fontColor(Color.Black)
+           .fontWeight(FontWeight.Regular)
+       }
+     }
+     .backgroundColor($r('app.color.key_item_normal'))
+-    .borderRadius(4)
++    .borderRadius(this.wideKeys ? 9 : 4)
+     .onClick(() => {
+       if (this.keyState === KeyState.LOWER_CASE && this.keyValue) {
+         InputHandler.getInstance().insertText(this.keyValue.content);
+@@ -78,9 +82,9 @@ export struct KeyItemNumber {
+         InputHandler.getInstance().insertText(this.keyValue.upperContent);
+       }
+     })
+-    .width(this.inputStyle.basicButtonWidth)
++    .width(this.wideKeys ? '9.43%' : this.inputStyle.basicButtonWidth)
+     .height('100%')
+-    .shadow({ radius: 1, color: $r('app.color.shadow'), offsetY: 3 })
++    .shadow({ radius: 1, color: this.wideKeys ? '#35405979' : $r('app.color.shadow'), offsetY: this.wideKeys ? 1 : 3 })
+     .stateStyles({
+       normal: normalStyles, pressed: pressedStyles
+     })
+diff --git a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/KeyMenu.ets b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/KeyMenu.ets
+index 354761dd99..e1936790f3 100644
+--- a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/KeyMenu.ets
++++ b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/KeyMenu.ets
+@@ -33,6 +33,7 @@ import lazy { ReturnItem } from './ReturnItem';
+ // key键盘
+ @Component
+ export struct KeyMenu {
++  @StorageLink('wideKeys') wideKeys: boolean = false;
+   @StorageLink('inputStyle') inputStyle: KeyStyle = StyleConfiguration.getSavedInputStyle();
+   @Consume menuType: number;
+   @Provide keyState: number = KeyState.LOWER_CASE;
+@@ -48,31 +49,31 @@ export struct KeyMenu {
+         }, (item: keySourceListType) => item.content)
+       }
+       .width('100%')
+-      .height(this.inputStyle.basicButtonHeight)
+-      .margin({ top: this.inputStyle.paddingTop })
++      .height(this.wideKeys ? 60 : this.inputStyle.basicButtonHeight)
++      .margin({ top: this.wideKeys ? 8 : this.inputStyle.paddingTop })
+ 
+       Flex({ justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Center }) {
+         Stack() {
+-        }.width('4%').height(0)
++        }.width(this.wideKeys ? '4.4%' : '4%').height(0)
+ 
+         ForEach(this.keyList.slice(10, 19), (item: keySourceListType) => {
+           KeyItemNumber({ keyValue: item })
+         }, (item: keySourceListType) => item.content)
+         Stack() {
+-        }.width('4%').height(0)
++        }.width(this.wideKeys ? '4.4%' : '4%').height(0)
+       }
+       .width('100%')
+-      .height(this.inputStyle.basicButtonHeight)
+-      .margin({ top: this.inputStyle.paddingTop })
++      .height(this.wideKeys ? 60 : this.inputStyle.basicButtonHeight)
++      .margin({ top: this.wideKeys ? 8 : this.inputStyle.paddingTop })
+ 
+       Flex({ justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Center }) {
+         Stack() {
+           Image($rawfile(this.keyState === KeyState.ONCE_UPPER_CASE ? 'shift light.svg' : this.keyState === KeyState.UPPER_CASE ? 'shift light long.svg' : 'shift.svg'))
+-            .width(this.inputStyle.featurePicSize)
+-            .height(this.inputStyle.featurePicSize)
++            .width(this.wideKeys ? 26 : this.inputStyle.featurePicSize)
++            .height(this.wideKeys ? 26 : this.inputStyle.featurePicSize)
+         }
+         .backgroundColor($r('app.color.key_item_gray'))
+-        .borderRadius(4)
++        .borderRadius(this.wideKeys ? 9 : 4)
+         .onClick(() => {
+           if (this.keyState === KeyState.LOWER_CASE) {
+             this.keyState = KeyState.ONCE_UPPER_CASE;
+@@ -83,8 +84,8 @@ export struct KeyMenu {
+           }
+         })
+         .height('100%')
+-        .width(this.inputStyle.switchButtonWidth)
+-        .shadow({ radius: 1, color: $r('app.color.shadow'), offsetY: 3 })
++        .width(this.wideKeys ? '12.7%' : this.inputStyle.switchButtonWidth)
++        .shadow({ radius: 1, color: this.wideKeys ? '#35405979' : $r('app.color.shadow'), offsetY: this.wideKeys ? 1 : 3 })
+         .stateStyles({
+           normal: normalStyles, pressed: pressedStyles
+         })
+@@ -95,8 +96,8 @@ export struct KeyMenu {
+         DeleteItem()
+       }
+       .width('100%')
+-      .height(this.inputStyle.basicButtonHeight)
+-      .margin({ top: this.inputStyle.paddingTop })
++      .height(this.wideKeys ? 60 : this.inputStyle.basicButtonHeight)
++      .margin({ top: this.wideKeys ? 8 : this.inputStyle.paddingTop })
+ 
+       Flex({ justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Center }) {
+         KeyItemGray({ keyValue: MenuKey.NUMBER_KEY })
+@@ -106,15 +107,15 @@ export struct KeyMenu {
+         ReturnItem({ returnWidth: this.returnWidth })
+       }
+       .width('100%')
+-      .height(this.inputStyle.basicButtonHeight)
+-      .margin({ top: this.inputStyle.paddingTop })
++      .height(this.wideKeys ? 60 : this.inputStyle.basicButtonHeight)
++      .margin({ top: this.wideKeys ? 8 : this.inputStyle.paddingTop })
+ 
+     }
+     .width('100%')
+     .height('100%')
+     .padding({
+-      left: this.inputStyle.paddingLeftRight,
+-      right: this.inputStyle.paddingLeftRight
++      left: this.wideKeys ? 32 : this.inputStyle.paddingLeftRight,
++      right: this.wideKeys ? 32 : this.inputStyle.paddingLeftRight
+     })
+   }
+ }
+\ No newline at end of file
+diff --git a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/NumberMenu.ets b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/NumberMenu.ets
+index 8b002c2e73..a13ae5f188 100644
+--- a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/NumberMenu.ets
++++ b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/NumberMenu.ets
+@@ -24,6 +24,7 @@ import lazy { ReturnItem } from './ReturnItem';
+ // 数字键盘
+ @Component
+ export struct NumberMenu {
++  @StorageLink('wideKeys') wideKeys: boolean = false;
+   @StorageLink('inputStyle') inputStyle: KeyStyle = StyleConfiguration.getSavedInputStyle();
+   @Consume menuType: number;
+   private numberList: sourceListType[] = numberSourceListData;
+@@ -38,8 +39,8 @@ export struct NumberMenu {
+         }, (item: sourceListType) => item.content)
+       }
+       .width('100%')
+-      .height(this.inputStyle.basicButtonHeight)
+-      .margin({ top: this.inputStyle.paddingTop })
++      .height(this.wideKeys ? 60 : this.inputStyle.basicButtonHeight)
++      .margin({ top: this.wideKeys ? 8 : this.inputStyle.paddingTop })
+ 
+       Flex({ justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Center }) {
+         ForEach(this.numberList.slice(10, 20), (item: sourceListType) => {
+@@ -47,8 +48,8 @@ export struct NumberMenu {
+         }, (item: sourceListType) => item.content)
+       }
+       .width('100%')
+-      .height(this.inputStyle.basicButtonHeight)
+-      .margin({ top: this.inputStyle.paddingTop })
++      .height(this.wideKeys ? 60 : this.inputStyle.basicButtonHeight)
++      .margin({ top: this.wideKeys ? 8 : this.inputStyle.paddingTop })
+ 
+       Flex({ justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Center }) {
+         KeyItemGray({ keyValue: MenuKey.SPECIAL_KEY })
+@@ -58,25 +59,25 @@ export struct NumberMenu {
+         DeleteItem()
+       }
+       .width('100%')
+-      .height(this.inputStyle.basicButtonHeight)
+-      .margin({ top: this.inputStyle.paddingTop })
++      .height(this.wideKeys ? 60 : this.inputStyle.basicButtonHeight)
++      .margin({ top: this.wideKeys ? 8 : this.inputStyle.paddingTop })
+ 
+       Flex({ justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Center }) {
+         KeyItemGray({ keyValue: MenuKey.NORMAL_KEY })
+         KeyItem({ keyValue: { content: '_', title: '_', upperContent: '_' } })
+         KeyItem({ keyValue: { content: ',', title: ',', upperContent: ',' } })
+ 
+-        SpaceItem({ spaceWith: this.spaceWidth })
++        SpaceItem({ wideSpace: '38%', spaceWith: this.spaceWidth })
+         KeyItem({ keyValue: { content: '.', title: '.', upperContent: '.' } })
+         ReturnItem({ returnWidth: this.returnWidth })
+       }
+       .width('100%')
+-      .height(this.inputStyle.basicButtonHeight)
+-      .margin({ top: this.inputStyle.paddingTop })
++      .height(this.wideKeys ? 60 : this.inputStyle.basicButtonHeight)
++      .margin({ top: this.wideKeys ? 8 : this.inputStyle.paddingTop })
+     }
+     .padding({
+-      left: this.inputStyle.paddingLeftRight,
+-      right: this.inputStyle.paddingLeftRight
++      left: this.wideKeys ? 32 : this.inputStyle.paddingLeftRight,
++      right: this.wideKeys ? 32 : this.inputStyle.paddingLeftRight
+     })
+   }
+ }
+\ No newline at end of file
+diff --git a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/ReturnItem.ets b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/ReturnItem.ets
+index f11fe5036c..8625ead2a5 100644
+--- a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/ReturnItem.ets
++++ b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/ReturnItem.ets
+@@ -34,6 +34,7 @@ enum EntryKey {
+ @Component
+ export struct ReturnItem {
+   @StorageLink('enterKeyType') enterKeyType: EnterKeyType = EnterKeyType.Done;
++  @StorageLink('wideKeys') wideKeys: boolean = false;
+   @StorageLink('inputStyle') inputStyle: KeyStyle = StyleConfiguration.getSavedInputStyle();
+   private returnWidth: Resource | undefined = undefined;
+ 
+@@ -41,28 +42,28 @@ export struct ReturnItem {
+     if (this.returnWidth) {
+       Stack() {
+         if (this.enterKeyType === EnterKeyType.Send) {
+-          Text(EntryKey.Send)
+-            .fontSize(this.inputStyle.symbol_fontSize)
++          Text(this.wideKeys ? '发送' : EntryKey.Send)
++            .fontSize(this.wideKeys ? 20 : this.inputStyle.symbol_fontSize)
+             .fontColor(Color.Black)
+         } else if (this.enterKeyType === EnterKeyType.Search) {
+-          Text(EntryKey.Search)
+-            .fontSize(this.inputStyle.symbol_fontSize)
++          Text(this.wideKeys ? '搜索' : EntryKey.Search)
++            .fontSize(this.wideKeys ? 20 : this.inputStyle.symbol_fontSize)
+             .fontColor(Color.Black)
+         } else if (this.enterKeyType === EnterKeyType.Go) {
+-          Text(EntryKey.Go)
+-            .fontSize(this.inputStyle.symbol_fontSize)
++          Text(this.wideKeys ? '前往' : EntryKey.Go)
++            .fontSize(this.wideKeys ? 20 : this.inputStyle.symbol_fontSize)
+             .fontColor(Color.Black)
+         } else {
+           Image($rawfile('return.svg'))
+-            .width(this.inputStyle.returnPicSize)
+-            .height(this.inputStyle.returnPicSize)
++            .width(this.wideKeys ? 26 : this.inputStyle.returnPicSize)
++            .height(this.wideKeys ? 26 : this.inputStyle.returnPicSize)
+         }
+       }
+       .backgroundColor($r('app.color.key_item_gray'))
+-      .width(this.returnWidth)
+-      .borderRadius(4)
++      .width(this.wideKeys ? '16%' : this.returnWidth)
++      .borderRadius(this.wideKeys ? 9 : 4)
+       .height('100%')
+-      .shadow({ radius: 1, color: $r('app.color.shadow'), offsetY: 3 })
++      .shadow({ radius: 1, color: this.wideKeys ? '#35405979' : $r('app.color.shadow'), offsetY: this.wideKeys ? 1 : 3 })
+       .onClick(() => {
+         InputHandler.getInstance().sendKeyFunction();
+       })
+diff --git a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/SpaceItem.ets b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/SpaceItem.ets
+index 6717355167..c7f739f6ec 100644
+--- a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/SpaceItem.ets
++++ b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/SpaceItem.ets
+@@ -27,24 +27,26 @@ import lazy { KeyStyle, StyleConfiguration } from '../common/StyleConfiguration'
+ // 空格组件
+ @Component
+ export struct SpaceItem {
++  private wideSpace: string = '48%';
+   private spaceWith: Resource | undefined = undefined;
++  @StorageLink('wideKeys') wideKeys: boolean = false;
+   @StorageLink('inputStyle') inputStyle: KeyStyle = StyleConfiguration.getSavedInputStyle();
+ 
+   build() {
+     if (this.spaceWith) {
+       Stack() {
+-        Text('space')
+-          .fontSize(this.inputStyle.symbol_fontSize)
+-          .fontColor('black')
++        Text(this.wideKeys ? '空格' : 'space')
++          .fontSize(this.wideKeys ? 20 : this.inputStyle.symbol_fontSize)
++          .fontColor(this.wideKeys ? '#74787E' : 'black')
+       }
+       .backgroundColor($r('app.color.key_item_normal'))
+-      .width(this.spaceWith)
+-      .borderRadius(4)
++      .width(this.wideKeys ? this.wideSpace : this.spaceWith)
++      .borderRadius(this.wideKeys ? 9 : 4)
+       .height('100%')
+       .onClick(() => {
+         InputHandler.getInstance().insertText(' ');
+       })
+-      .shadow({ radius: 1, color: $r('app.color.shadow'), offsetY: 3 })
++      .shadow({ radius: 1, color: this.wideKeys ? '#35405979' : $r('app.color.shadow'), offsetY: this.wideKeys ? 1 : 3 })
+       .stateStyles({
+         normal: normalStyles, pressed: pressedStyles
+       })
+diff --git a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/SymbolMenu.ets b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/SymbolMenu.ets
+index ce575a889f..55c2e86eb2 100644
+--- a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/SymbolMenu.ets
++++ b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/SymbolMenu.ets
+@@ -24,6 +24,7 @@ import lazy { SpaceItem } from './SpaceItem';
+ // 符号键盘
+ @Component
+ export struct SymbolMenu {
++  @StorageLink('wideKeys') wideKeys: boolean = false;
+   @StorageLink('inputStyle') inputStyle: KeyStyle = StyleConfiguration.getSavedInputStyle();
+   @Consume menuType: number;
+   private symbolList: sourceListType[] = symbolSourceListData;
+@@ -38,8 +39,8 @@ export struct SymbolMenu {
+         }, (item: sourceListType) => item.content)
+       }
+       .width('100%')
+-      .height(this.inputStyle.basicButtonHeight)
+-      .margin({ top: this.inputStyle.paddingTop })
++      .height(this.wideKeys ? 60 : this.inputStyle.basicButtonHeight)
++      .margin({ top: this.wideKeys ? 8 : this.inputStyle.paddingTop })
+ 
+       Flex({ justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Center }) {
+         ForEach(this.symbolList.slice(10, 20), (item: sourceListType) => {
+@@ -47,8 +48,8 @@ export struct SymbolMenu {
+         }, (item: sourceListType) => item.content)
+       }
+       .width('100%')
+-      .height(this.inputStyle.basicButtonHeight)
+-      .margin({ top: this.inputStyle.paddingTop })
++      .height(this.wideKeys ? 60 : this.inputStyle.basicButtonHeight)
++      .margin({ top: this.wideKeys ? 8 : this.inputStyle.paddingTop })
+ 
+       Flex({ justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Center }) {
+         KeyItemGray({ keyValue: MenuKey.NUMBER_KEY })
+@@ -58,24 +59,24 @@ export struct SymbolMenu {
+         DeleteItem()
+       }
+       .width('100%')
+-      .height(this.inputStyle.basicButtonHeight)
+-      .margin({ top: this.inputStyle.paddingTop })
++      .height(this.wideKeys ? 60 : this.inputStyle.basicButtonHeight)
++      .margin({ top: this.wideKeys ? 8 : this.inputStyle.paddingTop })
+ 
+       Flex({ justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Center }) {
+         KeyItemGray({ keyValue: MenuKey.NORMAL_KEY })
+         KeyItem({ keyValue: { content: '<', title: '<', upperContent: '<' } })
+         KeyItem({ keyValue: { content: '>', title: '>', upperContent: '>' } })
+-        SpaceItem({ spaceWith: this.spaceWidth })
++        SpaceItem({ wideSpace: '38%', spaceWith: this.spaceWidth })
+         KeyItem({ keyValue: { content: '.', title: '.', upperContent: '.' } })
+         ReturnItem({ returnWidth: this.returnWidth })
+       }
+       .width('100%')
+-      .height(this.inputStyle.basicButtonHeight)
+-      .margin({ top: this.inputStyle.paddingTop })
++      .height(this.wideKeys ? 60 : this.inputStyle.basicButtonHeight)
++      .margin({ top: this.wideKeys ? 8 : this.inputStyle.paddingTop })
+     }
+     .padding({
+-      left: this.inputStyle.paddingLeftRight,
+-      right: this.inputStyle.paddingLeftRight
++      left: this.wideKeys ? 32 : this.inputStyle.paddingLeftRight,
++      right: this.wideKeys ? 32 : this.inputStyle.paddingLeftRight
+     })
+   }
+ }
+\ No newline at end of file
+diff --git a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/TopMenu.ets b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/TopMenu.ets
+index 865e0f91b4..90fc09a969 100644
+--- a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/TopMenu.ets
++++ b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/components/TopMenu.ets
+@@ -16,30 +16,52 @@
+ import lazy { KeyStyle, StyleConfiguration } from '../common/StyleConfiguration';
+ import lazy { InputHandler } from '../model/KeyboardController';
+ 
+-@Preview
++import inputMethodEngine from '@ohos.inputMethodEngine';
++import lazy { MenuType } from '../model/KeyboardKeyData';
++
+ @Component
+ export struct TopMenu {
++  @StorageLink('wideKeys') wideKeys: boolean = false;
+   @StorageLink('inputStyle') inputStyle: KeyStyle = StyleConfiguration.getSavedInputStyle();
+ 
++  @Consume menuType: number;
++
+   build() {
+     Flex({ justifyContent: FlexAlign.End, alignItems: ItemAlign.Center }) {
++      if (this.wideKeys) {
++        Text('ABC').fontSize(18).width(92).height('100%').textAlign(TextAlign.Center)
++          .fontColor(this.menuType === MenuType.NORMAL ? '#1265CC' : '#55585D')
++          .onClick(() => { this.menuType = MenuType.NORMAL; })
++        Text('123').fontSize(18).width(92).height('100%').textAlign(TextAlign.Center)
++          .fontColor(this.menuType === MenuType.NUMBER ? '#1265CC' : '#55585D')
++          .onClick(() => { this.menuType = MenuType.NUMBER; })
++        Text('符号').fontSize(18).width(92).height('100%').textAlign(TextAlign.Center)
++          .fontColor(this.menuType === MenuType.SPECIAL ? '#1265CC' : '#55585D')
++          .onClick(() => { this.menuType = MenuType.SPECIAL; })
++        Blank()
++        Text('←').fontSize(26).width(88).height('100%').textAlign(TextAlign.Center)
++          .onClick(() => { InputHandler.getInstance().moveCursor(inputMethodEngine.Direction.CURSOR_LEFT); })
++        Text('→').fontSize(26).width(88).height('100%').textAlign(TextAlign.Center)
++          .onClick(() => { InputHandler.getInstance().moveCursor(inputMethodEngine.Direction.CURSOR_RIGHT); })
++        Divider().vertical(true).height(24).color('#24000000')
++      }
+       Stack() {
+         Image($rawfile('down.svg'))
+           .width(this.inputStyle.downMenuPicWidth)
+           .height(this.inputStyle.downMenuPicHeight)
+       }
+-      .width(this.inputStyle.downMenuWidth)
+-      .borderRadius(4)
++      .width(this.wideKeys ? 72 : this.inputStyle.downMenuWidth)
++      .borderRadius(this.wideKeys ? 9 : 4)
+       .height('100%')
+       .onClick(() => {
+         InputHandler.getInstance().hideKeyboardSelf();
+       })
+     }
+     .width('100%')
+-    .height(this.inputStyle.downMenuHeight)
+-    .padding(1)
+-    .backgroundColor('#ffffff')
++    .height(this.wideKeys ? 40 : this.inputStyle.downMenuHeight)
++    .padding(this.wideKeys ? { left: 24, right: 24 } : 1)
++    .backgroundColor(this.wideKeys ? '#E3E4E6' : '#ffffff')
+     .borderColor('#33000000')
+-    .borderWidth(0.5)
++    .borderWidth(this.wideKeys ? 0 : 0.5)
+   }
+ }
+\ No newline at end of file
+diff --git a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/model/KeyboardController.ets b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/model/KeyboardController.ets
+index 71768709b9..0b8e0580b4 100644
+--- a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/model/KeyboardController.ets
++++ b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/model/KeyboardController.ets
+@@ -158,7 +158,7 @@ export class InputHandler {
+   }
+ 
+   public addLog(message: string): void {
+-    Log.showInfo(TAG, `kikaInput-js: ${message}`);
++    // Never log typed characters, key codes or text around the caret.
+   }
+ 
+   public moveCursor(direction: inputMethodEngine.Direction): void {
+@@ -199,24 +199,7 @@ export class InputHandler {
+   }
+ 
+   public refreshInfo(): void {
+-    this.addLog('refreshInfo');
+-    let showText = '';
+-    this.addLog('refreshInfo1');
+-    if (this.mTextInputClient) {
+-      showText += 'five chars: before：[' + this.mTextInputClient.getForward(5) + '];after：[' + this.mTextInputClient.getBackward(5) + ']\n';
+-    }
+-    this.addLog('refreshInfo2');
+-    showText += this.cursorInfo + "\n";
+-    this.addLog('refreshInfo3');
+-    showText += this.selectInfo + "\n";
+-    this.addLog('refreshInfo4');
+-    showText += this.textInfo + "\n";
+-    this.addLog('refreshInfo5');
+-    showText += this.inputInfo;
+-    this.addLog('refreshInfo6');
+-    AppStorage.set<string>('showLog', showText);
+-    this.addLog('refreshInfo7');
+-    this.addLog('result is = ' + showText);
++    // Do not inspect or publish surrounding text.
+   }
+ }
+ 
+@@ -285,7 +268,10 @@ export class KeyboardController {
+       navigationbar_height = 0;
+       keyHeightRate = KEYBOARD_HEIGHT_RATE_BIG;
+     }
+-    let keyHeight = dHeight * keyHeightRate;
++    // Match four 60vp rows, 8vp gaps, a 40vp toolbar and 12vp bottom inset.
++    const wide = isLandscape && dWidth / dis.densityPixels >= 760 && dHeight / dis.densityPixels >= 600;
++    AppStorage.setOrCreate('wideKeys', wide);
++    let keyHeight = wide ? Math.round(324 * dis.densityPixels) : dHeight * keyHeightRate;
+     this.barPosition = dHeight - keyHeight - navigationbar_height;
+     this.inputHandle.addLog(`initWindow-dWidth = ${dWidth};dHeight = ${dHeight};keyboard height = ${keyHeight};;navibar height = navigationbar_height`);
+     let panelInfo: inputMethodEngine.PanelInfo = {
+@@ -351,7 +337,10 @@ export class KeyboardController {
+       navigationbar_height = 0;
+       keyHeightRate = KEYBOARD_HEIGHT_RATE_BIG;
+     }
+-    let keyHeight = dHeight * keyHeightRate;
++    // Match four 60vp rows, 8vp gaps, a 40vp toolbar and 12vp bottom inset.
++    const wide = isLandscape && dWidth / dis.densityPixels >= 760 && dHeight / dis.densityPixels >= 600;
++    AppStorage.setOrCreate('wideKeys', wide);
++    let keyHeight = wide ? Math.round(324 * dis.densityPixels) : dHeight * keyHeightRate;
+     let inputStyle = StyleConfiguration.getInputStyle(isLandscape, isRkDevice, DEVICE_TYPE);
+     AppStorage.setOrCreate('inputStyle', inputStyle);
+     if (this.panel) {
+diff --git a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/pages/Index.ets b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/pages/Index.ets
+index 4e04d2423e..d9949b6afb 100644
+--- a/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/pages/Index.ets
++++ b/code/Solutions/InputMethod/KikaInput/entry/src/main/ets/pages/Index.ets
+@@ -41,6 +41,7 @@ struct Index {
+   @StorageLink('inputPattern') @Watch('inputPatternChange') inputPattern: InputType = InputType.Normal
+   @StorageLink('isLandscape') @Watch('change') isLandscape: boolean = false;
+   @StorageLink('isRkDevice') isRkDevice: boolean = true;
++  @StorageLink('wideKeys') wideKeys: boolean = false;
+   @StorageLink('inputStyle') inputStyle: KeyStyle = StyleConfiguration.getSavedInputStyle();
+ 
+   onBackPress(): boolean {
+@@ -77,11 +78,13 @@ struct Index {
+         .width('100%')
+         .layoutWeight(1)
+         .justifyContent(FlexAlign.Center)
+-        .backgroundColor('#D5D8DD')
++        .backgroundColor(this.wideKeys ? '#E3E4E6' : '#D5D8DD')
+       }
++      .width('100%')
+       .height('100%')
+     }
+     .height('100%')
+-    .backgroundColor(Color.White)
++    .width('100%')
++    .backgroundColor(this.wideKeys ? '#E3E4E6' : Color.White)
+   }
+ }
+\ No newline at end of file
+diff --git a/code/Solutions/InputMethod/KikaInput/entry/src/main/resources/base/element/color.json b/code/Solutions/InputMethod/KikaInput/entry/src/main/resources/base/element/color.json
+index 9cc13abb17..5c260ba035 100644
+--- a/code/Solutions/InputMethod/KikaInput/entry/src/main/resources/base/element/color.json
++++ b/code/Solutions/InputMethod/KikaInput/entry/src/main/resources/base/element/color.json
+@@ -10,7 +10,7 @@
+     },
+     {
+       "name": "key_item_gray",
+-      "value": "#a8abb7"
++      "value": "#BBC0C7"
+     },
+     {
+       "name": "key_item_gray_pressed",

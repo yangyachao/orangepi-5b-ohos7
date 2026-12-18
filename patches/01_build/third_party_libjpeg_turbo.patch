@@ -1,0 +1,12 @@
+diff --git a/BUILD.gn b/BUILD.gn
+index 506a9c11..5b06993e 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -252,6 +252,7 @@ if (defined(ohos_lite)) {
+       "//out/*",
+       "//vendor/hisi/confidential/contexthub/src/framework/hisi/ui/third_party/*",
+       "//device/board/hihope/rk3568/camera/vdi_impl/v4l2/pipeline_core:camera_pipeline_core",
++      "//device/board/orangepi/orangepi_5b/camera/vdi_impl/v4l2/pipeline_core:camera_pipeline_core",
+       "//device/board/revoview/wukong100/camera/vdi_impl/v4l2/pipeline_core:camera_pipeline_core",
+       "//foundation/window/window_manager/dmserver/test/unittest:dmserver_unittest_common",
+       "//foundation/window/window_manager/extension/window_extension/test/unittest:window_extension_unittest_common",

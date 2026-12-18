@@ -1,0 +1,186 @@
+diff --git a/frameworks/js/napi/src/connection/napi_bluetooth_connection.cpp b/frameworks/js/napi/src/connection/napi_bluetooth_connection.cpp
+index 64d42b3b..097ba59a 100644
+--- a/frameworks/js/napi/src/connection/napi_bluetooth_connection.cpp
++++ b/frameworks/js/napi/src/connection/napi_bluetooth_connection.cpp
+@@ -34,6 +34,9 @@
+ #include "bluetooth_oob_data.h"
+ #include "bluetooth_address_info.h"
+ 
++#include <fstream>
++#include <map>
++#include "bluetooth_ble_central_manager.h"
+ namespace OHOS {
+ namespace Bluetooth {
+ std::shared_ptr<NapiBluetoothConnectionObserver> g_connectionObserver =
+@@ -41,6 +44,118 @@ std::shared_ptr<NapiBluetoothConnectionObserver> g_connectionObserver =
+ std::shared_ptr<NapiBluetoothRemoteDeviceObserver> g_remoteDeviceObserver =
+     std::make_shared<NapiBluetoothRemoteDeviceObserver>();
+ std::mutex deviceMutex;
++namespace {
++bool IsSettingsProcess()
++{
++    static const bool match = [] {
++        std::ifstream cmd("/proc/self/cmdline");
++        std::string name;
++        std::getline(cmd, name, '\0');
++        return name == "com.ohos.settings";
++    }();
++    return match;
++}
++
++class InputScan final : public BleCentralManagerCallback {
++public:
++    std::mutex lock;
++    std::map<std::string, std::string> names;
++    bool active = false;
++
++    static bool IsInput(const std::vector<uint8_t> &ad)
++    {
++        for (size_t i = 0; i < ad.size() && ad[i] != 0; i += ad[i] + 1) {
++            size_t end = i + 1 + ad[i];
++            if (end > ad.size()) {
++                break;
++            }
++            uint8_t type = ad[i + 1];
++            for (size_t j = i + 2; j + 1 < end; j += 2) {
++                if ((type == 2 || type == 3) && ad[j] == 0x12 && ad[j + 1] == 0x18) {
++                    return true;
++                }
++                if (type == 0x19 && ad[j + 1] == 3 && (ad[j] == 0xc1 || ad[j] == 0xc2)) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
++    void OnScanCallback(const BleScanResult &result) override
++    {
++        auto copy = result;
++        auto name = copy.GetName();
++        if (!IsInput(result.GetPayload()) && name.find("Anywhere") == std::string::npos) {
++            return;
++        }
++        auto device = result.GetPeripheralDevice();
++        auto addr = device.GetDeviceAddr();
++        {
++            std::lock_guard<std::mutex> guard(lock);
++            if (!active || addr.empty() || names.size() >= 64 || !names.emplace(addr, name).second) {
++                return;
++            }
++        }
++        HILOGI("Settings BLE HID discovered");
++        g_connectionObserver->OnDiscoveryResult(device, result.GetRssi(), name, 0x0500);
++    }
++
++    void OnFoundOrLostCallback(const BleScanResult &, uint8_t) override {}
++    void OnBleBatchScanResultsEvent(const std::vector<BleScanResult> &results) override
++    {
++        for (const auto &r : results) {
++            OnScanCallback(r);
++        }
++    }
++    void OnStartOrStopScanEvent(int code, bool start) override
++    {
++        HILOGI("Settings HID scan start=%{public}d code=%{public}d", start, code);
++    }
++};
++auto inputScan = std::make_shared<InputScan>();
++BleCentralManager &InputManager()
++{
++    static BleCentralManager manager(inputScan);
++    return manager;
++}
++void StartInputScan()
++{
++    if (!IsSettingsProcess()) {
++        return;
++    }
++    {
++        std::lock_guard<std::mutex> guard(inputScan->lock);
++        if (inputScan->active) {
++            return;
++        }
++        inputScan->names.clear();
++        inputScan->active = true;
++    }
++    BleScanSettings settings;
++    settings.SetScanMode(SCAN_MODE_LOW_LATENCY);
++    int ret = InputManager().StartScan(settings, {});
++    HILOGI("Settings BLE scan request %{public}d", ret);
++    if (ret != BT_NO_ERROR) {
++        std::lock_guard<std::mutex> guard(inputScan->lock);
++        inputScan->active = false;
++    }
++}
++} // namespace
++
++void StopInputScan()
++{
++    {
++        std::lock_guard<std::mutex> guard(inputScan->lock);
++        if (!inputScan->active) {
++            return;
++        }
++        inputScan->active = false;
++    }
++    InputManager().StopScan();
++}
++
++
+ 
+ #ifdef BLUETOOTH_API_SINCE_10
+ napi_value DefineConnectionFunctions(napi_env env, napi_value exports)
+@@ -416,6 +531,14 @@ napi_value GetRemoteDeviceName(napi_env env, napi_callback_info info)
+     NAPI_BT_ASSERT_RETURN(env, checkRet == true, BT_ERR_INVALID_PARAM, result);
+ 
+     BluetoothRemoteDevice remoteDevice = BluetoothRemoteDevice(remoteAddr);
++    if (IsSettingsProcess()) {
++        std::lock_guard<std::mutex> guard(inputScan->lock);
++        auto it = inputScan->names.find(remoteAddr);
++        if (inputScan->active && it != inputScan->names.end() && !it->second.empty()) {
++            napi_create_string_utf8(env, it->second.c_str(), it->second.size(), &result);
++            return result;
++        }
++    }
+     int32_t err = remoteDevice.GetDeviceName(name, alias);
+     napi_create_string_utf8(env, name.c_str(), name.size(), &result);
+     NAPI_BT_ASSERT_RETURN(env, err == BT_NO_ERROR, err, result);
+@@ -641,6 +764,9 @@ napi_value StartBluetoothDiscovery(napi_env env, napi_callback_info info)
+     NAPI_BT_CONTEXT(env, "connection.StartBluetoothDiscovery", validErrCodes);
+     BluetoothHost *host = &BluetoothHost::GetDefaultHost();
+     int ret = host->StartBtDiscovery();
++    if (ret == BT_NO_ERROR) {
++        StartInputScan();
++    }
+     NAPI_BT_ASSERT_RETURN_FALSE_VERIFY(env, ret == BT_NO_ERROR, ret);
+     return NapiGetBooleanTrue(env);
+ }
+@@ -649,6 +775,7 @@ napi_value StopBluetoothDiscovery(napi_env env, napi_callback_info info)
+ {
+     HILOGD("enter");
+     BluetoothHost *host = &BluetoothHost::GetDefaultHost();
++    StopInputScan();
+     int ret = host->CancelBtDiscovery();
+     NAPI_BT_ASSERT_RETURN_FALSE(env, ret == BT_NO_ERROR, ret);
+     return NapiGetBooleanTrue(env);
+diff --git a/frameworks/js/napi/src/connection/napi_bluetooth_connection_observer.cpp b/frameworks/js/napi/src/connection/napi_bluetooth_connection_observer.cpp
+index dbc7b57a..8dc6f6e3 100644
+--- a/frameworks/js/napi/src/connection/napi_bluetooth_connection_observer.cpp
++++ b/frameworks/js/napi/src/connection/napi_bluetooth_connection_observer.cpp
+@@ -31,6 +31,7 @@
+ 
+ namespace OHOS {
+ namespace Bluetooth {
++void StopInputScan();
+ NapiBluetoothConnectionObserver::NapiBluetoothConnectionObserver()
+     : eventSubscribe_({REGISTER_DEVICE_FIND_TYPE,
+         REGISTER_DISCOVERY_RESULT_TYPE,
+@@ -49,6 +50,7 @@ void NapiBluetoothConnectionObserver::OnDiscoveryStateChanged(int status)
+             HILOGD("DISCOVERYING(2)");
+             break;
+         case DISCOVERY_STOPED:
++            StopInputScan();
+             HILOGD("DISCOVERY_STOPED(3)");
+             break;
+         default:

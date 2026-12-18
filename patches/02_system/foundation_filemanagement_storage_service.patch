@@ -1,0 +1,17 @@
+diff --git a/services/storage_daemon/BUILD.gn b/services/storage_daemon/BUILD.gn
+index 708b6a6b..e0e30904 100644
+--- a/services/storage_daemon/BUILD.gn
++++ b/services/storage_daemon/BUILD.gn
+@@ -79,7 +79,11 @@ ohos_prebuilt_etc("storage_daemon_user_path") {
+ }
+ 
+ ohos_prebuilt_etc("storage_daemon_mount_info") {
+-  source = "storage_mount_info.json"
++  if (product_name == "orangepi_5b") {
++    source = "//device/board/orangepi/orangepi_5b/cfg/storage_daemon/storage_mount_info.json"
++  } else {
++    source = "storage_mount_info.json"
++  }
+   relative_install_dir = "storage_daemon"
+   part_name = "storage_service"
+   subsystem_name = "filemanagement"

@@ -1,0 +1,17 @@
+diff --git a/services/etc/BUILD.gn b/services/etc/BUILD.gn
+index 7cf4bd6..47752ab 100644
+--- a/services/etc/BUILD.gn
++++ b/services/etc/BUILD.gn
+@@ -15,7 +15,11 @@ import("//build/ohos.gni")
+ import("../../time.gni")
+ 
+ ohos_prebuilt_etc("time.para") {
+-  source = "${time_service_path}/etc/time.para"
++  if (product_name == "orangepi_5b") {
++    source = "//device/board/orangepi/orangepi_5b/cfg/time/time.para"
++  } else {
++    source = "${time_service_path}/etc/time.para"
++  }
+   part_name = "time_service"
+   subsystem_name = "time"
+   module_install_dir = "etc/param"

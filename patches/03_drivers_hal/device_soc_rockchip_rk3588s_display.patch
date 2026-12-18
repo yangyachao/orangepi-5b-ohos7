@@ -1,0 +1,616 @@
+diff --git a/rk3588s/hardware/display b/rk3588s/hardware/display
+--- a/rk3588s/hardware/display/src/display_device/display_composer_vdi_impl.cpp	2026-12-17 13:03:51.196880522 +0800
++++ b/rk3588s/hardware/display/src/display_device/display_composer_vdi_impl.cpp	2026-12-18 11:45:26.373694081 +0800
+@@ -376,6 +376,202 @@
+     delete vdi;
+ }
+ 
++DisplayComposerVdiImpl& DisplayComposerVdiImpl::GetVdiInstance()
++{
++    static DisplayComposerVdiImpl vdiImpl;
++    return vdiImpl;
++}
++
++extern "C" int32_t RegHotPlugCallback(HotPlugCallback cb, void* data)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().RegHotPlugCallback(cb, data);
++}
++
++extern "C" int32_t GetDisplayCapability(uint32_t devId, V1_0::DisplayCapability& info)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().GetDisplayCapability(devId, info);
++}
++
++extern "C" int32_t GetDisplaySupportedModes(uint32_t devId, std::vector<V1_0::DisplayModeInfo>& modes)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().GetDisplaySupportedModes(devId, modes);
++}
++
++extern "C" int32_t GetDisplayMode(uint32_t devId, uint32_t& modeId)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().GetDisplayMode(devId, modeId);
++}
++
++extern "C" int32_t SetDisplayMode(uint32_t devId, uint32_t modeId)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetDisplayMode(devId, modeId);
++}
++
++extern "C" int32_t GetDisplayPowerStatus(uint32_t devId, V1_0::DispPowerStatus& status)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().GetDisplayPowerStatus(devId, status);
++}
++
++extern "C" int32_t SetDisplayPowerStatus(uint32_t devId, V1_0::DispPowerStatus status)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetDisplayPowerStatus(devId, status);
++}
++
++extern "C" int32_t GetDisplayBacklight(uint32_t devId, uint32_t& level)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().GetDisplayBacklight(devId, level);
++}
++
++extern "C" int32_t SetDisplayBacklight(uint32_t devId, uint32_t level)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetDisplayBacklight(devId, level);
++}
++
++extern "C" int32_t GetDisplayProperty(uint32_t devId, uint32_t id, uint64_t& value)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().GetDisplayProperty(devId, id, value);
++}
++
++extern "C" int32_t GetDisplayCompChange(uint32_t devId, std::vector<uint32_t>& layers, std::vector<int32_t>& types)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().GetDisplayCompChange(devId, layers, types);
++}
++
++extern "C" int32_t SetDisplayClientCrop(uint32_t devId, const V1_0::IRect& rect)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetDisplayClientCrop(devId, rect);
++}
++
++extern "C" int32_t SetDisplayClientBuffer(uint32_t devId, const BufferHandle& buffer, int32_t fence)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetDisplayClientBuffer(devId, buffer, fence);
++}
++
++extern "C" int32_t SetDisplayClientDamage(uint32_t devId, std::vector<V1_0::IRect>& rects)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetDisplayClientDamage(devId, rects);
++}
++
++extern "C" int32_t SetDisplayVsyncEnabled(uint32_t devId, bool enabled)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetDisplayVsyncEnabled(devId, enabled);
++}
++
++extern "C" int32_t RegDisplayVBlankCallback(uint32_t devId, VBlankCallback cb, void* data)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().RegDisplayVBlankCallback(devId, cb, data);
++}
++
++extern "C" int32_t GetDisplayReleaseFence(uint32_t devId, std::vector<uint32_t>& layers, std::vector<int32_t>& fences)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().GetDisplayReleaseFence(devId, layers, fences);
++}
++
++extern "C" int32_t CreateVirtualDisplay(uint32_t width, uint32_t height, int32_t& format, uint32_t& devId)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().CreateVirtualDisplay(width, height, format, devId);
++}
++
++extern "C" int32_t DestroyVirtualDisplay(uint32_t devId)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().DestroyVirtualDisplay(devId);
++}
++
++extern "C" int32_t SetVirtualDisplayBuffer(uint32_t devId, const BufferHandle& buffer, const int32_t fence)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetVirtualDisplayBuffer(devId, buffer, fence);
++}
++
++extern "C" int32_t SetDisplayProperty(uint32_t devId, uint32_t id, uint64_t value)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetDisplayProperty(devId, id, value);
++}
++
++extern "C" int32_t Commit(uint32_t devId, int32_t& fence)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().Commit(devId, fence);
++}
++
++extern "C" int32_t CreateLayer(uint32_t devId, const V1_0::LayerInfo& layerInfo, uint32_t& layerId)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().CreateLayer(devId, layerInfo, layerId);
++}
++
++extern "C" int32_t DestroyLayer(uint32_t devId, uint32_t layerId)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().DestroyLayer(devId, layerId);
++}
++
++extern "C" int32_t PrepareDisplayLayers(uint32_t devId, bool& needFlushFb)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().PrepareDisplayLayers(devId, needFlushFb);
++}
++
++extern "C" int32_t SetLayerAlpha(uint32_t devId, uint32_t layerId, const V1_0::LayerAlpha& alpha)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetLayerAlpha(devId, layerId, alpha);
++}
++
++extern "C" int32_t SetLayerRegion(uint32_t devId, uint32_t layerId, const V1_0::IRect& rect)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetLayerRegion(devId, layerId, rect);
++}
++
++extern "C" int32_t SetLayerCrop(uint32_t devId, uint32_t layerId, const V1_0::IRect& rect)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetLayerCrop(devId, layerId, rect);
++}
++
++extern "C" int32_t SetLayerZorder(uint32_t devId, uint32_t layerId, uint32_t zorder)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetLayerZorder(devId, layerId, zorder);
++}
++
++extern "C" int32_t SetLayerPreMulti(uint32_t devId, uint32_t layerId, bool preMul)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetLayerPreMulti(devId, layerId, preMul);
++}
++
++extern "C" int32_t SetLayerTransformMode(uint32_t devId, uint32_t layerId, V1_0::TransformType type)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetLayerTransformMode(devId, layerId, type);
++}
++
++extern "C" int32_t SetLayerDirtyRegion(uint32_t devId, uint32_t layerId, const std::vector<V1_0::IRect>& rects)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetLayerDirtyRegion(devId, layerId, rects);
++}
++
++extern "C" int32_t SetLayerVisibleRegion(uint32_t devId, uint32_t layerId, std::vector<V1_0::IRect>& rects)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetLayerVisibleRegion(devId, layerId, rects);
++}
++
++extern "C" int32_t SetLayerBuffer(uint32_t devId, uint32_t layerId, const BufferHandle& buffer, int32_t fence)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetLayerBuffer(devId, layerId, buffer, fence);
++}
++
++extern "C" int32_t SetLayerCompositionType(uint32_t devId, uint32_t layerId, V1_0::CompositionType type)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetLayerCompositionType(devId, layerId, type);
++}
++
++extern "C" int32_t SetLayerBlendType(uint32_t devId, uint32_t layerId, V1_0::BlendType type)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetLayerBlendType(devId, layerId, type);
++}
++
++extern "C" int32_t SetLayerMaskInfo(uint32_t devId, uint32_t layerId, const V1_0::MaskInfo maskInfo)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetLayerMaskInfo(devId, layerId, maskInfo);
++}
++
++extern "C" int32_t SetLayerColor(uint32_t devId, uint32_t layerId, const V1_0::LayerColor& layerColor)
++{
++    return DisplayComposerVdiImpl::GetVdiInstance().SetLayerColor(devId, layerId, layerColor);
++}
++
+ } // DISPLAY
+ } // HDI
+ } // OHOS
+diff --git a/rk3588s/hardware/display b/rk3588s/hardware/display
+--- a/rk3588s/hardware/display/src/display_device/display_composer_vdi_impl.h	2026-12-17 13:03:51.196929094 +0800
++++ b/rk3588s/hardware/display/src/display_device/display_composer_vdi_impl.h	2026-12-18 11:45:26.373694081 +0800
+@@ -30,6 +30,7 @@
+ 
+ class DisplayComposerVdiImpl : public IDisplayComposerVdi {
+ public:
++    static DisplayComposerVdiImpl& GetVdiInstance();
+     DisplayComposerVdiImpl();
+     virtual ~DisplayComposerVdiImpl();
+     virtual int32_t RegHotPlugCallback(HotPlugCallback cb, void* data) override;
+diff --git a/rk3588s/hardware/display b/rk3588s/hardware/display
+--- a/rk3588s/hardware/display/src/display_device/drm_connector.cpp	2026-12-17 13:03:51.196929094 +0800
++++ b/rk3588s/hardware/display/src/display_device/drm_connector.cpp	2026-12-18 11:45:26.373694081 +0800
+@@ -114,7 +114,6 @@
+     return DISPLAY_SUCCESS;
+ }
+ 
+-const int BACKLIGHT_MIN = 10;
+ int32_t DrmConnector::SetBrightness(uint32_t level)
+ {
+     static int32_t brFd = 0;
+@@ -127,7 +126,7 @@
+         return DISPLAY_NOT_SUPPORT;
+     }
+     if (brFd <= 0) {
+-        brFd = open("/sys/class/backlight/backlight_1/brightness", O_RDWR);
++        brFd = open("/sys/class/backlight/backlight/brightness", O_RDWR);
+         if (brFd < 0) {
+             DISPLAY_LOGE("open brightness file failed\n");
+             return DISPLAY_NOT_SUPPORT;
+@@ -138,9 +137,6 @@
+         DISPLAY_LOGE("memset_s failed\n");
+         return DISPLAY_FAILURE;
+     }
+-    if (level < BACKLIGHT_MIN) {
+-        level = BACKLIGHT_MIN;
+-    }
+     int bytes = sprintf_s(buffer, sizeof(buffer), "%d\n", level);
+     if (bytes < 0) {
+         DISPLAY_LOGE("change failed\n");
+diff --git a/rk3588s/hardware/display b/rk3588s/hardware/display
+--- a/rk3588s/hardware/display/src/display_device/drm_crtc.cpp	2026-12-17 13:03:51.196929094 +0800
++++ b/rk3588s/hardware/display/src/display_device/drm_crtc.cpp	2026-12-18 11:45:26.373694081 +0800
+@@ -23,12 +23,8 @@
+ struct PlaneMaskName planeMaskNames[] = {
+     { DrmPlaneType::DRM_PLANE_TYPE_CLUSTER0_MASK, "Cluster0" },
+     { DrmPlaneType::DRM_PLANE_TYPE_CLUSTER1_MASK, "Cluster1" },
+-    { DrmPlaneType::DRM_PLANE_TYPE_CLUSTER2_MASK, "Cluster2" },
+-    { DrmPlaneType::DRM_PLANE_TYPE_CLUSTER3_MASK, "Cluster3" },
+     { DrmPlaneType::DRM_PLANE_TYPE_ESMART0_MASK, "Esmart0" },
+     { DrmPlaneType::DRM_PLANE_TYPE_ESMART1_MASK, "Esmart1" },
+-    { DrmPlaneType::DRM_PLANE_TYPE_ESMART2_MASK, "Esmart2" },
+-    { DrmPlaneType::DRM_PLANE_TYPE_ESMART3_MASK, "Esmart3" },
+     { DrmPlaneType::DRM_PLANE_TYPE_SMART0_MASK, "Smart0" },
+     { DrmPlaneType::DRM_PLANE_TYPE_SMART1_MASK, "Smart1" },
+     { DrmPlaneType::DRM_PLANE_TYPE_Unknown, "unknown" },
+diff --git a/rk3588s/hardware/display b/rk3588s/hardware/display
+--- a/rk3588s/hardware/display/src/display_device/drm_device.cpp	2026-12-17 13:03:51.196929094 +0800
++++ b/rk3588s/hardware/display/src/display_device/drm_device.cpp	2026-12-18 13:04:37.107612477 +0800
+@@ -155,12 +155,9 @@
+ 
+     ret = drmSetMaster(GetDrmFd());
+     DISPLAY_CHK_RETURN((ret), DISPLAY_FAILURE, DISPLAY_LOGE("can not set to master errno : %{public}d", errno));
+-
+     ret = drmIsMaster(GetDrmFd());
+     DISPLAY_CHK_RETURN((!ret), DISPLAY_FAILURE, DISPLAY_LOGE("is not master : %{public}d", errno));
+ 
+-    DISPLAY_LOGD("drmIsMaster");
+-
+     return DISPLAY_SUCCESS;
+ }
+ 
+@@ -217,7 +214,9 @@
+     for (int i = 0; i < res->count_connectors; i++) {
+         drmModeConnectorPtr connector = drmModeGetConnector(GetDrmFd(), res->connectors[i]);
+         if (!connector || (connector->connection != DRM_MODE_CONNECTED)) {
+-            DISPLAY_LOGE("can not get connector mode %{public}d", i);
++            if (connector) {
++                drmModeFreeConnector(connector);
++            }
+             continue;
+         }
+         std::shared_ptr<DrmConnector> drmConnector = std::make_shared<DrmConnector>(*connector, mDrmFd);
+@@ -277,14 +276,12 @@
+ std::vector<std::shared_ptr<DrmPlane>> DrmDevice::GetDrmPlane(uint32_t pipe, uint32_t type)
+ {
+     std::vector<std::shared_ptr<DrmPlane>> planes;
+-	DISPLAY_LOGD("pipe: %{public}u", pipe);
+     for (const auto &plane : mPlanes) {
+-        DISPLAY_LOGD("plane Id: %{public}d", plane->GetId());
+         if (plane->IsIdle() && ((1 << pipe) & plane->GetPossibleCrtcs()) && (type == plane->GetType())) {
+             planes.push_back(plane);
+         }
+     }
+-    DISPLAY_LOGD("type : %{public}u, planes count %{public}zd", type, planes.size());
++    DISPLAY_LOGD("the planes count %{public}zd", planes.size());
+     return planes;
+ }
+ 
+diff --git a/rk3588s/hardware/display b/rk3588s/hardware/display
+--- a/rk3588s/hardware/display/src/display_device/drm_display.cpp	2026-12-17 13:03:51.196929094 +0800
++++ b/rk3588s/hardware/display/src/display_device/drm_display.cpp	2026-12-18 11:45:26.373694081 +0800
+@@ -196,8 +196,6 @@
+ 
+ int32_t DrmDisplay::WaitForVBlank(uint64_t *ns)
+ {
+-// #define DRM_VBLANK
+-#ifdef DRM_VBLANK
+     int ret;
+     constexpr uint64_t nPerS = 1000000000;
+     constexpr uint64_t nPerUS = 1000;
+@@ -206,16 +204,10 @@
+         .request.sequence = 0,
+         .request.signal = 0,
+     };
+-#endif
+     DISPLAY_CHK_RETURN((ns == nullptr), DISPLAY_NULL_PTR, DISPLAY_LOGE("in ns is nullptr"));
+-#ifdef DRM_VBLANK
+-	ret = drmWaitVBlank(mDrmDevice->GetDrmFd(), &vbl);
++    ret = drmWaitVBlank(mDrmDevice->GetDrmFd(), &vbl);
+     DISPLAY_CHK_RETURN((ret != 0), DISPLAY_FAILURE, DISPLAY_LOGE("wait vblank failed errno %{public}d", errno));
+     *ns = static_cast<uint64_t>(vbl.reply.tval_sec * nPerS + vbl.reply.tval_usec * nPerUS);
+-#else
+-    usleep(20 * 1000);
+-    *ns = (20 * 1000 * 1000);
+-#endif
+     return DISPLAY_SUCCESS;
+ }
+ 
+@@ -270,7 +262,6 @@
+ 
+ int32_t DrmDisplay::RegDisplayVBlankCallback(VBlankCallback cb, void *data)
+ {
+-    DISPLAY_LOGD("the VBlankCallback %{public}p ", cb);
+     (void)data;
+     std::shared_ptr<VsyncCallBack> vsyncCb = std::make_shared<VsyncCallBack>(cb, data, mCrtc->GetPipe());
+     DrmVsyncWorker::GetInstance().ReqesterVBlankCb(vsyncCb);
+diff --git a/rk3588s/hardware/display b/rk3588s/hardware/display
+--- a/rk3588s/hardware/display/src/display_device/drm_encoder.cpp	2026-12-17 13:03:51.196929094 +0800
++++ b/rk3588s/hardware/display/src/display_device/drm_encoder.cpp	2026-12-18 11:45:26.373694081 +0800
+@@ -28,7 +28,7 @@
+ int32_t DrmEncoder::PickIdleCrtcId(IdMapPtr<DrmCrtc> &crtcs, uint32_t &crtcId)
+ {
+     // find the crtc id;
+-    DISPLAY_LOGD("crtcs size %{public}zu", crtcs.size());
++    DISPLAY_LOGD("crtcs szie %{public}zu", crtcs.size());
+     std::shared_ptr<DrmCrtc> crtc;
+     auto crtcIter = crtcs.find(mCrtcId);
+     if (crtcIter == crtcs.end()) {
+diff --git a/rk3588s/hardware/display b/rk3588s/hardware/display
+--- a/rk3588s/hardware/display/src/display_device/drm_plane.cpp	2026-12-17 13:03:51.196929094 +0800
++++ b/rk3588s/hardware/display/src/display_device/drm_plane.cpp	2026-12-18 11:45:26.373694081 +0800
+@@ -21,14 +21,29 @@
+ namespace DISPLAY {
+ struct PlaneTypeName planeTypeNames[] = {
+     { DrmPlaneType::DRM_PLANE_TYPE_CLUSTER0_WIN0, "Cluster0-win0" },
++    { DrmPlaneType::DRM_PLANE_TYPE_CLUSTER0_WIN1, "Cluster0-win1" },
+     { DrmPlaneType::DRM_PLANE_TYPE_CLUSTER1_WIN0, "Cluster1-win0" },
+-    { DrmPlaneType::DRM_PLANE_TYPE_CLUSTER2_WIN0, "Cluster2-win0" },
+-    { DrmPlaneType::DRM_PLANE_TYPE_CLUSTER3_WIN0, "Cluster3-win0" },
++    { DrmPlaneType::DRM_PLANE_TYPE_CLUSTER1_WIN1, "Cluster1-win1" },
+ 
+     { DrmPlaneType::DRM_PLANE_TYPE_ESMART0_WIN0, "Esmart0-win0" },
++    { DrmPlaneType::DRM_PLANE_TYPE_ESMART0_WIN1, "Esmart0-win1" },
++    { DrmPlaneType::DRM_PLANE_TYPE_ESMART0_WIN2, "Esmart0-win2" },
++    { DrmPlaneType::DRM_PLANE_TYPE_ESMART0_WIN3, "Esmart0-win3" },
++
+     { DrmPlaneType::DRM_PLANE_TYPE_ESMART1_WIN0, "Esmart1-win0" },
+-    { DrmPlaneType::DRM_PLANE_TYPE_ESMART2_WIN0, "Esmart2-win0" },
+-    { DrmPlaneType::DRM_PLANE_TYPE_ESMART3_WIN0, "Esmart3-win0" },
++    { DrmPlaneType::DRM_PLANE_TYPE_ESMART1_WIN1, "Esmart1-win1" },
++    { DrmPlaneType::DRM_PLANE_TYPE_ESMART1_WIN2, "Esmart1-win2" },
++    { DrmPlaneType::DRM_PLANE_TYPE_ESMART1_WIN3, "Esmart1-win3" },
++
++    { DrmPlaneType::DRM_PLANE_TYPE_SMART0_WIN0, "Smart0-win0" },
++    { DrmPlaneType::DRM_PLANE_TYPE_SMART0_WIN1, "Smart0-win1" },
++    { DrmPlaneType::DRM_PLANE_TYPE_SMART0_WIN2, "Smart0-win2" },
++    { DrmPlaneType::DRM_PLANE_TYPE_SMART0_WIN3, "Smart0-win3" },
++
++    { DrmPlaneType::DRM_PLANE_TYPE_SMART1_WIN0, "Smart1-win0" },
++    { DrmPlaneType::DRM_PLANE_TYPE_SMART1_WIN1, "Smart1-win1" },
++    { DrmPlaneType::DRM_PLANE_TYPE_SMART1_WIN2, "Smart1-win2" },
++    { DrmPlaneType::DRM_PLANE_TYPE_SMART1_WIN3, "Smart1-win3" },
+ 
+     { DrmPlaneType::DRM_PLANE_TYPE_Unknown, "unknown" },
+ };
+diff --git a/rk3588s/hardware/display b/rk3588s/hardware/display
+--- a/rk3588s/hardware/display/src/display_device/drm_plane.h	2026-12-17 13:03:51.196929094 +0800
++++ b/rk3588s/hardware/display/src/display_device/drm_plane.h	2026-12-18 11:45:26.373694081 +0800
+@@ -34,28 +34,39 @@
+ };
+ 
+ enum class DrmPlaneType {
+-    DRM_PLANE_TYPE_CLUSTER0_WIN0 = 0x1,
+-    DRM_PLANE_TYPE_CLUSTER1_WIN0 = 0x4,
+-    DRM_PLANE_TYPE_CLUSTER2_WIN0 = 0x10,
+-    DRM_PLANE_TYPE_CLUSTER3_WIN0 = 0x40,
+-
+-    DRM_PLANE_TYPE_ESMART0_WIN0 = 0x100,
+-    DRM_PLANE_TYPE_ESMART1_WIN0 = 0x400,
+-    DRM_PLANE_TYPE_ESMART2_WIN0 = 0x200,
+-    DRM_PLANE_TYPE_ESMART3_WIN0 = 0x800,
+-
+-    DRM_PLANE_TYPE_CLUSTER0_MASK = 0x1,
+-    DRM_PLANE_TYPE_CLUSTER1_MASK = 0x4,
+-    DRM_PLANE_TYPE_CLUSTER2_MASK = 0x10,
+-    DRM_PLANE_TYPE_CLUSTER3_MASK = 0x40,
+-
+-    DRM_PLANE_TYPE_ESMART0_MASK = 0x100,
+-    DRM_PLANE_TYPE_ESMART1_MASK = 0x400,
+-    DRM_PLANE_TYPE_ESMART2_MASK = 0x200,
+-    DRM_PLANE_TYPE_ESMART3_MASK = 0x800,
++    DRM_PLANE_TYPE_CLUSTER0_WIN0 = 1 << 0,
++    DRM_PLANE_TYPE_CLUSTER0_WIN1 = 1 << 1,
+ 
+-    DRM_PLANE_TYPE_SMART0_MASK  = 0x10,
+-    DRM_PLANE_TYPE_SMART1_MASK  = 0x20,
++    DRM_PLANE_TYPE_CLUSTER1_WIN0 = 1 << 2,
++    DRM_PLANE_TYPE_CLUSTER1_WIN1 = 1 << 3,
++
++    DRM_PLANE_TYPE_ESMART0_WIN0 = 1 << 4,
++    DRM_PLANE_TYPE_ESMART0_WIN1 = 1 << 5,
++    DRM_PLANE_TYPE_ESMART0_WIN2 = 1 << 6,
++    DRM_PLANE_TYPE_ESMART0_WIN3 = 1 << 7,
++
++    DRM_PLANE_TYPE_ESMART1_WIN0 = 1 << 8,
++    DRM_PLANE_TYPE_ESMART1_WIN1 = 1 << 9,
++    DRM_PLANE_TYPE_ESMART1_WIN2 = 1 << 10,
++    DRM_PLANE_TYPE_ESMART1_WIN3 = 1 << 11,
++
++    DRM_PLANE_TYPE_SMART0_WIN0 = 1 << 12,
++    DRM_PLANE_TYPE_SMART0_WIN1 = 1 << 13,
++    DRM_PLANE_TYPE_SMART0_WIN2 = 1 << 14,
++    DRM_PLANE_TYPE_SMART0_WIN3 = 1 << 15,
++
++    DRM_PLANE_TYPE_SMART1_WIN0 = 1 << 16,
++    DRM_PLANE_TYPE_SMART1_WIN1 = 1 << 17,
++    DRM_PLANE_TYPE_SMART1_WIN2 = 1 << 18,
++    DRM_PLANE_TYPE_SMART1_WIN3 = 1 << 19,
++
++    DRM_PLANE_TYPE_CLUSTER0_MASK = 0x3,
++    DRM_PLANE_TYPE_CLUSTER1_MASK = 0xc,
++    DRM_PLANE_TYPE_CLUSTER_MASK = 0xf,
++    DRM_PLANE_TYPE_ESMART0_MASK = 0xf0,
++    DRM_PLANE_TYPE_ESMART1_MASK = 0xf00,
++    DRM_PLANE_TYPE_SMART0_MASK  = 0xf000,
++    DRM_PLANE_TYPE_SMART1_MASK  = 0xf0000,
+     DRM_PLANE_TYPE_Unknown      = 0xffffffff,
+ };
+ 
+diff --git a/rk3588s/hardware/display b/rk3588s/hardware/display
+--- a/rk3588s/hardware/display/src/display_device/drm_vsync_worker.cpp	2026-12-17 13:03:51.196929094 +0800
++++ b/rk3588s/hardware/display/src/display_device/drm_vsync_worker.cpp	2026-12-18 11:45:26.373694081 +0800
+@@ -73,8 +73,6 @@
+ uint64_t DrmVsyncWorker::WaitNextVBlank(unsigned int &sq)
+ {
+     constexpr uint64_t SEC_TO_NSEC = 1000 * 1000 * 1000;
+-// #define DRM_VBLANK
+-#ifdef DRM_VBLANK
+     constexpr uint64_t USEC_TO_NSEC = 1000;
+     drmVBlank vblank = {
+         .request =
+@@ -92,14 +90,6 @@
+         DISPLAY_LOGE("wait vblank failed ret :　%{public}d　errno %{public}d", ret, errno));
+     sq = vblank.reply.sequence;
+     return (uint64_t)(vblank.reply.tval_sec * SEC_TO_NSEC + vblank.reply.tval_usec * USEC_TO_NSEC);
+-#else
+-    struct timespec current;
+-
+-    usleep(20 * 1000);
+-    sq = 1;
+-    clock_gettime(CLOCK_MONOTONIC, &current);
+-    return (uint64_t)(current.tv_sec * SEC_TO_NSEC + current.tv_nsec);
+-#endif
+ }
+ 
+ 
+@@ -117,10 +107,9 @@
+ {
+     DISPLAY_LOGD();
+     unsigned int seq = 0;
+-    uint64_t time = 0;
+     while (WaitSignalAndCheckRuning()) {
+         // wait the vblank
+-        time = WaitNextVBlank(seq);
++        uint64_t time = WaitNextVBlank(seq);
+         if (mCallBack != nullptr) {
+             mCallBack->Vsync(seq, time);
+         } else {
+diff --git a/rk3588s/hardware/display b/rk3588s/hardware/display
+--- a/rk3588s/hardware/display/src/display_device/hdi_device_interface.cpp	2026-12-17 13:03:51.196929094 +0800
++++ b/rk3588s/hardware/display/src/display_device/hdi_device_interface.cpp	2026-12-18 11:45:26.373694081 +0800
+@@ -29,6 +29,7 @@
+     std::shared_ptr<HdiDeviceInterface> drmDevice = DrmDevice::Create();
+     if (!drmDevice) {
+         DISPLAY_LOGE("can not create drm device");
++        return devices;
+     }
+     ret = drmDevice->Init();
+     if (ret == DISPLAY_SUCCESS) {
+diff --git a/rk3588s/hardware/display b/rk3588s/hardware/display
+--- a/rk3588s/hardware/display/src/display_device/hdi_display.cpp	2026-12-17 13:03:51.196929094 +0800
++++ b/rk3588s/hardware/display/src/display_device/hdi_display.cpp	2026-12-18 11:45:26.373694081 +0800
+@@ -75,7 +75,6 @@
+     }
+     // reset to sort
+     auto zRange = mLayers.equal_range(layer);
+-    DISPLAY_LOGD("zorder range : zRange.first %{public}p  zRange.second %{public}p", *zRange.first, *zRange.second);
+     for (auto c = zRange.first; c != zRange.second; c++) {
+         if (*c == layer) {
+             mLayers.erase(c);
+@@ -206,6 +205,10 @@
+ int32_t HdiDisplay::SetDisplayClientBuffer(const BufferHandle *buffer, int32_t fence)
+ {
+     mClientLayer->SetLayerBuffer(buffer, fence);
++    
++    IRect rect = {0, 0, buffer->width, buffer->height};
++    mClientLayer->SetLayerRegion(&rect);
++    
+     return DISPLAY_SUCCESS;
+ }
+ 
+@@ -220,7 +223,6 @@
+ VsyncCallBack::VsyncCallBack(VBlankCallback cb, void *data, uint32_t displayId) : mVBlankCb(cb),
+     mData(data), mPipe(displayId)
+ {
+-    DISPLAY_LOGD("VsyncCallBack %{public}p", cb);
+ }
+ 
+ void VsyncCallBack::Vsync(unsigned int sequence, uint64_t ns)
+diff --git a/rk3588s/hardware/display b/rk3588s/hardware/display
+--- a/rk3588s/hardware/display/src/display_device/hdi_gfx_composition.cpp	2026-12-17 13:03:51.197797181 +0800
++++ b/rk3588s/hardware/display/src/display_device/hdi_gfx_composition.cpp	2026-12-18 12:13:19.889217578 +0800
+@@ -87,21 +87,36 @@
+     return true;
+ }
+ 
++bool HdiGfxComposition::UseCompositionClient(std::vector<HdiLayer *> &layers)
++{
++    int32_t layerCount = 0;
++    bool hasCompositionClient = false;
++
++    for (auto &layer : layers) {
++        if (!CanHandle(*layer)) {
++            continue;
++        }
++        CompositionType type = layer->GetCompositionType();
++        layerCount += (type != COMPOSITION_VIDEO) && (type != COMPOSITION_CURSOR);
++        hasCompositionClient = hasCompositionClient || (type == COMPOSITION_CLIENT);
++    }
++    return hasCompositionClient || (layerCount > 4);
++}
++
+ int32_t HdiGfxComposition::SetLayers(std::vector<HdiLayer *> &layers, HdiLayer &clientLayer)
+ {
+     DISPLAY_LOGD("layers size %{public}zd", layers.size());
+     mClientLayer = &clientLayer;
+     mCompLayers.clear();
+     for (auto &layer : layers) {
+-        if (CanHandle(*layer)) {
+-            if ((layer->GetCompositionType() != COMPOSITION_VIDEO) &&
+-                (layer->GetCompositionType() != COMPOSITION_CURSOR)) {
+-                layer->SetDeviceSelect(COMPOSITION_DEVICE);
+-            } else {
+-                layer->SetDeviceSelect(layer->GetCompositionType());
+-            }
+-            mCompLayers.push_back(layer);
++        if (!CanHandle(*layer)) {
++            continue;
+         }
++
++        // Force unified Mali-G610 GPU client composition for all layers (including cursor)
++        // to avoid dropped COMPOSITION_CURSOR layers and RGA ClearRect/Blit flickering.
++        layer->SetDeviceSelect(COMPOSITION_CLIENT);
++        mCompLayers.push_back(layer);
+     }
+     DISPLAY_LOGD("composer layers size %{public}zd", mCompLayers.size());
+     return DISPLAY_SUCCESS;
+@@ -183,6 +198,21 @@
+     StartTrace(HITRACE_TAG_HDF, "HDI:DISP:Apply");
+     int32_t ret;
+     DISPLAY_LOGD("composer layers size %{public}zd", mCompLayers.size());
++	
++    bool needClear = false;
++    for (uint32_t i = 0; i < mCompLayers.size(); i++) {
++        HdiLayer *layer = mCompLayers[i];
++        CompositionType compType = layer->GetCompositionType();
++        if (compType == COMPOSITION_DEVICE) {
++            needClear = true;
++            break;
++        }
++    }
++
++    if (needClear) {
++        ClearRect(*mClientLayer, *mClientLayer);
++    }
++
+     for (uint32_t i = 0; i < mCompLayers.size(); i++) {
+         HdiLayer *layer = mCompLayers[i];
+         CompositionType compType = layer->GetCompositionType();
+@@ -197,6 +227,8 @@
+                 DISPLAY_CHK_RETURN((ret != DISPLAY_SUCCESS), DISPLAY_FAILURE,
+                     DISPLAY_LOGE("blit layer %{public}d failed ", i));
+                 break;
++            case COMPOSITION_CLIENT:
++                break;
+             default:
+                 DISPLAY_LOGE("the gfx composition can not surpport the type %{public}d", compType);
+                 break;

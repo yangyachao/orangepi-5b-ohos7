@@ -1,0 +1,6 @@
+.DS_Store
+*.orig
+*.oh7.orig
+*.log
+*.tmp
+__pycache__/

@@ -1,0 +1,19 @@
+diff --git a/scripts/build b/scripts/build
+index b3fb072a..3f38e088 100755
+--- a/scripts/build
++++ b/scripts/build
+@@ -240,9 +240,14 @@ class Builder:
+         if self._has_built_compiler:
+             return  # Only build once.
+         self._has_built_compiler = True
++        import os as _os
++        _env = _os.environ.copy()
++        _env.setdefault("SETUPTOOLS_SCM_PRETEND_VERSION_FOR_TAIHE", "0.35.0")
++        _env.setdefault("SETUPTOOLS_SCM_PRETEND_VERSION", "0.35.0")
+         subprocess.run(
+             ["uv", "build", "--wheel", "--out-dir", str(self.dist_dir)],
+             cwd=self.pyproject_dir,
++            env=_env,
+             check=True,
+         )
+ 

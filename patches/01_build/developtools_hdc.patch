@@ -1,0 +1,41 @@
+diff --git a/BUILD.gn b/BUILD.gn
+index 6157bb2e..c3b6dfa8 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -158,7 +158,7 @@ template("hdcd_source_set") {
+       "openssl:libssl_shared",
+     ]
+ 
+-    if (build_selinux && image_name == "system" && product_name != "ohos-sdk" && support_jsapi) {
++    if (image_name == "system" && product_name != "ohos-sdk" && support_jsapi) {
+       external_deps += [
+         "ipc:ipc_single",
+         "os_account:os_account_innerkits",
+@@ -166,12 +166,13 @@ template("hdcd_source_set") {
+       ]
+     }
+ 
++    if (image_name == "updater") {
++      defines += [ "UPDATER_MODE" ]
++    }
++
+     if (build_selinux) {
+       external_deps += [ "selinux:libselinux" ]
+       defines += [ "SURPPORT_SELINUX" ]
+-      if (image_name == "updater") {
+-        defines += [ "UPDATER_MODE" ]
+-      }
+       if (image_name == "system") {
+         defines += [
+           "HDC_TRACE",
+@@ -278,9 +279,7 @@ template("build_hdc") {
+   forward_variables_from(invoker, "*")
+   image_name = target_name
+   hdcd_source_set("hdcd_${image_name}_source") {
+-    if (build_selinux) {
+-      image_name = image_name
+-    }
++    image_name = image_name
+ 
+     subsystem_name = "developtools"
+     part_name = "hdc"
