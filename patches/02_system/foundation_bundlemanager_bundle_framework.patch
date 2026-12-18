@@ -1,0 +1,98 @@
+diff --git a/services/bundlemgr/src/installd/installd_operator.cpp b/services/bundlemgr/src/installd/installd_operator.cpp
+index 5dc3b6ac2..fcc66ba4d 100644
+--- a/services/bundlemgr/src/installd/installd_operator.cpp
++++ b/services/bundlemgr/src/installd/installd_operator.cpp
+@@ -1672,7 +1672,92 @@ bool InstalldOperator::RenameFile(const std::string &oldPath, const std::string
+     if (!DeleteDir(newPath)) {
+         return false;
+     }
+-    return rename(oldPath.c_str(), newPath.c_str()) == 0;
++    if (rename(oldPath.c_str(), newPath.c_str()) == 0) {
++        return true;
++    }
++    if (errno != EXDEV) {
++        LOG_E(BMS_TAG_INSTALLD, "rename failed from %{public}s to %{public}s, errno:%{public}d",
++            oldPath.c_str(), newPath.c_str(), errno);
++        return false;
++    }
++    LOG_W(BMS_TAG_INSTALLD, "rename returned EXDEV from %{public}s to %{public}s, falling back to copy",
++        oldPath.c_str(), newPath.c_str());
++    struct stat st = {};
++    if (lstat(oldPath.c_str(), &st) != 0) {
++        LOG_E(BMS_TAG_INSTALLD, "lstat failed for %{public}s, errno:%{public}d", oldPath.c_str(), errno);
++        return false;
++    }
++    if (S_ISDIR(st.st_mode)) {
++        if (!MoveFiles(oldPath, newPath, true)) {
++            return false;
++        }
++        return DeleteDir(oldPath);
++    }
++    if (!S_ISREG(st.st_mode)) {
++        LOG_E(BMS_TAG_INSTALLD, "unsupported file type for EXDEV fallback: %{public}s", oldPath.c_str());
++        return false;
++    }
++    int srcFd = open(oldPath.c_str(), O_RDONLY | O_CLOEXEC);
++    if (srcFd < 0) {
++        LOG_E(BMS_TAG_INSTALLD, "open src %{public}s failed, errno:%{public}d", oldPath.c_str(), errno);
++        return false;
++    }
++    int dstFd = open(newPath.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, st.st_mode & 07777);
++    if (dstFd < 0) {
++        LOG_E(BMS_TAG_INSTALLD, "open dst %{public}s failed, errno:%{public}d", newPath.c_str(), errno);
++        close(srcFd);
++        return false;
++    }
++    constexpr size_t bufSize = 65536;
++    std::vector<char> buf(bufSize);
++    bool copyOk = true;
++    while (true) {
++        ssize_t nread = read(srcFd, buf.data(), buf.size());
++        if (nread == 0) {
++            break;
++        }
++        if (nread < 0) {
++            if (errno == EINTR) {
++                continue;
++            }
++            LOG_E(BMS_TAG_INSTALLD, "read %{public}s failed, errno:%{public}d", oldPath.c_str(), errno);
++            copyOk = false;
++            break;
++        }
++        ssize_t written = 0;
++        while (written < nread) {
++            ssize_t nwrite = write(dstFd, buf.data() + written, static_cast<size_t>(nread - written));
++            if (nwrite < 0) {
++                if (errno == EINTR) {
++                    continue;
++                }
++                LOG_E(BMS_TAG_INSTALLD, "write %{public}s failed, errno:%{public}d", newPath.c_str(), errno);
++                copyOk = false;
++                break;
++            }
++            written += nwrite;
++        }
++        if (!copyOk) {
++            break;
++        }
++    }
++    if (copyOk && fsync(dstFd) != 0) {
++        LOG_E(BMS_TAG_INSTALLD, "fsync %{public}s failed, errno:%{public}d", newPath.c_str(), errno);
++        copyOk = false;
++    }
++    close(dstFd);
++    close(srcFd);
++    if (!copyOk) {
++        unlink(newPath.c_str());
++        return false;
++    }
++    if (chmod(newPath.c_str(), st.st_mode & 07777) != 0) {
++        LOG_W(BMS_TAG_INSTALLD, "chmod %{public}s failed, errno:%{public}d", newPath.c_str(), errno);
++    }
++    if (unlink(oldPath.c_str()) != 0) {
++        LOG_W(BMS_TAG_INSTALLD, "unlink src %{public}s failed, errno:%{public}d", oldPath.c_str(), errno);
++    }
++    return true;
+ }
+ 
+ bool InstalldOperator::IsValidPath(const std::string &rootDir, const std::string &path)
