@@ -3,6 +3,7 @@
 将 **OpenHarmony 7.0 (`OpenHarmony-v7.0-Release`)** 标准系统（Standard System, `arm64`）完整移植并真机点亮到 **Orange Pi 5B（香橙派 5B，RK3588S）** 的多仓库工程、补丁集、定制系统应用与打包脚本。
 
 > **项目主页 / 详细教程**：https://yangyachao.com/orangepi-5b-ohos7  
+> **预编译完整镜像下载（GitHub Releases）**：[v7.0.0.38-opi5b-20261218 (`556 MB`, 含单文件 `update.img` 与烧录工具)](https://github.com/yangyachao/orangepi-5b-ohos7/releases/tag/v7.0.0.38-opi5b-20261218)  
 > **硬件实测平台**：Orange Pi 5B U4 V1.1（RK3588S 4×A76 + 4×A55 + Mali-G610 GPU，16 GiB LPDDR4X，128 GB eMMC，AP6275P Wi-Fi 6 / Bluetooth）
 
 ---
