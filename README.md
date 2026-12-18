@@ -2,6 +2,7 @@
 
 将 **OpenHarmony 7.0 (`OpenHarmony-v7.0-Release`)** 标准系统（Standard System, `arm64`）完整移植并真机点亮到 **Orange Pi 5B（香橙派 5B，RK3588S）** 的多仓库工程、补丁集、定制系统应用与打包脚本。
 
+> **项目主页 / 详细教程**：https://yangyachao.com/orangepi-5b-ohos7  
 > **硬件实测平台**：Orange Pi 5B U4 V1.1（RK3588S 4×A76 + 4×A55 + Mali-G610 GPU，16 GiB LPDDR4X，128 GB eMMC，AP6275P Wi-Fi 6 / Bluetooth）
 
 ---
@@ -140,4 +141,18 @@ sudo ~/rktools/flashtool/flash.x86_64 UF ~/ohos7/out/orangepi_5b/packages/phone/
 | **Orange Pi 官方（迅龙）** | [orangepi-xunlong/linux-orangepi](https://github.com/orangepi-xunlong/linux-orangepi) | `orange-pi-5.10-rk3588` | Orange Pi 5B RK3588S 硬件 BSP、设备树与外设驱动参考 |
 
 - 详细排障记录、增量编译方法（含 Mini-Ninja 44 秒速编技巧）、串口调优实录请阅读：[docs/HANDOVER_AND_ISSUES.md](docs/HANDOVER_AND_ISSUES.md)
-- 所有原仓库的开源协议与版权声明均按各自仓库保持不变。
+- 项目图文介绍与持续更新见个人站点：https://yangyachao.com/orangepi-5b-ohos7
+
+---
+
+## 6. 开源协议（License）
+
+本工程各仓库及补丁严格遵循 OpenHarmony 与上游开源社区的许可规范：
+
+| 仓库 / 目录 | 开源协议 | 说明 |
+| :--- | :--- | :--- |
+| **本仓库 (`orangepi-5b-ohos7`) 原创脚本与文档** | **Apache License 2.0** | 见根目录 [LICENSE](LICENSE)；与 OpenHarmony 官方主干协议保持一致 |
+| **`patches/` 与 `overlays/` 中针对上游仓的补丁** | **遵循对应上游仓协议** | OpenHarmony 主干模块为 `Apache-2.0`；内核补丁（如 `hdf.patch`）为 `GPL-2.0`；第三方库补丁遵循各自原协议（如 `third_party/selinux` 为 Public Domain、`third_party/toybox` 为 `0BSD`、`third_party/libjpeg-turbo` 为 IJG / `BSD-3-Clause` / zlib） |
+| **`vendor_orangepi`** | **Apache License 2.0** | 沿用上游 `OpenHarmony-DG/vendor_orangepi` 原仓 `LICENSE` |
+| **`device_board_orangepi`** | **Apache-2.0 / GPL-2.0 / BSD-3-Clause（混合）** | 沿用上游原仓 `LICENSE`：用户态板级模块为 `Apache-2.0`，内核驱动与 HDF 内核部分为 `GPL-2.0` 或 `GPL-2.0 / BSD-3-Clause` 双许可 |
+| **`linux_5.10_opi`** | **GPL-2.0-only WITH Linux-syscall-note** | Linux 内核强 Copyleft 协议，严格保留原仓 `COPYING` 与 `LICENSES/`，独立分仓维护 |
