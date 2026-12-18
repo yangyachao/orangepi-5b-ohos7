@@ -1,6 +1,6 @@
 # Orange Pi 5B 适配 OpenHarmony 7.0 问题报告与技术交接文档
 
-> **最后更新**：2026-12-18 14:13 (UTC+8)  
+> **最后更新**：2026-12-18 19:10 (UTC+8)  
 > **交接对象**：Astra / 后续接手工程师  
 > **关联思源笔记**：笔记本 `Orange Pi 5B OpenHarmony 7.0 编译与适配全指南`（ID: `20261218081828-ff2b73v`，共 8 篇文档，已同步至最新状态）
 
@@ -374,3 +374,22 @@ sudo "$FLASH" RD                          # 自动复位重启
 - 已完成 `iws-oh` 迁移至 OpenHarmony 7.0（SDK 26.0.0），`oh7` 分支已快进合并至 `main` 并清理旧分支；
 - 打通沈阳现网 `wss://gis.kaiquan.com.cn:6093` Socket.IO v4 实时泵房遥测（通过 `WebSocketRequestOptions.supportOriginPort: true` 解决 OH `libwebsockets` 剥离端口导致 HTTP 403）；
 - 3D 模块升级为 `iws-web` 智慧海岛城市完整模型（合并 20 个 GLB 分包 + 内置 14 层夜景自发光几何体 + 高斯径向路灯光斑），使用纯原生 `@kit.ArkGraphics3D` `Scene` + `FORWARD` 管线 + HDR `BloomSettings` 在 Mali-G610 实机流畅渲染白天/夜景双模式。
+
+## 10. 2026-12-18 平板适配检查点（opi5b.20261218.03）
+
+[主仓库代码 d524754](https://github.com/yangyachao/orangepi-5b-ohos7/commit/d52475405c63a3d51c3bb8b5a7057d16599a8bc5) 基于 af68791。改动集中在 patches/04_apps_ui、prebuilt/hap 与 scripts/setup.sh，板级和 vendor 变更以主仓库补丁交付。Rev.3 发布包未改，本次尚未制作或发布整机镜像。
+
+### 实机结果与版本选择
+
+- 在 Rev.3 上备份并固化了六个 HAP 和 ohos.para。重启后 HDC 恢复，设备类型为 tablet，兼容 default、phone、tablet，Wi-Fi 已连接，IWS 仍注册，未清空用户数据。原件在板端 /data/local/tmp/opi-rev3-backup 和 yyc-pc 的 ~/opi-fix/r3/rev3-originals。回退前先核对版本，按原路径成套还原六包和参数文件、同步后重启。另装的新应用需单独处理。
+- 新浏览器 com.ohos.browser 读取 bindWindow-pad，横屏启动。悬浮层曾令浏览器读到 topVp=0，改回原生系统栏窗口后日志为 topVp=26.0。1920×1080 实测状态栏高 26 px，导航窗口 540×40 px 居中。桌面与设置页图标切换明暗，Dock 按图标数收窄。最后一次三包修订经热加载、签名验证和写入校验，尚未再次冷启动。
+- 对比 applications/standard/hap 的 9735e31 与 OpenHarmony-7.0-Release 分支 ad83a76。独立状态栏、三键导航、下拉面板、锁屏、音量、系统对话框、桌面未见新版二进制变更。新版有 SceneBoard、通知管理、主题、设置、浏览器、时钟、播放器、提示、更新、音乐及 SettingsData 变更。当前保留经典窗口管理，用独立 SystemUI 源码适配，选用新版设置、浏览器。不能仅凭包名判断交互已经可用。
+- 文件管理基于 filepicker 改为宽屏双栏。日历、录音、计算器、新浏览器已在板上另装，补丁加入预装路径。保留原浏览器和计算器，可能有重复入口。未替换底层 ArkWeb。已检查 7 个预置包摘要、6 份补丁反向适用性和脚本语法。完整构建仍需在干净的 v7.0 基线上执行，勿直接在有本地改动的源码树覆盖应用补丁。
+
+### 剩余问题与建议顺序
+
+1. **文件管理热启动**。冷启动能列出目录，按 Home 后重开曾只见桌面。临时可强停 com.ohos.filemanager 后重开。先比对 onForeground、窗口可见性和 RenderService 图层，再查 MainAbility 的窗口回调及重复加载。用桌面图标和最近任务分别往返验证。
+2. **系统栏与手势**。冷启动后检查浏览器、设置、键盘弹出、竖横屏往返、锁屏唤醒和深浅壁纸。核对时间是否遵循 24 小时制，顶部下拉、Dock 和三键热区是否冲突。核对设置页与下拉开关的持久化键，验证侧滑返回、上滑回桌面、悬停多任务。当前未验证按壁纸局部亮度自动取色。
+3. **系统应用与图库**。首轮 20 个入口有 16 个接受启动，独立蓝牙、dhardwareui、locationdialog、privacycenter 报 10104001。逐个核对 bm dump、预装清单、模块入口和签名，区分无桌面入口的服务。图库已能打开空相册，需导入测试照片验证缩略图、预览与媒体服务。播放器退出时出现 JS 崩溃，先查故障栈及缺失模块。时钟安装报 9568344，查签名和预装授权，保留旧版。新浏览器确认收藏迁移、默认链接和下载后再处理重复入口。
+4. **蓝牙鼠标**。MX Anywhere 3S 仍未验证。鼠标切到空闲通道并长按至快闪，同步采集 BLE 广播、设置扫描过滤和 HID over GATT 配对日志。新版设置须复核是否保留原有 BLE 发现逻辑。
+5. **发版前**。隔离构建并验证 system 镜像与预装清单，回归联网、IWS、触控和应用数据保留。SceneBoard 应在独立分支联调窗口服务、输入、桌面、通知和主题，保留当前可回退版本。
