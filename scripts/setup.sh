@@ -100,20 +100,29 @@ apply_patch "base/startup/appspawn"                        "$REPO_ROOT/patches/0
 apply_patch "base/time/time_service"                       "$REPO_ROOT/patches/02_system/base_time_time_service.patch"
 apply_patch "foundation/filemanagement/storage_service"    "$REPO_ROOT/patches/02_system/foundation_filemanagement_storage_service.patch"
 apply_patch "foundation/bundlemanager/bundle_framework"    "$REPO_ROOT/patches/02_system/foundation_bundlemanager_bundle_framework.patch"
-apply_patch "drivers/peripheral/battery" "$PATCH_DIR/02_system/drivers_peripheral_battery.patch"
-apply_patch "base/tee/tee_client" "$PATCH_DIR/02_system/base_tee_tee_client.patch"
+apply_patch "drivers/peripheral" "$REPO_ROOT/patches/02_system/drivers_peripheral_battery.patch"
+apply_patch "base/tee/tee_client" "$REPO_ROOT/patches/02_system/base_tee_tee_client.patch"
 
 apply_patch "drivers/peripheral"                           "$REPO_ROOT/patches/03_drivers_hal/drivers_peripheral_power.patch"
 apply_patch "foundation/communication/wifi"                "$REPO_ROOT/patches/03_drivers_hal/foundation_communication_wifi.patch"
 apply_patch "foundation/communication/bluetooth"           "$REPO_ROOT/patches/03_drivers_hal/foundation_communication_bluetooth.patch"
 
+apply_patch "device/board/orangepi" "$REPO_ROOT/patches/04_apps_ui/device_board_tablet.patch"
+apply_patch "vendor/orangepi" "$REPO_ROOT/patches/04_apps_ui/vendor_tablet.patch"
+apply_patch "applications/standard/launcher" "$REPO_ROOT/patches/04_apps_ui/launcher_tablet.patch"
+apply_patch "applications/standard/filepicker" "$REPO_ROOT/patches/04_apps_ui/filepicker_tablet.patch"
 apply_patch "applications/standard/hap"                    "$REPO_ROOT/patches/04_apps_ui/applications_standard_hap_build.patch"
 apply_patch "applications/standard/systemui"               "$REPO_ROOT/patches/04_apps_ui/applications_standard_systemui.patch"
 apply_patch "applications/standard/app_samples"            "$REPO_ROOT/patches/04_apps_ui/applications_standard_app_samples_kikainput.patch"
 
 echo ""
 echo "=== 4. Installing prebuilt signed HAPs and custom boot animation ==="
-cp -a "$REPO_ROOT/prebuilt/hap/SystemUI-StatusBar.hap" "$OHOS_ROOT/applications/standard/hap/SystemUI-StatusBar.hap"
+tablet_dir="$OHOS_ROOT/device/board/orangepi/orangepi_5b/resources/hap/tablet"
+mkdir -p "$tablet_dir"
+(cd "$REPO_ROOT/prebuilt/hap" && sha256sum -c tablet.sha256)
+while read -r digest file; do
+  install -m 0644 "$REPO_ROOT/prebuilt/hap/$file" "$tablet_dir/$file"
+done < "$REPO_ROOT/prebuilt/hap/tablet.sha256"
 cp -a "$REPO_ROOT/prebuilt/hap/kikaInput.hap"          "$OHOS_ROOT/applications/standard/hap/kikaInput.hap"
 cp -a "$REPO_ROOT/prebuilt/graphic/bootpic.zip"        "$OHOS_ROOT/foundation/graphic/graphic_2d/frameworks/bootanimation/data/bootpic.zip"
 cp -a "$REPO_ROOT/prebuilt/graphic/bootvideo.mp4"      "$OHOS_ROOT/foundation/graphic/graphic_2d/frameworks/bootanimation/data/bootvideo.mp4"

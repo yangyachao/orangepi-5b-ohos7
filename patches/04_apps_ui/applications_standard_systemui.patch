@@ -1,3 +1,62 @@
+diff --git a/common/src/main/ets/default/WindowManager.ts b/common/src/main/ets/default/WindowManager.ts
+index 2cb62d4..d9d2a40 100644
+--- a/common/src/main/ets/default/WindowManager.ts
++++ b/common/src/main/ets/default/WindowManager.ts
+@@ -83,7 +83,7 @@ class WindowManager {
+ 
+   async createWindow(context: ServiceExtensionContext, name: WindowType, rect: Rect, loadContent: string): Promise<Window.Window> {
+     Log.showInfo(TAG, `createWindow name: ${name}, rect: ${JSON.stringify(rect)}, url: ${loadContent}`);
+-    let winHandle = await Window.create(context, name, SYSTEM_WINDOW_TYPE_MAP[name]);
++    const winHandle = await Window.create(context, name, SYSTEM_WINDOW_TYPE_MAP[name]);
+     await winHandle.moveTo(rect.left, rect.top);
+     await winHandle.resetSize(rect.width, rect.height);
+     await winHandle.loadContent(loadContent);
+@@ -94,8 +94,15 @@ class WindowManager {
+ 
+   async resetSizeWindow(name: WindowType, rect: Rect): Promise<void> {
+     let window = await Window.find(name);
+-    await window.moveTo(rect.left, rect.top);
+     await window.resetSize(rect.width, rect.height);
++    await window.moveTo(rect.left, rect.top);
++    if (name === WindowType.STATUS_BAR) {
++      try {
++        await window.setTouchableAreas([{left: 0, top: 0, width: rect.width, height: Math.round(vp2px(8))}]);
++      } catch (e) {
++        Log.showError(TAG, 'Status touch area resize failed');
++      }
++    }
+     this.mWindowInfos.set(name, { ...(this.mWindowInfos.get(name) ?? DEFAULT_WINDOW_INFO), rect });
+     EventManager.publish(
+     obtainLocalEvent(WINDOW_RESIZE_EVENT, {
+@@ -115,6 +122,17 @@ class WindowManager {
+   async showWindow(name: WindowType): Promise<void> {
+     let window = await Window.find(name);
+     await window.show();
++    const bounds = this.mWindowInfos.get(name)?.rect;
++    if (bounds && name === WindowType.NAVIGATION_BAR && bounds.left > 0) {
++      await window.moveTo(bounds.left, bounds.top);
++    }
++    if (bounds && name === WindowType.STATUS_BAR && bounds.height <= vp2px(26)) {
++      try {
++        await window.setTouchableAreas([{ left: 0, top: 0, width: bounds.width, height: Math.round(vp2px(8)) }]);
++      } catch (e) {
++        Log.showError(TAG, 'Cannot narrow status touch area');
++      }
++    }
+     this.mWindowInfos.set(name, { ...(this.mWindowInfos.get(name) ?? DEFAULT_WINDOW_INFO), visibility: true });
+     EventManager.publish(
+     obtainLocalEvent(WINDOW_SHOW_HIDE_EVENT, {
+@@ -169,6 +187,9 @@ class WindowManager {
+ 
+ }
+ 
+-let sWindowManager = createOrGet(WindowManager, TAG);
++// The process-wide instance can originate in any SystemUI HAP.
++const sharedManager = createOrGet(WindowManager, TAG);
++const sWindowManager = new WindowManager();
++if (sharedManager.mWindowInfos) { sWindowManager.mWindowInfos = sharedManager.mWindowInfos; }
+ 
+ export default sWindowManager;
 diff --git a/features/clockcomponent/src/main/ets/default/pages/clockIcon.ets b/features/clockcomponent/src/main/ets/default/pages/clockIcon.ets
 index 6762c12..fd39215 100644
 --- a/features/clockcomponent/src/main/ets/default/pages/clockIcon.ets
@@ -81,6 +140,280 @@ index 91852fe..8ae2cb6 100644
      .width('100%')
      .onAreaChange((e, e2) => {
        Log.showInfo(TAG, `onAreaChange, e: ${JSON.stringify(e)} e2: ${JSON.stringify(e2)}`);
+diff --git a/features/navigationservice/src/main/ets/com/ohos/navigationservice/common/NavBarConfiguration.ts b/features/navigationservice/src/main/ets/com/ohos/navigationservice/common/NavBarConfiguration.ts
+index 93cb23c..4dcae7d 100644
+--- a/features/navigationservice/src/main/ets/com/ohos/navigationservice/common/NavBarConfiguration.ts
++++ b/features/navigationservice/src/main/ets/com/ohos/navigationservice/common/NavBarConfiguration.ts
+@@ -182,6 +182,9 @@ class NavBarConfiguration {
+       } else { // Phone Mode
+         configInfo.realHeight = (configInfo.realHeight * (configInfo.maxHeight > configInfo.maxWidth ? configInfo.maxWidth : configInfo.maxHeight)) / screenFactor;
+       }
++      if (configInfo.realHeight > 0) {
++        configInfo.realHeight = Math.min(configInfo.realHeight, Math.round(vp2px(40)));
++      }
+       configInfo.minHeight = configInfo.realHeight;
+       if (configInfo.yCoordinate > 0) {
+         configInfo.yCoordinate = configInfo.maxHeight - configInfo.realHeight;
+diff --git a/features/statusbarcomponent/src/main/ets/com/ohos/pages/StatusBarComponent.ets b/features/statusbarcomponent/src/main/ets/com/ohos/pages/StatusBarComponent.ets
+index d6ecd39..c2ee9ab 100644
+--- a/features/statusbarcomponent/src/main/ets/com/ohos/pages/StatusBarComponent.ets
++++ b/features/statusbarcomponent/src/main/ets/com/ohos/pages/StatusBarComponent.ets
+@@ -74,7 +74,9 @@ export default struct StatusBarComponent {
+ 
+   build() {
+     Stack() {
+-      StatusBarBackground()
++      if (this.mStatusBarData.displayWidth <= this.mStatusBarData.displayHeight) {
++        StatusBarBackground()
++      }
+       if (this.mStatusBarData.showHorizontal) {
+         Row() {
+           StatusBarGroup({
+@@ -208,6 +210,7 @@ struct StatusBarGroup {
+             })
+           }, (componentName: string) => componentName)
+         }.height('100%')
++        .padding({left: 6, right: 6})
+       }
+       .alignItems(this.mAlignItems)
+       .layoutWeight(this.mLayoutWeight)
+diff --git a/product/default/navigationBar/src/main/ets/ServiceExtAbility/ServiceExtAbility.ts b/product/default/navigationBar/src/main/ets/ServiceExtAbility/ServiceExtAbility.ts
+index 22a9924..e083801 100644
+--- a/product/default/navigationBar/src/main/ets/ServiceExtAbility/ServiceExtAbility.ts
++++ b/product/default/navigationBar/src/main/ets/ServiceExtAbility/ServiceExtAbility.ts
+@@ -13,6 +13,7 @@
+  * limitations under the License.
+  */
+ 
++import settings from '@ohos.settings';
+ import display from '@ohos.display';
+ import ServiceExtension from '@ohos.app.ability.ServiceExtensionAbility';
+ import Log from '../../../../../../../common/src/main/ets/default/Log';
+@@ -108,13 +109,18 @@ class ServiceExtAbility extends ServiceExtension {
+       height: configInfo.realHeight
+     };
+ 
++    if (configInfo.showNavHorizontal && navigationBarRect.height > 0) {
++      navigationBarRect.width = Math.min(configInfo.maxWidth, Math.floor(vp2px(540)));
++      navigationBarRect.left = Math.floor((configInfo.maxWidth - navigationBarRect.width) / 2);
++      navigationBarRect.top = configInfo.maxHeight - navigationBarRect.height;
++    }
+     if (isNewWindow) {
+       WindowManager.createWindow(this.context, WindowType.NAVIGATION_BAR, navigationBarRect, 'pages/index')
+         .then(() => {
+           Log.showInfo(TAG, 'onCreate, createWindow success.');
+-          WindowManager.showWindow(WindowType.NAVIGATION_BAR).then(() => {
+-          }).catch(e => {
+-          });
++          if (settings.getValueSync(this.context, 'settings.display.navigationbar_status', '1') !== '0') {
++            WindowManager.showWindow(WindowType.NAVIGATION_BAR).catch(e => Log.showError(TAG, 'show navigation failed'));
++          }
+         })
+         .catch((err) => Log.showError(TAG, `Can't create window, err:${err}`));
+     } else {
+diff --git a/product/default/navigationBar/src/main/ets/common/StyleManager.ts b/product/default/navigationBar/src/main/ets/common/StyleManager.ts
+index c447c60..7a7f68f 100644
+--- a/product/default/navigationBar/src/main/ets/common/StyleManager.ts
++++ b/product/default/navigationBar/src/main/ets/common/StyleManager.ts
+@@ -41,6 +41,12 @@ export default class StyleManager {
+       style.buttonBorderRadius = StyleManager.calcScaleSizePx(22);
+       style.buttonIconWidth = StyleManager.calcScaleSizePx(15);
+       style.buttonIconHeight = StyleManager.calcScaleSizePx(15);
++      if (config.showNavHorizontal && config.maxWidth > config.maxHeight) {
++        style.buttonWidth = '180vp';
++        style.buttonHeight = '100%';
++        style.buttonIconWidth = '24vp';
++        style.buttonIconHeight = '24vp';
++      }
+     }
+   }
+ 
+@@ -50,6 +56,9 @@ export default class StyleManager {
+     let config = AbilityManager.getAbilityData(AbilityManager.ABILITY_NAME_NAVIGATION_BAR, 'config');
+     StyleManager.maxWidth = config.maxWidth;
+     StyleManager.rumMode = 'phone';
++    if (config.maxWidth > config.maxHeight && config.realHeight > 0) {
++      StyleManager.maxWidth = config.realHeight * 10;
++    }
+ 
+     // keyButton
+     {
+diff --git a/product/default/navigationBar/src/main/ets/pages/index.ets b/product/default/navigationBar/src/main/ets/pages/index.ets
+index 00bab89..ca14945 100644
+--- a/product/default/navigationBar/src/main/ets/pages/index.ets
++++ b/product/default/navigationBar/src/main/ets/pages/index.ets
+@@ -34,6 +34,8 @@ struct Index {
+   @StorageLink("showNavHorizontal") showNavHorizontal: boolean = true
+   @State mNavigationBarComponentData: NavigationBarComponentData = new NavigationBarComponentData()
+ 
++  @State compact: boolean = false
++
+   onBackPress(): boolean {
+     return true;
+   }
+@@ -46,6 +48,7 @@ struct Index {
+     WindowManager.setWindowBgColor(WindowType.NAVIGATION_BAR ,'#00000000')
+     CommonStyleManager.setAbilityPageName(TAG)
+     if (configInfo.maxWidth > configInfo.maxHeight) { // Pad、PC Mode
++      this.compact = true;
+       StyleManager.setPadStyle();
+     } else { // Phone Mode
+       StyleManager.setPhoneStyle();
+@@ -62,13 +65,16 @@ struct Index {
+   }
+ 
+   build() {
++    Stack({ alignContent: Alignment.Bottom }) {
+     Flex({ direction: FlexDirection.Column, alignItems: ItemAlign.Center, justifyContent: FlexAlign.Center }) {
+       Three();
+     }
+-    .width('100%')
+-    .height('100%')
++    .width(this.compact ? 540 : '100%')
++    .height(this.compact ? 40 : '100%')
+     .constraintSize({ minHeight: this.minNavHeight + 'px' })
+-    .backgroundColor(this.mNavigationBarComponentData.backgroundColor)
+-    .padding(this.showNavHorizontal ? { left: '18%', right: '18%' } : { top: '18%', bottom: '18%' })
++    .borderRadius(this.compact ? 20 : 0)
++    .backgroundColor(this.compact ? Color.Transparent : this.mNavigationBarComponentData.backgroundColor)
++    .padding(this.showNavHorizontal ? { left: this.compact ? '0%' : '18%', right: this.compact ? '0%' : '18%' } : { top: '18%', bottom: '18%' })
++    }.width('100%').height('100%')
+   }
+ }
+diff --git a/product/default/navigationBar/src/main/ets/pages/keyButton.ets b/product/default/navigationBar/src/main/ets/pages/keyButton.ets
+index 345f791..644cb63 100644
+--- a/product/default/navigationBar/src/main/ets/pages/keyButton.ets
++++ b/product/default/navigationBar/src/main/ets/pages/keyButton.ets
+@@ -48,7 +48,7 @@ export default struct keyButton {
+       .borderRadius(this.style.buttonBorderRadius)
+       .width('100%')
+       .height('100%')
+-      .backgroundColor(this.backGroundColor)
++      .backgroundColor(this.currentTouchItem === this.keyCode ? this.backGroundColor : Color.Transparent)
+ 
+       Image(this.uri)
+         .objectFit(ImageFit.Contain)
+@@ -57,6 +57,7 @@ export default struct keyButton {
+           height: this.style.buttonIconHeight
+         })
+         .fillColor(this.mNavigationBarComponentData.contentColor)
++
+     }
+     .onTouch(this.onKeyTouch.bind(this))
+     .width(this.showNavHorizontal ? this.style.buttonWidth : this.style.buttonHeight)
+diff --git a/product/default/navigationBar/src/main/ets/pages/threeLayout.ets b/product/default/navigationBar/src/main/ets/pages/threeLayout.ets
+index 69db5e0..1482c3c 100644
+--- a/product/default/navigationBar/src/main/ets/pages/threeLayout.ets
++++ b/product/default/navigationBar/src/main/ets/pages/threeLayout.ets
+@@ -49,7 +49,7 @@ struct threeLayout {
+   build() {
+     if (this.showNavHorizontal) {
+       Grid() {
+-        ForEach(KeyCodeArr, (item: KeyCode) => {
++        ForEach([KeyCodeArr[2], KeyCodeArr[1], KeyCodeArr[0]], (item: KeyCode) => {
+           GridItem() {
+             Row() {
+               keyButton({ uri: item.uri, keyCode: item.keyCode, currentTouchItem: $currentTouchItem })
+diff --git a/product/default/navigationBar/src/main/ets/viewmodel/NavigationBarViewModel.ts b/product/default/navigationBar/src/main/ets/viewmodel/NavigationBarViewModel.ts
+index 08d30cd..a294e6c 100644
+--- a/product/default/navigationBar/src/main/ets/viewmodel/NavigationBarViewModel.ts
++++ b/product/default/navigationBar/src/main/ets/viewmodel/NavigationBarViewModel.ts
+@@ -15,7 +15,8 @@
+  */
+ 
+ import Log from '../../../../../../../common/src/main/ets/default/Log';
+-import WindowManager, { WindowType } from '../../../../../../../common/src/main/ets/default/WindowManager';
++import EventManager from '../../../../../../../common/src/main/ets/default/event/EventManager';
++import WindowManager, { WindowType, WINDOW_SHOW_HIDE_EVENT, ArgsInfo } from '../../../../../../../common/src/main/ets/default/WindowManager';
+ import getSingleInstance from '../../../../../../../common/src/main/ets/default/SingleInstanceHelper';
+ import TintStateManager, { TintState, TintStateListener
+ } from '../../../../../../../common/src/main/ets/default/TintStateManager';
+@@ -42,6 +43,8 @@ export default class NavigationBarViewModel {
+   private readonly helper: dataShare.DataShareHelper;
+   private readonly navigationBarStatusDefaultValue = '1';
+   private isDisplay = true;
++  private panelOpen = false;
++  private appTint = '#FFFFFFFF';
+   mNavigationBarComponentData: NavigationBarComponentData  = {
+     ...new NavigationBarComponentData()
+   };
+@@ -60,6 +63,12 @@ export default class NavigationBarViewModel {
+     } else {
+       Log.showInfo(TAG, 'context: ' + AbilityManager.getContext(AbilityManager.ABILITY_NAME_NAVIGATION_BAR));
+     }
++    EventManager.subscribe(WINDOW_SHOW_HIDE_EVENT, (args: ArgsInfo) => {
++      if (args.windowName === WindowType.DROPDOWN_PANEL) {
++        this.panelOpen = args.isShow;
++        this.mNavigationBarComponentData.contentColor = this.panelOpen ? '#FFFFFFFF' : this.appTint;
++      }
++    });
+     this.initNavigationBarStatus();
+     this.initHelper(this.dataChangesCallback.bind(this), MAX_RETRY_TIME);
+   }
+@@ -121,7 +130,8 @@ export default class NavigationBarViewModel {
+       this.mNavigationBarComponentData.backgroundColor = tintState.backgroundColor;
+     }
+     if (tintState.contentColor) {
+-      this.mNavigationBarComponentData.contentColor = tintState.contentColor;
++      this.appTint = tintState.contentColor;
++      this.mNavigationBarComponentData.contentColor = this.panelOpen ? '#FFFFFFFF' : this.appTint;
+     }
+     Log.showDebug(TAG, `onTintStateChange, backgroundColor ${this.mNavigationBarComponentData.backgroundColor},
+       contentColor ${this.mNavigationBarComponentData.contentColor}`);
+diff --git a/product/default/navigationBar/src/main/resources/base/media/ic_systemui_back.svg b/product/default/navigationBar/src/main/resources/base/media/ic_systemui_back.svg
+index b9480f0..2ec7205 100644
+--- a/product/default/navigationBar/src/main/resources/base/media/ic_systemui_back.svg
++++ b/product/default/navigationBar/src/main/resources/base/media/ic_systemui_back.svg
+@@ -1,10 +1 @@
+-<svg class="icon"
+-     viewBox="0 0 1024 1024"
+-     version="1.1"
+-     xmlns="http://www.w3.org/2000/svg"
+-     width="24"
+-     height="24">
+-    <path
+-        d="m863.26281,972.288a33.34135,25.664 0 0 1 -20.70323,-5.568l-709.39742,-435.456c-7.89882,-4.864 -12.55497,-12.224 -12.47182,-20.032s4.65615,-15.168 12.55497,-20.032l709.39742,-433.92a33.17506,25.536 0 0 1 53.96143,20.032l0,869.44a33.17506,25.536 0 0 1 -33.2582,25.6l-0.08315,-0.064zm-655.93485,-460.992l624.66646,382.272l-1.90666,-763.264l-622.7598,380.928l0,0.064z"
+-        fill="#ffffff"></path>
+-</svg>
+\ No newline at end of file
++<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="#ffffff" fill-rule="evenodd" d="M20 3V21Q20 23.8 17.5 22.3L2.7 13.5Q.4 12 2.7 10.5L17.5 1.7Q20 .2 20 3Z M17.8 4.1L4.6 12L17.8 19.9Z"/></svg>
+\ No newline at end of file
+diff --git a/product/default/navigationBar/src/main/resources/base/media/ic_systemui_home.svg b/product/default/navigationBar/src/main/resources/base/media/ic_systemui_home.svg
+index fb070ea..58051ac 100644
+--- a/product/default/navigationBar/src/main/resources/base/media/ic_systemui_home.svg
++++ b/product/default/navigationBar/src/main/resources/base/media/ic_systemui_home.svg
+@@ -1,10 +1 @@
+-<svg class="icon"
+-     viewBox="0 0 1024 1024"
+-     version="1.1"
+-     xmlns="http://www.w3.org/2000/svg"
+-     width="24"
+-     height="24">
+-    <path
+-        d="M512 998.4C243.776 998.4 25.6 780.224 25.6 512S243.776 25.6 512 25.6s486.4 218.176 486.4 486.4-218.176 486.4-486.4 486.4zM512 76.8C272 76.8 76.8 272 76.8 512s195.2 435.2 435.2 435.2 435.2-195.2 435.2-435.2S752 76.8 512 76.8z"
+-        fill="#ffffff"></path>
+-</svg>
+\ No newline at end of file
++<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="#ffffff" fill-rule="evenodd" d="M12 1.3A10.7 10.7 0 1 1 12 22.7A10.7 10.7 0 1 1 12 1.3Z M12 3.5A8.5 8.5 0 1 0 12 20.5A8.5 8.5 0 1 0 12 3.5Z"/></svg>
+\ No newline at end of file
+diff --git a/product/default/navigationBar/src/main/resources/base/media/ic_systemui_recent.svg b/product/default/navigationBar/src/main/resources/base/media/ic_systemui_recent.svg
+index 306fc67..e897858 100644
+--- a/product/default/navigationBar/src/main/resources/base/media/ic_systemui_recent.svg
++++ b/product/default/navigationBar/src/main/resources/base/media/ic_systemui_recent.svg
+@@ -1,10 +1 @@
+-<svg class="icon"
+-     viewBox="0 0 1024 1024"
+-     version="1.1"
+-     xmlns="http://www.w3.org/2000/svg"
+-     width="24"
+-     height="24">
+-    <path
+-        d="M923.072 972.8H100.992a49.856 49.856 0 0 1-49.792-49.728V100.992c0-27.456 22.336-49.792 49.792-49.792h822.08c27.456 0 49.792 22.336 49.792 49.792v822.08a49.856 49.856 0 0 1-49.728 49.792zM921.6 100.992L100.992 102.4 102.4 923.072l819.2-1.472V100.992z"
+-        fill="#ffffff"></path>
+-</svg>
+\ No newline at end of file
++<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="#ffffff" fill-rule="evenodd" d="M5 2H19Q22 2 22 5V19Q22 22 19 22H5Q2 22 2 19V5Q2 2 5 2Z M5 4.2Q4.2 4.2 4.2 5V19Q4.2 19.8 5 19.8H19Q19.8 19.8 19.8 19V5Q19.8 4.2 19 4.2Z"/></svg>
+\ No newline at end of file
 diff --git a/product/phone/dropdownpanel/src/main/ets/pages/common/StyleManager.ts b/product/phone/dropdownpanel/src/main/ets/pages/common/StyleManager.ts
 index 4cb60bd..d629771 100644
 --- a/product/phone/dropdownpanel/src/main/ets/pages/common/StyleManager.ts
@@ -115,10 +448,19 @@ index 4cb60bd..d629771 100644
      // ControlCenter
      StyleManager.setControlCenterComponentStyle();
 diff --git a/product/phone/dropdownpanel/src/main/ets/pages/control.ets b/product/phone/dropdownpanel/src/main/ets/pages/control.ets
-index 5ae3691..60488f5 100644
+index 5ae3691..4801849 100644
 --- a/product/phone/dropdownpanel/src/main/ets/pages/control.ets
 +++ b/product/phone/dropdownpanel/src/main/ets/pages/control.ets
-@@ -28,6 +28,7 @@ import NfcIcon from '../../../../../../../features/nfccomponent/src/main/ets/com
+@@ -13,6 +13,8 @@
+  * limitations under the License.
+  */
+ 
++import settings from '@ohos.settings';
++import promptAction from '@ohos.promptAction';
+ import {isNfcAvailable} from '../../../../../../../common/src/main/ets/default/Constants';
+ import AbilityManager from '../../../../../../../common/src/main/ets/default/abilitymanager/abilityManager';
+ import ControlCenterComponent from '../../../../../../../features/controlcentercomponent/src/main/ets/com/ohos/pages/ControlCenterComponent'
+@@ -28,6 +30,7 @@ import NfcIcon from '../../../../../../../features/nfccomponent/src/main/ets/com
  import Log from '../../../../../../../common/src/main/ets/default/Log'
  import Constants from './common/constants'
  import StyleConfiguration, { ControlStyle } from './common/StyleConfiguration'
@@ -126,7 +468,65 @@ index 5ae3691..60488f5 100644
  import ControlCenterConfig from './common/ControlCenterConfig';
  import { TouchMoveData } from '@ohos/common';
  
-@@ -72,11 +73,14 @@ export default struct Control {
+@@ -42,6 +45,33 @@ export default struct Control {
+   @State moveY: number = 0
+   @State style: ControlStyle = StyleConfiguration.getControlStyle()
+ 
++  @State navMode: string = '1'
++  private navKey: string = 'settings.display.navigationbar_status'
++
++  readMode(): string {
++    return settings.getValueSync(getContext(this), this.navKey, '1')
++  }
++
++  chooseMode(value: string) {
++    try {
++      const ctx = getContext(this)
++      if (settings.setValueSync(ctx, this.navKey, value) && this.readMode() === value) {
++        this.navMode = value
++        return
++      }
++    } catch (err) {
++      Log.showError(TAG, 'Navigation mode change failed')
++    }
++    promptAction.showToast({ message: '无法切换导航方式，请重试' })
++  }
++
++  @Builder
++  modeButton(value: string, label: string) {
++    Button(label).height(42).fontSize(16).width(112)
++      .backgroundColor(this.navMode === value ? '#007DFF' : '#18FFFFFF')
++      .fontColor(Color.White).onClick(() => this.chooseMode(value))
++  }
++
+   aboutToAppear() {
+     Log.showInfo(TAG, `aboutToAppear Start`)
+     AbilityManager.setContextName(AbilityManager.ABILITY_NAME_CONTROL_PANEL,AbilityManager.ABILITY_NAME_DROPDOWN_PANEL);
+@@ -54,7 +84,7 @@ export default struct Control {
+   build() {
+     Column() {
+       Column() {
+-        statusBar({ touchMoveCallback: (data: TouchMoveData): void => this.touchMoveCallback(data) })
++        Blank()
+       }
+       .width('100%')
+       .height(this.style.statusBarHeight)
+@@ -68,15 +98,29 @@ export default struct Control {
+ 
+       Scroll(new Scroller()) {
+         Column() {
++          Row({ space: 8 }) {
++            Column({ space: 4 }) {
++              Text('系统导航').fontSize(17).fontWeight(FontWeight.Medium).fontColor(Color.White)
++              if (StyleManager.landscape) {
++                Text('侧滑返回 · 底部上滑回桌面 · 上滑停顿看最近任务').fontSize(13).fontColor('#DBFFFFFF')
++              }
++            }.alignItems(HorizontalAlign.Start).layoutWeight(1)
++            this.modeButton('1','三键导航')
++            this.modeButton('0','手势导航')
++          }.width('96%').padding(12).borderRadius(22).backgroundColor('#660D1627')
++          .onAppear(() => { try { this.navMode = this.readMode() } catch (err) { Log.showError(TAG, 'Navigation mode unavailable') } })
+           ControlCenterComponent({
              touchMoveCallback: (data: TouchMoveData): void => this.controlCenterTouchMoveCallback(data),
              mControlCenterComponentConfig: ControlCenterConfig,
              moduleName: 'phone_dropdownpanel',
@@ -142,3 +542,82 @@ index 5ae3691..60488f5 100644
        .scrollBarColor(Color.Gray).scrollBarWidth(10)
        .layoutWeight(1)
      }
+diff --git a/product/phone/dropdownpanel/src/main/ets/pages/index.ets b/product/phone/dropdownpanel/src/main/ets/pages/index.ets
+index e8c4886..21e77d2 100644
+--- a/product/phone/dropdownpanel/src/main/ets/pages/index.ets
++++ b/product/phone/dropdownpanel/src/main/ets/pages/index.ets
+@@ -181,7 +181,6 @@ struct Index {
+       height: this.navigationBarWidth
+     };
+     dropdownRect.height = this.componentOptAreaHeightPX;
+-    WindowManager.resetSizeWindow(WindowType.NAVIGATION_BAR, currRect);
+     WindowManager.resetSizeWindow(WindowType.DROPDOWN_PANEL, dropdownRect );
+   }
+ 
+diff --git a/product/phone/dropdownpanel/src/main/ets/pages/notification.ets b/product/phone/dropdownpanel/src/main/ets/pages/notification.ets
+index 5e55f2f..83dfda0 100644
+--- a/product/phone/dropdownpanel/src/main/ets/pages/notification.ets
++++ b/product/phone/dropdownpanel/src/main/ets/pages/notification.ets
+@@ -72,7 +72,7 @@ export default struct Notification {
+ 
+       Flex({ direction: FlexDirection.Row, alignItems: ItemAlign.Center, justifyContent: FlexAlign.Center }) {
+         Flex({ direction: FlexDirection.Column, alignItems: ItemAlign.Start, justifyContent: FlexAlign.Start }) {
+-          statusBar({ touchMoveCallback: (data: TouchMoveData): void => this.touchMoveCallback(data) })
++          Blank()
+           CenterTitle({
+             touchMoveCallback: (data: TouchMoveData):void => this.CenterTitleTouchMoveCallback(data)
+           })
+diff --git a/product/phone/statusbar/src/main/ets/ServiceExtAbility/ServiceExtAbility.ts b/product/phone/statusbar/src/main/ets/ServiceExtAbility/ServiceExtAbility.ts
+index c8395b0..3316c97 100644
+--- a/product/phone/statusbar/src/main/ets/ServiceExtAbility/ServiceExtAbility.ts
++++ b/product/phone/statusbar/src/main/ets/ServiceExtAbility/ServiceExtAbility.ts
+@@ -71,6 +71,9 @@ class ServiceExtAbility extends ServiceExtension {
+       } else {
+         configInfo.realHeight = (configInfo.realHeight * configInfo.maxWidth) / screenFactor;
+       }
++      if (configInfo.realHeight > 0) {
++        configInfo.realHeight = Math.round(vp2px(26));
++      }
+       configInfo.minHeight = configInfo.realHeight;
+       if (configInfo.yCoordinate > 0) {
+         configInfo.yCoordinate = configInfo.maxHeight - configInfo.realHeight;
+diff --git a/product/phone/statusbar/src/main/ets/pages/common/StatusbarConfig.ts b/product/phone/statusbar/src/main/ets/pages/common/StatusbarConfig.ts
+index e3e95b2..26fb021 100644
+--- a/product/phone/statusbar/src/main/ets/pages/common/StatusbarConfig.ts
++++ b/product/phone/statusbar/src/main/ets/pages/common/StatusbarConfig.ts
+@@ -21,8 +21,7 @@ const statusbarConfig: StatusBarConfig = {
+     {
+       id: 1,
+       Components: [
+-        FASlotName.SIGNAL,
+-        FASlotName.WIFI,
++        FASlotName.CLOCK,
+         FASlotName.CAPSULE,
+         FASlotName.NOTIFICATION,
+         'demosystemuisbrmeta',
+@@ -41,8 +40,9 @@ const statusbarConfig: StatusBarConfig = {
+         FASlotName.RING_MODE,
+         FASlotName.NFC,
+         FASlotName.AIR_PLANE,
++        FASlotName.WIFI,
+         FASlotName.BATTERY,
+-        FASlotName.CLOCK,
++
+       ],
+     },
+   ],
+diff --git a/product/phone/statusbar/src/main/ets/pages/index.ets b/product/phone/statusbar/src/main/ets/pages/index.ets
+index 7ccd9ab..5f769be 100644
+--- a/product/phone/statusbar/src/main/ets/pages/index.ets
++++ b/product/phone/statusbar/src/main/ets/pages/index.ets
+@@ -66,8 +66,8 @@ struct Index {
+       (args: ArgsInfo) => this.onWindowShowHideEvent(args));
+     let StatusMinH = AppStorage.SetAndLink("StatusMinH", 24);
+     let StatusCoefficient = AppStorage.SetAndLink("StatusCoefficient", 1.0);
+-    StatusMinH.set(mHeightConfigUtils.getStatusMinH());
+-    StatusCoefficient.set(mHeightConfigUtils.getStatusCoefficient());
++    StatusMinH.set(24);
++    StatusCoefficient.set(1);
+ 
+     let signalObserved = AppStorage.SetAndLink("signalObserved", false);
+     signalObserved.set(false);

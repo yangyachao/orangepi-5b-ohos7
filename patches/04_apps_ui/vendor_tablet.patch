@@ -1,0 +1,27 @@
+diff --git a/orangepi_5b/preinstall-config/install_list.json b/orangepi_5b/preinstall-config/install_list.json
+index 5c9ec84..3c07a71 100644
+--- a/orangepi_5b/preinstall-config/install_list.json
++++ b/orangepi_5b/preinstall-config/install_list.json
+@@ -216,6 +216,22 @@
+             "app_dir": "/system/app/org.ohos.browser.cm",
+             "removable": true
+         },
++        {
++            "app_dir": "/system/app/com.ohos.browser",
++            "removable": true
++        },
++        {
++            "app_dir": "/system/app/com.ohos.calendar",
++            "removable": true
++        },
++        {
++            "app_dir": "/system/app/com.ohos.soundrecorder",
++            "removable": true
++        },
++        {
++            "app_dir": "/system/app/com.ohos.calculator",
++            "removable": true
++        },
+         {
+             "app_dir": "/system/app/com.samples.ndkopengl",
+             "removable": true

@@ -1,0 +1,26 @@
+diff --git a/feature/smartdock/src/main/ets/default/layout/ResidentLayout.ets b/feature/smartdock/src/main/ets/default/layout/ResidentLayout.ets
+index 7779563..25c3a37 100644
+--- a/feature/smartdock/src/main/ets/default/layout/ResidentLayout.ets
++++ b/feature/smartdock/src/main/ets/default/layout/ResidentLayout.ets
+@@ -62,7 +62,7 @@ export default struct ResidentLayout {
+   }
+ 
+   getListWidth(): number {
+-    let residentMaxNum = this.mSmartDockStyleConfig.mMaxDockNum;
++    let residentMaxNum = Math.max(1, Math.min(this.appList.length, this.mSmartDockStyleConfig.mMaxDockNum));
+     let width = 0.0;
+     if (AppStorage.get('deviceType') == CommonConstants.DEFAULT_DEVICE_TYPE) {
+       Log.showDebug(TAG, `getListWidth mDockPadding: ${this.mSmartDockStyleConfig.mDockPadding}, mMaxNum: ${residentMaxNum}`);
+diff --git a/feature/smartdock/src/main/ets/default/viewmodel/SmartDockViewModel.ts b/feature/smartdock/src/main/ets/default/viewmodel/SmartDockViewModel.ts
+index 6ad3b8c..84c496b 100644
+--- a/feature/smartdock/src/main/ets/default/viewmodel/SmartDockViewModel.ts
++++ b/feature/smartdock/src/main/ets/default/viewmodel/SmartDockViewModel.ts
+@@ -146,7 +146,7 @@ export default class SmartDockViewModel extends BaseViewModel {
+     const dockHeight: number = AppStorage.get('dockHeight') as number;
+     let mResidentWidth: number = this.getListWidth(AppStorage.get('residentList'));
+     if ((AppStorage.get('deviceType') as string) === CommonConstants.DEFAULT_DEVICE_TYPE) {
+-      const maxDockNum = this.getStyleConfig().mMaxDockNum;
++      const maxDockNum = Math.max(1, Math.min((AppStorage.get<DockItemInfo[]>('residentList') || []).length, this.getStyleConfig().mMaxDockNum));
+       mResidentWidth = this.mSmartDockStyleConfig.mDockPadding * 2 +
+         maxDockNum * (this.mSmartDockStyleConfig.mListItemWidth) +
+         (maxDockNum - 1) * (this.mSmartDockStyleConfig.mListItemGap);

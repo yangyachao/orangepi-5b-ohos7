@@ -1,0 +1,105 @@
+diff --git a/orangepi_5b/cfg/etc/param/arm/ohos.para b/orangepi_5b/cfg/etc/param/arm/ohos.para
+index a63fd6e..06d40a1 100644
+--- a/orangepi_5b/cfg/etc/param/arm/ohos.para
++++ b/orangepi_5b/cfg/etc/param/arm/ohos.para
+@@ -8,7 +8,8 @@ const.build.characteristics=default
+ const.product.model="OrangePi 5B"
+ const.product.name="OrangePi 5B"
+ const.sandbox=enable
+-const.product.devicetype=default
++const.product.devicetype=tablet
++const.bms.supportAppTypes=default,phone,tablet
+ const.software.model=default
+ const.product.manufacturer=OrangePi
+ const.product.brand=default
+@@ -17,7 +18,7 @@ const.product.hardwareversion=default
+ const.product.bootloader.version=bootloader
+ const.product.cpu.abilist=default
+ const.product.software.version=OpenHarmony 7.0.0.38
+-const.product.incremental.version=opi5b.20261218.02
++const.product.incremental.version=opi5b.20261218.03
+ const.product.firstapiversion=1
+ const.product.build.type=default
+ const.product.build.user=default
+diff --git a/orangepi_5b/cfg/etc/param/arm64/ohos.para b/orangepi_5b/cfg/etc/param/arm64/ohos.para
+index 3d4b368..ac7ab7a 100644
+--- a/orangepi_5b/cfg/etc/param/arm64/ohos.para
++++ b/orangepi_5b/cfg/etc/param/arm64/ohos.para
+@@ -8,7 +8,8 @@ const.build.characteristics=default
+ const.product.model="OrangePi 5B"
+ const.product.name="OrangePi 5B"
+ const.sandbox=enable
+-const.product.devicetype=default
++const.product.devicetype=tablet
++const.bms.supportAppTypes=default,phone,tablet
+ const.software.model=default
+ const.product.manufacturer=OrangePi
+ const.product.brand=default
+@@ -17,7 +18,7 @@ const.product.hardwareversion=default
+ const.product.bootloader.version=bootloader
+ const.product.cpu.abilist=arm64-v8a
+ const.product.software.version=OpenHarmony 7.0.0.38
+-const.product.incremental.version=opi5b.20261218.02
++const.product.incremental.version=opi5b.20261218.03
+ const.product.firstapiversion=1
+ const.product.build.type=default
+ const.product.build.user=default
+diff --git a/orangepi_5b/resources/BUILD.gn b/orangepi_5b/resources/BUILD.gn
+index cce7ed0..88e51ad 100644
+--- a/orangepi_5b/resources/BUILD.gn
++++ b/orangepi_5b/resources/BUILD.gn
+@@ -54,7 +54,7 @@ ohos_prebuilt_etc("browser_hap") {
+ }
+ 
+ ohos_prebuilt_etc("filemanager_hap") {
+-  source = "//applications/standard/hap/sceneboard/FileManager.hap"
++  source = "hap/tablet/FileManager.hap"
+   module_install_dir = "app/com.ohos.filemanager"
+   part_name = "rockchip_products"
+   subsystem_name = "applications"
+@@ -88,6 +88,34 @@ ohos_prebuilt_etc("music_hap") {
+   subsystem_name = "applications"
+ }
+ 
++ohos_prebuilt_etc("tablet_browser_hap") {
++  source = "hap/tablet/Browser.hap"
++  module_install_dir = "app/com.ohos.browser"
++  part_name = "rockchip_products"
++  subsystem_name = "applications"
++}
++
++ohos_prebuilt_etc("tablet_calendar_hap") {
++  source = "//applications/standard/hap/sceneboard/Calendar.hap"
++  module_install_dir = "app/com.ohos.calendar"
++  part_name = "rockchip_products"
++  subsystem_name = "applications"
++}
++
++ohos_prebuilt_etc("tablet_soundrecorder_hap") {
++  source = "//applications/standard/hap/sceneboard/SoundRecorder.hap"
++  module_install_dir = "app/com.ohos.soundrecorder"
++  part_name = "rockchip_products"
++  subsystem_name = "applications"
++}
++
++ohos_prebuilt_etc("tablet_calculator_hap") {
++  source = "//applications/standard/hap/sceneboard/Calc_Demo.hap"
++  module_install_dir = "app/com.ohos.calculator"
++  part_name = "rockchip_products"
++  subsystem_name = "applications"
++}
++
+ group("resources") {
+   deps = [
+     ":modetest",
+@@ -95,6 +123,10 @@ group("resources") {
+     ":media-ctl",
+     ":v4l2-ctl",
+     ":browser_hap",
++    ":tablet_calculator_hap",
++    ":tablet_soundrecorder_hap",
++    ":tablet_calendar_hap",
++    ":tablet_browser_hap",
+     ":filemanager_hap",
+     #":launcher_hap",
+     #":launcher_settings_hap",

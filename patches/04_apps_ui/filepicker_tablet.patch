@@ -1,0 +1,96 @@
+diff --git a/common/src/main/resources/zh_CN/element/string.json b/common/src/main/resources/zh_CN/element/string.json
+index 0acbead..b8c37b0 100644
+--- a/common/src/main/resources/zh_CN/element/string.json
++++ b/common/src/main/resources/zh_CN/element/string.json
+@@ -1938,7 +1938,7 @@
+     },
+     {
+       "name": "myPhone",
+-      "value": "我的手机",
++      "value": "我的平板",
+       "attr": {
+         "priority": "translate"
+       }
+@@ -3598,7 +3598,7 @@
+     },
+     {
+       "name": "restore_to_backup_recover_phone",
+-      "value": "已还原至 我的手机/升级备份/RecycleBin",
++      "value": "已还原至 我的平板/升级备份/RecycleBin",
+       "attr": {
+         "priority": "translate"
+       }
+@@ -3983,7 +3983,7 @@
+     },
+     {
+       "name": "not_support_drag_in_page",
+-      "value": "当前页面不支持拖入，请拖至“我的手机”目录下",
++      "value": "当前页面不支持拖入，请拖至“我的平板”目录下",
+       "attr": {
+         "priority": "translate"
+       }
+@@ -4977,7 +4977,7 @@
+     },
+     {
+       "name": "gallery_change_suffix",
+-      "value": "图库文件不支持修改后缀，请复制/移动文件到我的手机公共目录下再试。",
++      "value": "图库文件不支持修改后缀，请复制/移动文件到我的平板公共目录下再试。",
+       "attr": {
+         "priority": "translate"
+       }
+diff --git a/products/phone/src/main/ets/abilities/filemanager/MainAbility.ets b/products/phone/src/main/ets/abilities/filemanager/MainAbility.ets
+index b10edb3..12b93b6 100644
+--- a/products/phone/src/main/ets/abilities/filemanager/MainAbility.ets
++++ b/products/phone/src/main/ets/abilities/filemanager/MainAbility.ets
+@@ -242,9 +242,12 @@ export default class MainAbility extends UIAbility {
+       }
+     });
+     //获取分屏
+-    windowObj.on('windowStatusChange', (windowStatusChange: window.WindowStatusType) => {
++    try { windowObj.on('windowStatusChange', (windowStatusChange: window.WindowStatusType) => {
+       AppStorage.setOrCreate<number>('windowStatus', windowStatusChange);
+     });
++    } catch (err) {
++      AppStorage.setOrCreate<number>('windowStatus', window.WindowStatusType.FULL_SCREEN);
++    }
+     // 小键盘规避
+     windowObj.on('keyboardHeightChange', (data) => {
+       const keyBoardHeightVp = px2vp(data);
+diff --git a/products/phone/src/main/ets/pages/MainEntry.ets b/products/phone/src/main/ets/pages/MainEntry.ets
+index 401e9b4..5eb156b 100644
+--- a/products/phone/src/main/ets/pages/MainEntry.ets
++++ b/products/phone/src/main/ets/pages/MainEntry.ets
+@@ -880,6 +880,10 @@ struct MainEntry {
+       return NavigationMode.Stack;
+     }
+ 
++    const panel = display.getDefaultDisplaySync();
++    if (!this.isJumpFromSettings && panel.width > panel.height && this.getUIContext().px2vp(panel.width) >= 840) {
++      return NavigationMode.Split;
++    }
+     let navMode: number = (this.isOutsideFolded || this.isSingleScreen()) ||
+     this.isSingleScreenDisplay ? NavigationMode.Stack : NavigationMode.Auto;
+     HiLog.debug(TAG, `getNavMode tabIndex:${tabIndex} navMode:${navMode}`);
+@@ -968,7 +972,8 @@ struct MainEntry {
+           }
+         }
+       })
+-      .navBarWidth('43%')
++       .navBarWidth('24%')
++      .padding({top: this.isOpenMedia ? 0 : 26, bottom: this.isOpenMedia ? 0 : 40})
+       .hideTitleBar(true) // 必须设置titleMode，list的回弹效果才不会失效
+       .titleMode(NavigationTitleMode.Mini)
+       .onNavBarStateChange((isVisible: boolean) => {
+diff --git a/products/phone/src/main/resources/zh_CN/element/string.json b/products/phone/src/main/resources/zh_CN/element/string.json
+index eb24f46..5e6e7b1 100644
+--- a/products/phone/src/main/resources/zh_CN/element/string.json
++++ b/products/phone/src/main/resources/zh_CN/element/string.json
+@@ -207,7 +207,7 @@
+     },
+     {
+       "name": "myPhone",
+-      "value": "我的手机",
++      "value": "我的平板",
+       "attr": {
+         "priority": "translate"
+       }

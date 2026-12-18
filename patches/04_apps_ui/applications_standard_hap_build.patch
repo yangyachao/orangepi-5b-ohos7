@@ -1,30 +1,81 @@
 diff --git a/BUILD.gn b/BUILD.gn
-index 24c8e9a..5961fe0 100755
+index 24c8e9a..fd87c41 100755
 --- a/BUILD.gn
 +++ b/BUILD.gn
-@@ -54,7 +54,11 @@ ohos_prebuilt_etc("settingsData_hap") {
+@@ -19,7 +19,11 @@ if (window_manager_use_sceneboard) {
+ }
+ 
+ ohos_prebuilt_etc("launcher_hap") {
+-  source = "Launcher.hap"
++  if (product_name == "orangepi_5b") {
++    source = "//device/board/orangepi/orangepi_5b/resources/hap/tablet/Launcher.hap"
++  } else {
++    source = "Launcher.hap"
++  }
+   module_install_dir = "app/com.ohos.launcher"
+   part_name = "prebuilt_hap"
+   subsystem_name = "applications"
+@@ -33,7 +37,11 @@ ohos_prebuilt_etc("launcher_settings_hap") {
+ }
+ 
+ ohos_prebuilt_etc("settings_hap") {
+-  source = hap_src_dir + "Settings.hap"
++  if (product_name == "orangepi_5b") {
++    source = "//device/board/orangepi/orangepi_5b/resources/hap/tablet/Settings.hap"
++  } else {
++    source = hap_src_dir + "Settings.hap"
++  }
+   module_install_dir = "app/com.ohos.settings"
+   part_name = "prebuilt_hap"
+   subsystem_name = "applications"
+@@ -54,14 +62,22 @@ ohos_prebuilt_etc("settingsData_hap") {
  }
  
  ohos_prebuilt_etc("navigationBar_hap") {
 -  source = "SystemUI-NavigationBar.hap"
 +  if (product_name == "orangepi_5b") {
-+    source = "//device/board/orangepi/orangepi_5b/resources/hap/SystemUI-NavigationBar.hap"
++    source = "//device/board/orangepi/orangepi_5b/resources/hap/tablet/SystemUI-NavigationBar.hap"
 +  } else {
 +    source = "SystemUI-NavigationBar.hap"
 +  }
    module_install_dir = "app/com.ohos.systemui"
    part_name = "prebuilt_hap"
    subsystem_name = "applications"
-@@ -89,7 +93,11 @@ ohos_prebuilt_etc("volumePanel_hap") {
+ }
+ 
+ ohos_prebuilt_etc("statusBar_hap") {
+-  source = "SystemUI-StatusBar.hap"
++  if (product_name == "orangepi_5b") {
++    source = "//device/board/orangepi/orangepi_5b/resources/hap/tablet/SystemUI-StatusBar.hap"
++  } else {
++    source = "SystemUI-StatusBar.hap"
++  }
+   module_install_dir = "app/com.ohos.systemui"
+   part_name = "prebuilt_hap"
+   subsystem_name = "applications"
+@@ -89,7 +105,11 @@ ohos_prebuilt_etc("volumePanel_hap") {
  }
  
  ohos_prebuilt_etc("dropdownPanel_hap") {
 -  source = "SystemUI-DropdownPanel.hap"
 +  if (product_name == "orangepi_5b") {
-+    source = "//device/board/orangepi/orangepi_5b/resources/hap/SystemUI-DropdownPanel.hap"
++    source = "//device/board/orangepi/orangepi_5b/resources/hap/tablet/SystemUI-DropdownPanel.hap"
 +  } else {
 +    source = "SystemUI-DropdownPanel.hap"
 +  }
    module_install_dir = "app/com.ohos.systemui"
+   part_name = "prebuilt_hap"
+   subsystem_name = "applications"
+@@ -303,7 +323,11 @@ ohos_prebuilt_etc("audiopicker_hap") {
+ }
+ 
+ ohos_prebuilt_etc("filemanager_hap") {
+-  source = hap_src_dir + "FileManager.hap"
++  if (product_name == "orangepi_5b") {
++    source = "//device/board/orangepi/orangepi_5b/resources/hap/tablet/FileManager.hap"
++  } else {
++    source = hap_src_dir + "FileManager.hap"
++  }
+   module_install_dir = "app/com.ohos.filemanager"
    part_name = "prebuilt_hap"
    subsystem_name = "applications"
