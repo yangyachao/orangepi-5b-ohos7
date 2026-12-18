@@ -100,6 +100,8 @@ apply_patch "base/startup/appspawn"                        "$REPO_ROOT/patches/0
 apply_patch "base/time/time_service"                       "$REPO_ROOT/patches/02_system/base_time_time_service.patch"
 apply_patch "foundation/filemanagement/storage_service"    "$REPO_ROOT/patches/02_system/foundation_filemanagement_storage_service.patch"
 apply_patch "foundation/bundlemanager/bundle_framework"    "$REPO_ROOT/patches/02_system/foundation_bundlemanager_bundle_framework.patch"
+apply_patch "drivers/peripheral/battery" "$PATCH_DIR/02_system/drivers_peripheral_battery.patch"
+apply_patch "base/tee/tee_client" "$PATCH_DIR/02_system/base_tee_tee_client.patch"
 
 apply_patch "drivers/peripheral"                           "$REPO_ROOT/patches/03_drivers_hal/drivers_peripheral_power.patch"
 apply_patch "foundation/communication/wifi"                "$REPO_ROOT/patches/03_drivers_hal/foundation_communication_wifi.patch"

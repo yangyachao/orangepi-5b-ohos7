@@ -1,0 +1,16 @@
+diff --git a/services/teecd/build/standard/init/teecd.cfg b/services/teecd/build/standard/init/teecd.cfg
+index bb0578c..997a347 100644
+--- a/services/teecd/build/standard/init/teecd.cfg
++++ b/services/teecd/build/standard/init/teecd.cfg
+@@ -15,11 +15,6 @@
+                 "mkdir /data/service/el1/public/sec_storage_data 0700 tee tee",
+                 "restorecon /data/service/el1/public/sec_storage_data"
+             ]
+-        }, {
+-            "name" : "early-fs",
+-            "cmds" : [
+-                "start teecd"
+-            ]
+         }
+     ],
+     "services" : [{

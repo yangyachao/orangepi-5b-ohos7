@@ -1,0 +1,46 @@
+diff --git a/battery/interfaces/hdi_service/src/power_supply_provider.cpp b/battery/interfaces/hdi_service/src/power_supply_provider.cpp
+index 9fea0afa0..6531a34bd 100644
+--- a/battery/interfaces/hdi_service/src/power_supply_provider.cpp
++++ b/battery/interfaces/hdi_service/src/power_supply_provider.cpp
+@@ -964,7 +964,7 @@ void PowerSupplyProvider::CreateMockChargerPath(std::string& mockChargerPath)
+ void PowerSupplyProvider::CreateMockBatteryPath(std::string& mockBatteryPath)
+ {
+     BATTERY_HILOGI(FEATURE_BATT_INFO, "create mockFilePath path");
+-    CreateFile(mockBatteryPath + "/capacity", "11");
++    CreateFile(mockBatteryPath + "/capacity", "100");
+     CreateFile(mockBatteryPath + "/charge_control_limit", "0");
+     CreateFile(mockBatteryPath + "/charge_counter", "4000000");
+     CreateFile(mockBatteryPath + "/charge_full", "4000000");
+@@ -976,7 +976,7 @@ void PowerSupplyProvider::CreateMockBatteryPath(std::string& mockBatteryPath)
+     CreateFile(mockBatteryPath + "/input_current_limit", "0");
+     CreateFile(mockBatteryPath + "/online", "1");
+     CreateFile(mockBatteryPath + "/present", "0");
+-    CreateFile(mockBatteryPath + "/status", "Charging");
++    CreateFile(mockBatteryPath + "/status", "Full");
+     CreateFile(mockBatteryPath + "/temp", "222");
+     CreateFile(mockBatteryPath + "/voltage_avg", "4123456");
+     CreateFile(mockBatteryPath + "/voltage_now", "4123456");
+diff --git a/power/interfaces/hdi_service/src/power_interface_impl.cpp b/power/interfaces/hdi_service/src/power_interface_impl.cpp
+index 0b5fb3f31..9b002d53c 100644
+--- a/power/interfaces/hdi_service/src/power_interface_impl.cpp
++++ b/power/interfaces/hdi_service/src/power_interface_impl.cpp
+@@ -185,16 +185,9 @@ int32_t PowerInterfaceImpl::UnRegisterRunningLockCallback()
+ int32_t PowerInterfaceImpl::StartSuspend()
+ {
+     std::lock_guard<std::mutex> lock(g_mutex);
+-    HDF_LOGI("staS3");
+-    g_suspendRetry = true;
+-    if (g_suspending) {
+-        g_powerState = PowerHdfState::INACTIVE;
+-        g_suspendCv.notify_one();
+-        return HDF_SUCCESS;
+-    }
+-    g_suspending = true;
+-    g_daemon = std::make_unique<std::thread>(&AutoSuspendLoop);
+-    g_daemon->detach();
++    HDF_LOGI("staS3 skipped on orangepi_5b to prevent BL31 PLL resume lockup");
++    (void)&AutoSuspendLoop;
++    g_powerState = PowerHdfState::INACTIVE;
+     return HDF_SUCCESS;
+ }
+ 

@@ -38,3 +38,27 @@ index a2483e6d..41f769a9 100644
      }
  }
 +#endif
+diff --git a/standard/appspawn_kickdog.c b/standard/appspawn_kickdog.c
+index 600ac395..61f95c6f 100644
+--- a/standard/appspawn_kickdog.c
++++ b/standard/appspawn_kickdog.c
+@@ -15,6 +15,7 @@
+ 
+ #include <fcntl.h>
+ #include <stdio.h>
++#include <unistd.h>
+ #include "appspawn_kickdog.h"
+ 
+ static int OpenAndWriteToProc(const char *procName, const char *writeStr, size_t writeLen)
+@@ -136,6 +137,11 @@ APPSPAWN_STATIC int SpawnKickDogStart(AppSpawnMgr *mgrContent)
+         return 0;
+     }
+ 
++    const char *procFile = GetProcFile(mgrContent->content.isLinux);
++    if (access(procFile, F_OK) != 0) {
++        APPSPAWN_LOGI("Watchdog node %{public}s not present, skip kick timer", procFile);
++        return 0;
++    }
+     DealSpawnWatchdog(&mgrContent->content, true);
+     CreateTimerLoopTask(&mgrContent->content);
+ 
