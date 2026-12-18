@@ -3,7 +3,7 @@
 将 **OpenHarmony 7.0 (`OpenHarmony-v7.0-Release`)** 标准系统（Standard System, `arm64`）完整移植并真机点亮到 **Orange Pi 5B（香橙派 5B，RK3588S）** 的多仓库工程、补丁集、定制系统应用与打包脚本。
 
 > **项目主页 / 详细教程**：https://yangyachao.com/orangepi-5b-ohos7  
-> **预编译完整镜像下载（GitHub Releases）**：[v7.0.0.38-opi5b-20261218 (`556 MB`, 含单文件 `update.img` 与烧录工具)](https://github.com/yangyachao/orangepi-5b-ohos7/releases/tag/v7.0.0.38-opi5b-20261218)  
+> **预编译完整镜像下载（GitHub Releases）**：[v7.0.0.38-opi5b-20261218 (`554 MB`, Rev.3，含单文件 `update.img` 与校验和)](https://github.com/yangyachao/orangepi-5b-ohos7/releases/tag/v7.0.0.38-opi5b-20261218)  
 > **硬件实测平台**：Orange Pi 5B U4 V1.1（RK3588S 4×A76 + 4×A55 + Mali-G610 GPU，16 GiB LPDDR4X，128 GB eMMC，AP6275P Wi-Fi 6 / Bluetooth）
 
 ---
@@ -24,6 +24,9 @@
 | **横屏下拉控制中心 & 导航栏** | ✅ | 1080p 横屏响应式布局（960vp 居中、双列无线卡片、4~6 列快捷键）+ 三键/手势导航切换 |
 | **横屏虚拟键盘（KikaInput）** | ✅ | 参考平板横屏布局重做（百分比宽度、四排 60vp 键帽、324vp 面板、光标左右移动） |
 | **有线网卡 (`eth0`) & 系统版本** | ✅ | `rk_gmac-dwmac` 正常 UP；设置 → 关于设备显示 `OpenHarmony 7.0.0.38` |
+| **USB 管理器 & 默认全开调试** | ✅ | 补齐 OH 7.0 `usb_device`/`usb_port`/`usb_serial_ddk`/`scsi_peripheral_ddk` HDF 服务，默认开启 USB 调试、免鉴权及 Wi-Fi TCP `hdc`（5555） |
+| **应用安装 & 原生 3D 渲染** | ✅ | 修复 `installd` `EXDEV (code: 9568389)` 跨 fscrypt 安装报错；验证原生 `ArkGraphics3D` + `FORWARD` HDR Bloom 流畅渲染 |
+| **系统空间 / 模拟电量 / HDMI 音频** | ✅ | `system.img` 扩至 2.0 GB（余 538 MB）、无电池板卡恒报 `100% Full`、HDMI 声卡精确匹配 `rockchiphdmi0` |
 
 ---
 
@@ -49,7 +52,7 @@ orangepi-5b-ohos7/
 │   └── HANDOVER_AND_ISSUES.md        # 完整编译、真机点亮、串口排障与修复实录
 ├── patches/
 │   ├── 01_build/                     # OH 7.0 构建白名单、deps_guard、taihe、hdc、toybox、libjpeg-turbo
-│   ├── 02_system/                    # libselinux Double-Free、selinux_adapter、appspawn、time_service、storage_service
+│   ├── 02_system/                    # libselinux Double-Free、selinux_adapter、appspawn、time_service、storage_service、bundle_framework (EXDEV)、battery (100%)、teecd
 │   ├── 03_drivers_hal/               # rk3588s Display VDI (OH 7.0)、power_interface_impl、wifi scan、bluetooth BLE HID
 │   └── 04_apps_ui/                   # SystemUI (控制中心/状态栏)、KikaInput 平板键盘、prebuilt_hap BUILD.gn
 ├── overlays/

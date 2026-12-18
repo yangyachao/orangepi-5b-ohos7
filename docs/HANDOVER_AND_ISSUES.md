@@ -317,3 +317,60 @@ sudo "$FLASH" RD                          # 自动复位重启
 - 仅刷写上表三个分区，保留 userdata、vendor 和 resource。三个分区均返回 Download image ok，复位后 bootevent.boot.completed=true。串口确认单图居中参数、8.39 秒启动动画、11.82 秒结束动画。用户确认联合 Logo 正常且不再见企鹅，控制中心、键盘、顶部时间及网页正常。
 - BMS 已识别 com.ohos.arkwebcore，浏览器已映射 libarkweb_engine.so，出现独立 render 进程。冷启动初期系统曾显示 2021 年，HTTPS 证书日期报错。默认 1.cn.pool.ntp.org 有接收超时，板端已设置持久参数 `persist.time.ntpserver=ntp.aliyun.com,ntp.tencent.com,1.cn.pool.ntp.org`。日志出现 ntp updated，板端和编译机时间一致，14:12:47 Chromium 记录 HTTPS 页面 HTTP 200。
 - 三服务器设置在本轮刷写后生效。为后续全量构建添加板级 cfg/time/time.para 并仅在 orangepi_5b 选用，GN 格式检查通过。上表 system.img 本身仍是原单服务器默认值。全新清空数据后的校时、断电再启动及最终整包未验证。未修改 HTTPS 证书校验。
+
+
+---
+
+## 9. 2026-12-18 Rev.3 系统硬伤专项排查、修复与全新刷机验收
+
+本节为最新封版基线（**Rev.3**），在完成全量整包刷机与空数据首启后，通过无线 `hdc` 逐项实机验收通过。
+
+### 9.1 新增解决的 P0 / P1 系统问题
+
+1. **应用安装 `installd` `EXDEV (errno: 18 / code: 9568389)` 修复（P0）**
+   - **根因**：`/data/service/el1/public` 首启打 `fscrypt` 策略失败而 `/data/app/el1/bundle/public` 已加密，f2fs 上跨加密上下文调用 `rename()` 返回 `-EXDEV`，导致 `bm install` / `hdc install` / DevEco 一键部署回滚。
+   - **修复**：在 `foundation/bundlemanager/bundle_framework/services/bundlemgr/src/installd/installd_operator.cpp` 的 `InstalldOperator::RenameFile()` 中对 `errno == EXDEV` 增加二进制流拷贝 + `fsync` + `chmod` + `unlink`（目录走 `MoveFiles` + `DeleteDir`）兜底，补丁归档于 `patches/02_system/foundation_bundlemanager_bundle_framework.patch`。
+   - **验收**：全新刷机后首次执行 `hdc install -r` 安装 `iws-oh`（23 MB）直接返回 `install bundle successfully.`。
+
+2. **OH 7.0 USB 管理器（SA 4201）超时与「设置 → USB 调试」死锁修复（P0）**
+   - **根因**：`vendor/orangepi/orangepi_5b/hdf_config/uhdf/device_info.hcs` 沿用 OH 6.0 配置，缺少 OH 7.0 `usb_service` 强依赖的 `usb_device_interface_service` 与 `usb_port_interface_service`（以及 `usb_serial_ddk_service`、`scsi_peripheral_ddk_service`），导致 `WaitUsbdService()` 超时、`LoadSystemAbility(4201)` 失败并在设置 App 触发 `UsbSrvClient::GetCurrentFunctions` 互斥锁 `THREAD_BLOCK_6S`。
+   - **修复**：参照 OH 7.0 官方 `rk3568` `device_info.hcs` 补齐 4 个 HDF 设备节点并重编 `hdf_default.hcb`（已推 `vendor_orangepi` `84ee645`）。
+   - **验收**：`usb_host` 进程已加载全部 4 个驱动库，`usb_service`（SA 4201）开机自启且 `hidumper -s 4201` 毫秒级响应，`/data/log/faultlog/faultlogger/` 为空（0 崩溃 / 0 卡死）。
+
+3. **`system.img` 分区空间由 1.5 GB 扩容至 2.0 GB（P0）**
+   - **根因**：原 `system_image_conf.txt` 限制为 `1610612224`（94% 已满、仅余 96 MB），而 `parameter.txt` 实际为 `system` 预留了 `0x400000` 扇区（2048 MB）。
+   - **修复**：将 `vendor/orangepi/orangepi_5b/image_conf/system_image_conf.txt` 扩至 `2097152000`（2.0 GB），`e2fsck -fn` 洁净。
+   - **验收**：真机 `df -h /` 为 `1.9G` 总量 / `1.3G` 已用 / **`538M` 可用（73%）**；`/data` 自动扩容至 **111 GB**。
+
+4. **默认全开开发者模式 + USB 调试 + 无线 TCP `hdc`（P1）**
+   - **修复**：在 `device_board_orangepi` 的 `arm64/arm ohos.para` 中默认写入 `const.security.developermode.state=true`、`persist.sys.usb.config=hdc`、`const.hdc.secure=0`、`persist.hdc.mode=all`、`persist.hdc.mode.usb=enable`、`persist.hdc.mode.tcp=enable`、`persist.hdc.port=5555`（已推 `device_board_orangepi` `e0f525f`）。
+   - **验收**：全新刷机后接入 Wi-Fi（无需任何板端命令），Mac 直接 `hdc tconn <板子IP>:5555` 连接成功。
+
+5. **无电池开发板模拟电量由 `11%` 改为 `100% / Full`（P1）**
+   - **根因**：`drivers/peripheral/battery/interfaces/hdi_service/src/power_supply_provider.cpp` 默认模拟电量硬编码 `"11"`，状态栏长期低电且可能拦截 OTA / 后台任务调度。
+   - **修复**：改为 `"100"` / `"Full"` 并重编 `libbattery_interface_service_2.0.z.so`（归档于 `patches/02_system/drivers_peripheral_battery.patch`）。
+   - **验收**：`hidumper -s 3302 -a "-i"` 返回 `capacity: 100, chargingStatus: 3 (Full), pluggedType: 2 (AC)`，桌面右上角显示绿色 `100%`。
+
+6. **HDMI 音频声卡精确匹配修复（P1）**
+   - **根因**：`/proc/asound/cards` 实际声卡名为 `rockchiphdmi0`，而 `alsa_adapter.json` 误写为 `"rockchiphdmi"`，`alsa_lib_common.c` 使用严格 `strcmp` 导致无法命中。
+   - **修复**：更新 `vendor/orangepi/orangepi_5b/hals/audio/alsa_adapter.json`，将 `primary` 与新增 `hdmi` 适配器均指向 `rockchiphdmi0`，`es8388` 独立保留（已推 `vendor_orangepi` `84ee645`）。
+
+7. **后台常驻日志刷屏清理（P1）**
+   - `foundation/filemanagement/storage_service/.../quota_manager.cpp`：`QuotaManager::GetFileData` 遇到 `ENOENT` 降级为 `LOGD`，消除每 60s `dmesg` 刷屏。
+   - `base/startup/appspawn/standard/appspawn_kickdog.c`：检测 `/sys/kernel/hungtask/userlist` 不存在时跳过 10s 定时器，消除每 10s `hilog` 刷屏。
+   - `base/tee/tee_client/services/teecd/build/standard/init/teecd.cfg`：移除 `early-fs` 启动项（注：后续如需完全禁止 `boot` 阶段启动，可在 `services` 节点追加 `"ondemand": true`）。
+
+### 9.2 Rev.3 封版镜像与校验和（已发布至 GitHub Release `v7.0.0.38-opi5b-20261218`）
+
+| 产物 | 大小 | SHA256 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `system.img` | 2.0 GB | `e8dc7b05aec2c9633cd11688740388241216d828b2b8f7b6b2dd679ca9309834` | `e2fsck -fn` 洁净，扩容 2.0 GB + EXDEV 修复 + 默认全开调试 + 日志降噪 |
+| `vendor.img` | 256 MB | `fb21f161bc01031ad9395a66e1851c02f608213c9049d6be8e92424e1bed7557` | `e2fsck -fn` 洁净，含 OH 7.0 USB/SCSI HDF + HDMI ALSA + 100% 模拟电量 |
+| `update.img` | 3.8 GB | `58dee6220665be62b9578148a6c079f9556bde934da88a6f4ecc9f43dc3e8ba5` | 反向解包逐分区 SHA256 100% 一致，已实机全包刷写验收 |
+| `orangepi_5b_ohos7.0_update_20261218.tar.xz` | 554 MB | `dc4e80ea8ac7bf70380fa1f6959a6a36c9c667465f7847e1d00d73c57dcab5b5` | GitHub Release 官方下载包 |
+
+### 9.3 配套鸿蒙应用验证（`iws-oh` `main` `cceb911`）
+
+- 已完成 `iws-oh` 迁移至 OpenHarmony 7.0（SDK 26.0.0），`oh7` 分支已快进合并至 `main` 并清理旧分支；
+- 打通沈阳现网 `wss://gis.kaiquan.com.cn:6093` Socket.IO v4 实时泵房遥测（通过 `WebSocketRequestOptions.supportOriginPort: true` 解决 OH `libwebsockets` 剥离端口导致 HTTP 403）；
+- 3D 模块升级为 `iws-web` 智慧海岛城市完整模型（合并 20 个 GLB 分包 + 内置 14 层夜景自发光几何体 + 高斯径向路灯光斑），使用纯原生 `@kit.ArkGraphics3D` `Scene` + `FORWARD` 管线 + HDR `BloomSettings` 在 Mali-G610 实机流畅渲染白天/夜景双模式。
