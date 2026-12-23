@@ -466,7 +466,11 @@ sudo "$FLASH" RD                          # 自动复位重启
    - **修复 1（系统层 `libwms.z.so` + `libdms.z.so`）**：在 `wmserver/src/window_node.cpp`、`window_controller.cpp`、`starting_window.cpp` 中增加原生横屏归一化（`!displayInfo->GetIsDefaultVertical()` 时将竖屏 `RequestedOrientation` 归一化为 `Orientation::UNSPECIFIED`），重编 `libwms.z.so` 并合入 `patches/02_system/foundation_window_window_manager.patch`。冷/热启动及桌面动画下 `calculator0` 均稳定保持 `Orientation: 0`、`[0, 0, 1920, 1080]`，导航栏稳定保持 `[690, 1040, 540, 40]`。
    - **修复 2（`Calc_Demo.hap` 华为平板科学计算默认布局）**：7.0.2 `Calc_Demo.hap` 内置完整的 7 列科学计算器平板布局，但 `scienceFlag` / `showSciencePanel` 默认为 `false`，且右上角模式切换仅在 `md_md` 断点原地刷新。调整 `ets/modules.abc` 默认开启科学计算面板并允许横屏原地切换模式，以官方 `OpenHarmony Application Release` 证书重新签名（`aff73c76f4bcc7c8bad8db111b9b772737e3cdfd4b8c3436355582c2eebebd5e`）。实机验证冷/热启动默认即 7 列科学计算器，右上角菜单可在科学/标准模式间原地无缝切换。
 
-### 最终完整全量包（`opi5b.20261223.16`）
+6. **锁屏排版重叠、锁屏时间制与「关于本机」卡片重叠修复（`.16` → `.17`）**：
+   - **锁屏重叠与时间格式（`SystemUI-ScreenLock.hap`，`bf0490f26142b59e004a6506807743fc3957cc8faa4ed8aa158d1718cf12bd63`）**：移除 `slidescreenlock.ets` 中硬编码 `123vp` 高度限制并优化 `dateTime.ets` / `float.json`（`96fp` 字号、`108fp` 行高、清晰行距）；修复 `screenlock/.../TimeManager.ts` 覆盖系统 24 小时制设置及 12 小时制 `12 % 12 = 0` 问题，补丁归档于 `patches/04_apps_ui/applications_standard_screenlock.patch`。
+   - **设置 → 关于本机卡片重叠（`Settings.hap`，`97e994da222778470b734c5239a627d4908aea4414d0ed902c202f6ed00a1623`）**：重绘 3.34:1 横屏宽幅版 `video_bg.png`（`2206×660`）并将 OpenHarmony Logo 居中上移留足底部安全区，以 `OpenHarmony Application Release` 证书重签并同步 `install_list_capability.json` / `install_list_permissions.json` 指纹。实机截屏验证锁屏（24 小时制、日期与农历清晰分离）与关于本机均零重叠。
 
-- `system.img`（2.0 GB，官方 `build_image.py` 生成，`e2fsck -fn` 洁净，`422101/512000` blocks）：`c1bfa0cacbb4d88114ee47dfc2fb2bcac96a04016f3912c881a32c197906baf2`
-- `update.img`（3.8 GB，反向解包全 12 分区 SHA-256 100% 一致，已全量空数据真机刷入验收首启通过：48 预装包、0 崩溃）：`8f7cde871c2b2783470ab608fdcc4a25f878b0b35393a55cb06d3194aba4684e`
+### 最终完整全量包（`opi5b.20261223.17`）
+
+- `system.img`（2.0 GB，官方 `build_image.py` 生成，`e2fsck -fn` 洁净，`421802/512000` blocks）：`2d3a534f7a76de01b51e2eb1d7853f2c816feebad822bc6b96a6d4586e5971c3`
+- `update.img`（3.8 GB，反向解包全 12 分区 SHA-256 100% 一致）：`c8c89d9960e26875fbe53b171c33c7c34323296f8b016e30ba8460ba8692e170`

@@ -49,6 +49,6 @@ index 1e9d737..8c78a85 100644
 +        {"bundleName": "com.ohos.clock", "app_signature": ["ACE0847BCEECA847F8DAF5E3A6EB8A56EA189265BCF1F409288D04A826FBD4EC"], "allowAppUsePrivilegeExtension": true},
 +        {"bundleName": "com.ohos.floatingnavigation", "app_signature": ["8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5"], "allowAppUsePrivilegeExtension": true},
 +        {"bundleName": "com.ohos.screenrecorder", "app_signature": ["05BCE31A357F6E15E9BBD9B12F6EE40A4B9BFF3573B7ED5CBFA4D1AE3B904C93"], "allowAppUsePrivilegeExtension": true},
-+        {"bundleName": "com.ohos.settings", "app_signature": ["EB5DBE52EE8DD7206DDE612E7484E88CE264E74958704D0712BFA774C87F4DA1"], "allowAppUsePrivilegeExtension": true}
++        {"bundleName": "com.ohos.settings", "app_signature": ["8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5"], "allowAppUsePrivilegeExtension": true}
      ]
  }

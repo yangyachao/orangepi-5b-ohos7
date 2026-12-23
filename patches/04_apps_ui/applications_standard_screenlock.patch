@@ -1,0 +1,195 @@
+diff --git a/common/src/main/ets/default/TimeManager.ts b/common/src/main/ets/default/TimeManager.ts
+index 79885a2..966a5ec 100644
+--- a/common/src/main/ets/default/TimeManager.ts
++++ b/common/src/main/ets/default/TimeManager.ts
+@@ -52,7 +52,8 @@ export function concatTime(h: number, m: number) {
+ }
+ 
+ export class TimeManager {
+-  private mUse24hFormat: boolean = false;
++  private mUse24hFormat: boolean = true;
++  private mContext: any = undefined;
+   private mSettingsHelper?: DataAbilityHelper;
+   private mManager?: CommonEventManager;
+ 
+@@ -64,6 +65,7 @@ export class TimeManager {
+   }
+ 
+   public init(context: any) {
++    this.mContext = context;
+     this.mManager = getCommonEventManager(
+       TAG,
+       TIME_SUBSCRIBE_INFO,
+@@ -82,8 +84,26 @@ export class TimeManager {
+   }
+ 
+   public formatTime(date: Date) {
+-    this.mUse24hFormat = i18n.System.is24HourClock();
+-    return concatTime(date.getHours() % (this.mUse24hFormat ? 24 : 12), date.getMinutes());
++    let use24h = this.mUse24hFormat;
++    try {
++      if (this.mContext) {
++        let timeString = settings.getValueSync(this.mContext, TIME_FORMAT_KEY, '24');
++        use24h = timeString === '24';
++        this.mUse24hFormat = use24h;
++      } else {
++        use24h = i18n.System.is24HourClock();
++      }
++    } catch (e) {
++      use24h = this.mUse24hFormat;
++    }
++    let hour = date.getHours();
++    if (!use24h) {
++      hour = hour % 12;
++      if (hour === 0) {
++        hour = 12;
++      }
++    }
++    return concatTime(hour, date.getMinutes());
+   }
+ 
+   private async initTimeFormat(context: any) {
+diff --git a/features/datetimecomponent/src/main/ets/com/ohos/view/component/dateTime.ets b/features/datetimecomponent/src/main/ets/com/ohos/view/component/dateTime.ets
+index eda5d43..526fa52 100644
+--- a/features/datetimecomponent/src/main/ets/com/ohos/view/component/dateTime.ets
++++ b/features/datetimecomponent/src/main/ets/com/ohos/view/component/dateTime.ets
+@@ -46,15 +46,16 @@ export default struct DateTime {
+   }
+ 
+   build() {
+-    Column() {
++    Column({ space: 6 }) {
+       Text(this.mViewModel.timeVal)
+         .fontSize($r('app.float.time_fontsize'))
++        .lineHeight($r('app.float.time_line_height'))
+         .fontColor($r('app.color.date_time_color'))
+         .margin({ top: $r('app.float.time_top_margin'), bottom: $r('app.float.time_bottom_margin') })
+         .fontWeight(300)
+         .fontFamily('Digit')
+       if (this.isShowDate) {
+-        Row() {
++        Row({ space: 10 }) {
+           if (this.isPhone) {
+             Text($r('app.string.mm_dd', this.mViewModel.dateVal.month, this.mViewModel.dateVal.day))
+               .fontSize($r('app.float.date_fontsize'))
+diff --git a/features/datetimecomponent/src/main/resources/base/element/float.json b/features/datetimecomponent/src/main/resources/base/element/float.json
+index 9a6219d..e807071 100644
+--- a/features/datetimecomponent/src/main/resources/base/element/float.json
++++ b/features/datetimecomponent/src/main/resources/base/element/float.json
+@@ -2,39 +2,43 @@
+   "float": [
+     {
+       "name": "time_fontsize",
+-      "value": "148px"
++      "value": "96fp"
++    },
++    {
++      "name": "time_line_height",
++      "value": "108fp"
+     },
+     {
+       "name": "time_fontWeight",
+-      "value": "400px"
++      "value": "300px"
+     },
+     {
+       "name": "time_top_margin",
+-      "value": "10px"
++      "value": "8vp"
+     },
+     {
+       "name": "time_bottom_margin",
+-      "value": "10px"
++      "value": "6vp"
+     },
+     {
+       "name": "date_fontsize",
+-      "value": "36px"
++      "value": "22fp"
+     },
+     {
+       "name": "date_week_area_height",
+-      "value": "48px"
++      "value": "34vp"
+     },
+     {
+       "name": "date_lunar_calendar_height",
+-      "value": "0"
++      "value": "24vp"
+     },
+     {
+       "name": "date_lunar_calendar_fontSize",
+-      "value": "14fp"
++      "value": "16fp"
+     },
+     {
+       "name": "date_lunar_calendar_top_margin",
+-      "value": "6vp"
++      "value": "4vp"
+     }
+   ]
+-}
+\ No newline at end of file
++}
+diff --git a/features/datetimecomponent/src/main/resources/phone/element/float.json b/features/datetimecomponent/src/main/resources/phone/element/float.json
+index dbf9bf5..0315b9d 100644
+--- a/features/datetimecomponent/src/main/resources/phone/element/float.json
++++ b/features/datetimecomponent/src/main/resources/phone/element/float.json
+@@ -4,6 +4,10 @@
+       "name": "time_fontsize",
+       "value": "72fp"
+     },
++    {
++      "name": "time_line_height",
++      "value": "82fp"
++    },
+     {
+       "name": "time_fontWeight",
+       "value": "300px"
+@@ -14,7 +18,7 @@
+     },
+     {
+       "name": "time_bottom_margin",
+-      "value": "3vp"
++      "value": "6vp"
+     },
+     {
+       "name": "date_fontsize",
+@@ -22,11 +26,11 @@
+     },
+     {
+       "name": "date_week_area_height",
+-      "value": "24vp"
++      "value": "26vp"
+     },
+     {
+       "name": "date_lunar_calendar_height",
+-      "value": "19vp"
++      "value": "20vp"
+     },
+     {
+       "name": "date_lunar_calendar_fontSize",
+@@ -34,7 +38,7 @@
+     },
+     {
+       "name": "date_lunar_calendar_top_margin",
+-      "value": "6vp"
++      "value": "4vp"
+     }
+   ]
+-}
+\ No newline at end of file
++}
+diff --git a/product/phone/src/main/ets/pages/slidescreenlock.ets b/product/phone/src/main/ets/pages/slidescreenlock.ets
+index 19ebc73..2744530 100644
+--- a/product/phone/src/main/ets/pages/slidescreenlock.ets
++++ b/product/phone/src/main/ets/pages/slidescreenlock.ets
+@@ -110,7 +110,7 @@ export default struct SlideScreenlock {
+ 
+         Column() {
+           DateTime({ isShowDate: true })
+-        }.height(Constants.P_DATETIME_AREA_WIDTH)
++        }
+         .margin({ top: $r("app.float.DateTime_margin_top"), bottom: $r("app.float.DateTime_margin_bottom") })
+ 
+         Column() {

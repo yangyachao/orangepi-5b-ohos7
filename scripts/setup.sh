@@ -114,6 +114,7 @@ apply_patch "applications/standard/launcher" "$REPO_ROOT/patches/04_apps_ui/laun
 apply_patch "applications/standard/filepicker" "$REPO_ROOT/patches/04_apps_ui/filepicker_tablet.patch"
 apply_patch "applications/standard/hap"                    "$REPO_ROOT/patches/04_apps_ui/applications_standard_hap_build.patch"
 apply_patch "applications/standard/systemui"               "$REPO_ROOT/patches/04_apps_ui/applications_standard_systemui.patch"
+apply_patch "applications/standard/screenlock"             "$REPO_ROOT/patches/04_apps_ui/applications_standard_screenlock.patch"
 apply_patch "applications/standard/app_samples"            "$REPO_ROOT/patches/04_apps_ui/applications_standard_app_samples_kikainput.patch"
 
 echo ""

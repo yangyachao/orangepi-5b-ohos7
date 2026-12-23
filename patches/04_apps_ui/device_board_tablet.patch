@@ -17,7 +17,7 @@ index a63fd6e..8be3bba 100644
  const.product.cpu.abilist=default
  const.product.software.version=OpenHarmony 7.0.0.38
 -const.product.incremental.version=opi5b.20261218.02
-+const.product.incremental.version=opi5b.20261223.16
++const.product.incremental.version=opi5b.20261223.17
  const.product.firstapiversion=1
  const.product.build.type=default
  const.product.build.user=default
@@ -40,7 +40,7 @@ index 3d4b368..9b1b2ba 100644
  const.product.cpu.abilist=arm64-v8a
  const.product.software.version=OpenHarmony 7.0.0.38
 -const.product.incremental.version=opi5b.20261218.02
-+const.product.incremental.version=opi5b.20261223.16
++const.product.incremental.version=opi5b.20261223.17
  const.product.firstapiversion=1
  const.product.build.type=default
  const.product.build.user=default
