@@ -1,5 +1,5 @@
 diff --git a/orangepi_5b/cfg/etc/param/arm/ohos.para b/orangepi_5b/cfg/etc/param/arm/ohos.para
-index a63fd6e..06d40a1 100644
+index a63fd6e..8be3bba 100644
 --- a/orangepi_5b/cfg/etc/param/arm/ohos.para
 +++ b/orangepi_5b/cfg/etc/param/arm/ohos.para
 @@ -8,7 +8,8 @@ const.build.characteristics=default
@@ -17,12 +17,12 @@ index a63fd6e..06d40a1 100644
  const.product.cpu.abilist=default
  const.product.software.version=OpenHarmony 7.0.0.38
 -const.product.incremental.version=opi5b.20261218.02
-+const.product.incremental.version=opi5b.20261218.03
++const.product.incremental.version=opi5b.20261223.06
  const.product.firstapiversion=1
  const.product.build.type=default
  const.product.build.user=default
 diff --git a/orangepi_5b/cfg/etc/param/arm64/ohos.para b/orangepi_5b/cfg/etc/param/arm64/ohos.para
-index 3d4b368..ac7ab7a 100644
+index 3d4b368..9b1b2ba 100644
 --- a/orangepi_5b/cfg/etc/param/arm64/ohos.para
 +++ b/orangepi_5b/cfg/etc/param/arm64/ohos.para
 @@ -8,7 +8,8 @@ const.build.characteristics=default
@@ -40,12 +40,12 @@ index 3d4b368..ac7ab7a 100644
  const.product.cpu.abilist=arm64-v8a
  const.product.software.version=OpenHarmony 7.0.0.38
 -const.product.incremental.version=opi5b.20261218.02
-+const.product.incremental.version=opi5b.20261218.03
++const.product.incremental.version=opi5b.20261223.06
  const.product.firstapiversion=1
  const.product.build.type=default
  const.product.build.user=default
 diff --git a/orangepi_5b/resources/BUILD.gn b/orangepi_5b/resources/BUILD.gn
-index cce7ed0..88e51ad 100644
+index cce7ed0..a31c156 100644
 --- a/orangepi_5b/resources/BUILD.gn
 +++ b/orangepi_5b/resources/BUILD.gn
 @@ -54,7 +54,7 @@ ohos_prebuilt_etc("browser_hap") {
@@ -57,7 +57,7 @@ index cce7ed0..88e51ad 100644
    module_install_dir = "app/com.ohos.filemanager"
    part_name = "rockchip_products"
    subsystem_name = "applications"
-@@ -88,6 +88,34 @@ ohos_prebuilt_etc("music_hap") {
+@@ -88,6 +88,55 @@ ohos_prebuilt_etc("music_hap") {
    subsystem_name = "applications"
  }
  
@@ -83,8 +83,29 @@ index cce7ed0..88e51ad 100644
 +}
 +
 +ohos_prebuilt_etc("tablet_calculator_hap") {
-+  source = "//applications/standard/hap/sceneboard/Calc_Demo.hap"
++  source = "hap/tablet/Calc_Demo.hap"
 +  module_install_dir = "app/com.ohos.calculator"
++  part_name = "rockchip_products"
++  subsystem_name = "applications"
++}
++
++ohos_prebuilt_etc("tablet_clock_hap") {
++  source = "hap/tablet/Clock_Demo.hap"
++  module_install_dir = "app/com.ohos.clock"
++  part_name = "rockchip_products"
++  subsystem_name = "applications"
++}
++
++ohos_prebuilt_etc("tablet_floatingnavigation_hap") {
++  source = "hap/tablet/Floatingnavigation.hap"
++  module_install_dir = "app/com.ohos.floatingnavigation"
++  part_name = "rockchip_products"
++  subsystem_name = "applications"
++}
++
++ohos_prebuilt_etc("tablet_screenrecorder_hap") {
++  source = "hap/tablet/ScreenRecorder.hap"
++  module_install_dir = "app/com.ohos.screenrecorder"
 +  part_name = "rockchip_products"
 +  subsystem_name = "applications"
 +}
@@ -92,10 +113,13 @@ index cce7ed0..88e51ad 100644
  group("resources") {
    deps = [
      ":modetest",
-@@ -95,6 +123,10 @@ group("resources") {
+@@ -95,6 +144,13 @@ group("resources") {
      ":media-ctl",
      ":v4l2-ctl",
      ":browser_hap",
++    ":tablet_clock_hap",
++    ":tablet_floatingnavigation_hap",
++    ":tablet_screenrecorder_hap",
 +    ":tablet_calculator_hap",
 +    ":tablet_soundrecorder_hap",
 +    ":tablet_calendar_hap",

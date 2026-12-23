@@ -1,5 +1,5 @@
 diff --git a/orangepi_5b/preinstall-config/install_list.json b/orangepi_5b/preinstall-config/install_list.json
-index 5c9ec84..3c07a71 100644
+index 5c9ec84..0c0d190 100644
 --- a/orangepi_5b/preinstall-config/install_list.json
 +++ b/orangepi_5b/preinstall-config/install_list.json
 @@ -216,6 +216,22 @@
@@ -25,3 +25,29 @@ index 5c9ec84..3c07a71 100644
          {
              "app_dir": "/system/app/com.samples.ndkopengl",
              "removable": true
+@@ -231,6 +247,9 @@
+         {
+             "app_dir" : "/system/app/com.ohos.pdf",
+             "removable" : true
+-        }
++        },
++        {"app_dir": "/system/app/com.ohos.clock", "removable": true},
++        {"app_dir": "/system/app/com.ohos.floatingnavigation", "removable": true},
++        {"app_dir": "/system/app/com.ohos.screenrecorder", "removable": true}
+     ]
+ }
+diff --git a/orangepi_5b/preinstall-config/install_list_capability.json b/orangepi_5b/preinstall-config/install_list_capability.json
+index 1e9d737..8c78a85 100644
+--- a/orangepi_5b/preinstall-config/install_list_capability.json
++++ b/orangepi_5b/preinstall-config/install_list_capability.json
+@@ -246,6 +246,9 @@
+             "bundleName": "com.ohos.dhardwareui",
+             "app_signature": ["D8B95864BA867BE8299BEB45CEC85B6905D59FD726D43C3AE60E051E9E658738"],
+             "allowAppDesktopIconHide": true
+-        }
++        },
++        {"bundleName": "com.ohos.clock", "app_signature": ["ACE0847BCEECA847F8DAF5E3A6EB8A56EA189265BCF1F409288D04A826FBD4EC"], "allowAppUsePrivilegeExtension": true},
++        {"bundleName": "com.ohos.floatingnavigation", "app_signature": ["8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5"], "allowAppUsePrivilegeExtension": true},
++        {"bundleName": "com.ohos.screenrecorder", "app_signature": ["05BCE31A357F6E15E9BBD9B12F6EE40A4B9BFF3573B7ED5CBFA4D1AE3B904C93"], "allowAppUsePrivilegeExtension": true}
+     ]
+ }

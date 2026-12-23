@@ -393,3 +393,13 @@ sudo "$FLASH" RD                          # 自动复位重启
 3. **系统应用与图库**。首轮 20 个入口有 16 个接受启动，独立蓝牙、dhardwareui、locationdialog、privacycenter 报 10104001。逐个核对 bm dump、预装清单、模块入口和签名，区分无桌面入口的服务。图库已能打开空相册，需导入测试照片验证缩略图、预览与媒体服务。播放器退出时出现 JS 崩溃，先查故障栈及缺失模块。时钟安装报 9568344，查签名和预装授权，保留旧版。新浏览器确认收藏迁移、默认链接和下载后再处理重复入口。
 4. **蓝牙鼠标**。MX Anywhere 3S 仍未验证。鼠标切到空闲通道并长按至快闪，同步采集 BLE 广播、设置扫描过滤和 HID over GATT 配对日志。新版设置须复核是否保留原有 BLE 发现逻辑。
 5. **发版前**。隔离构建并验证 system 镜像与预装清单，回归联网、IWS、触控和应用数据保留。SceneBoard 应在独立分支联调窗口服务、输入、桌面、通知和主题，保留当前可回退版本。
+
+## 11. 2026-12-23 平板桌面启动修复 opi5b.20261223.06
+
+上一版 .05 切到 product/pad 后缺少 bootevent.launcher.ready。桌面进程存在、动画已播放完毕，显示仍停在联合 Logo。确认桌面已运行后经 HDC 补发信号恢复。新版 EntryView 在 onPageShow 首次成功上报后停止重复上报，保留 phone_launcher 模块名兼容已有安装。关闭曾引发最近任务切换崩溃的远程动画，联动设置中的三键与手势状态。
+
+已编译并验证签名，经 HDC 替换 Launcher、更新预装清单和版本号，撤回未用的新版图库签名配置。原件在板端 /data/local/tmp/r5/backup/。未擦除 userdata，未刷 vendor，根分区已恢复只读。两次软件重启，桌面就绪分别为 10.599 和 10.635 秒，系统完成分别为 10.989 和 11.014 秒，均自动进入锁屏，上滑可进桌面。断电冷启动和全量镜像构建待验。
+
+在应用 launcher_tablet.patch 的独立源码副本中，用 scripts/hap-build/pad-profile.json5 作为 build-profile.json5，使用同目录 hvigor-config.json5 替换 hvigor 下配置，oh-package.json5 的 modelVersion 设为 6.0.0。使用 26.0.0 系统 SDK，执行 hvigorw --mode module -p module=phone_launcher@default -p buildMode=release assembleHap --no-daemon，使用原桌面签名配置签署 product/pad 输出。打包前检查 tablet.sha256 和板级资源依赖。
+
+浏览器和计算器已覆盖安装。时钟、录屏、悬浮导航已注册，后两项交互入口待验。新版图库因应用身份不一致保留旧包，后续用匹配身份构建。文件管理热启动需复测，计算器竖屏和 SceneBoard 迁移仍待处理。

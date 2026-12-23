@@ -1,3 +1,175 @@
+diff --git a/feature/gesturenavigation/src/main/ets/default/common/GestureNavigationExecutors.ts b/feature/gesturenavigation/src/main/ets/default/common/GestureNavigationExecutors.ts
+index 731c87e..91e89ad 100644
+--- a/feature/gesturenavigation/src/main/ets/default/common/GestureNavigationExecutors.ts
++++ b/feature/gesturenavigation/src/main/ets/default/common/GestureNavigationExecutors.ts
+@@ -71,11 +71,15 @@ export default class GestureNavigationExecutors {
+    */
+   touchEventCallback(event: touchEvent.TouchEvent): boolean {
+     Log.showDebug(TAG, `touchEventCallback enter. ${JSON.stringify(event)}`);
+-    if (event.touches.length !== 1 || !event.actionTime || !event.action) {
++    if (event.touches.length !== 1 || !event.actionTime || event.action === touchEvent.Action.CANCEL) {
++      this.initializationParameters();
+       return false;
+     }
+     const startXPosition = event.touches[0].screenX;
+     const startYPosition = event.touches[0].screenY;
++    if (event.action === touchEvent.Action.DOWN) {
++      this.initializationParameters();
++    }
+     if (event.action === touchEvent.Action.DOWN && this.isSpecifiesRegion(startXPosition, startYPosition)) {
+       this.initializationParameters();
+       this.startEventPosition = this.preEventPosition = {
+@@ -106,7 +110,19 @@ export default class GestureNavigationExecutors {
+         const isDistance = this.isRecentsViewShowOfDistanceLimit(startYPosition);
+         const isSpeed = this.isRecentsViewShowOfSpeedLimit(curTime, acceleration, curSpeed);
+         this.preEventTime = curTime;
++        // A stationary finger produces no MOVE event after an upward swipe.
++        this.cancelHold();
++        if (isDistance && !this.eventName && this.startEventPosition.y - startYPosition > Math.abs(startXPosition - this.startEventPosition.x)) {
++          this.holdTimer = setTimeout(() => {
++            this.holdTimer = -1;
++            if (this.startEventPosition && !this.eventName) {
++              this.eventName = 'recentEvent';
++              this.recentEventCall();
++            }
++          }, 280);
++        }
+         if (isDistance && isSpeed && !this.eventName && curSpeed) {
++          this.cancelHold();
+           this.eventName = 'recentEvent';
+           this.recentEventCall();
+           return true;
+@@ -136,7 +152,10 @@ export default class GestureNavigationExecutors {
+             if (isDistance) {
+               slidingSpeed = distance / ((event.actionTime - this.startTime) / GestureNavigationExecutors.NS_PER_MS);
+               Log.showDebug(TAG, `touchEventCallback homeEvent slidingSpeed: ${slidingSpeed}`);
+-              if (slidingSpeed >= vp2px(500)) {
++              if (slidingSpeed < vp2px(500) && this.isRecentsViewShowOfDistanceLimit(startYPosition) &&
++                distance > Math.abs(startXPosition - this.startEventPosition.x)) {
++                this.recentEventCall();
++              } else if (slidingSpeed >= vp2px(500)) {
+                 this.homeEventCall();
+               }
+               this.initializationParameters();
+@@ -150,7 +169,17 @@ export default class GestureNavigationExecutors {
+     return false;
+   }
+ 
++  private holdTimer: number = -1;
++
++  private cancelHold(): void {
++    if (this.holdTimer !== -1) {
++      clearTimeout(this.holdTimer);
++      this.holdTimer = -1;
++    }
++  }
++
+   private initializationParameters() {
++    this.cancelHold();
+     this.startEventPosition = null;
+     this.eventName = null;
+     this.preEventPosition = null;
+diff --git a/feature/gesturenavigation/src/main/ets/default/common/GestureNavigationManager.ts b/feature/gesturenavigation/src/main/ets/default/common/GestureNavigationManager.ts
+index fa13909..f8e8166 100644
+--- a/feature/gesturenavigation/src/main/ets/default/common/GestureNavigationManager.ts
++++ b/feature/gesturenavigation/src/main/ets/default/common/GestureNavigationManager.ts
+@@ -24,6 +24,8 @@ import {
+ } from '@ohos/common';
+ import dataShare from '@ohos.data.dataShare';
+ import GestureNavigationExecutors from './GestureNavigationExecutors';
++import settings from '@ohos.settings';
++import { Context } from '@ohos.abilityAccessCtrl';
+ import display from '@ohos.display';
+ 
+ const TAG = 'GestureNavigationManage';
+@@ -72,6 +74,38 @@ export class GestureNavigationManager {
+     }
+   }
+ 
++  // Settings uses the inverse of the classic SystemUI value.
++  private readonly padKey = 'floatingNavigation';
++  private readonly userDomain = settings.domainName.USER_PROPERTY;
++  private monitoring = false;
++  private syncToSettings(value: string): void {
++    try {
++      const context = globalThis.desktopContext as Context;
++      const desired = value === '0' ? '1' : '0';
++      if (settings.getValueSync(context, this.padKey, '', this.userDomain) !== desired) {
++        settings.setValueSync(context, this.padKey, desired, this.userDomain);
++      }
++    } catch (err) {
++      Log.showError(TAG, 'pad navigation write failed: ' + err?.code);
++    }
++  }
++
++  private syncFromSettings(): void {
++    try {
++      const value = settings.getValueSync(globalThis.desktopContext as Context, this.padKey, '', this.userDomain);
++      if (value !== '1' && value !== '0') {
++        this.syncToSettings(this.getValue());
++        return;
++      }
++      const desired = value === '1' ? '0' : '1';
++      if (this.getValue() !== desired) {
++        this.setValue(desired);
++      }
++    } catch (err) {
++      Log.showError(TAG, 'pad navigation read failed: ' + err?.code);
++    }
++  }
++
+   private getGestureNavigationStatus() {
+     Log.showDebug(TAG, 'getGestureNavigationStatus enter');
+     let gestureNavigationStatus = null;
+@@ -84,6 +118,10 @@ export class GestureNavigationManager {
+       AppStorage.setOrCreate('NavigationBarStatusValue', gestureNavigationStatus === '0' ? true : false);
+ 
+       this.registerListenForDataChanges(this.dataChangesCallback.bind(this));
++      settings.registerKeyObserver(globalThis.desktopContext as Context, this.padKey, this.userDomain, () => {
++        this.syncFromSettings();
++      });
++      this.syncFromSettings();
+     } catch (error) {
+       Log.showError(TAG, `getGestureNavigationStatus error: ${JSON.stringify(error)}`);
+     }
+@@ -93,6 +131,7 @@ export class GestureNavigationManager {
+     Log.showInfo(TAG, 'dataChangesCallback data:' + data);
+     const getRetValue = this.getValue();
+     this.handleEventSwitches(getRetValue);
++    this.syncToSettings(getRetValue);
+     AppStorage.setOrCreate('NavigationBarStatusValue', getRetValue === '0' ? true : false);
+     localEventManager.sendLocalEventSticky(EventConstants.EVENT_NAVIGATOR_BAR_STATUS_CHANGE, getRetValue);
+   }
+@@ -108,11 +147,16 @@ export class GestureNavigationManager {
+   }
+ 
+   private handleEventSwitches(gestureNavigationStatus: string) {
+-    if (gestureNavigationStatus == '0') {
++    const enable = gestureNavigationStatus === '0';
++    if (this.monitoring === enable) {
++      return;
++    }
++    if (enable) {
+       this.turnOnTouchEventCallback();
+     } else {
+       this.turnOffTouchEventCallback();
+     }
++    this.monitoring = enable;
+   }
+ 
+   /**
+diff --git a/feature/settings/build-profile.json5 b/feature/settings/build-profile.json5
+index 510289d..dbc83cf 100644
+--- a/feature/settings/build-profile.json5
++++ b/feature/settings/build-profile.json5
+@@ -7,5 +7,5 @@
+       "name": "default",
+     }
+   ],
+-  "entryModules": ["pad_launcher", "phone_launcher"]
++  "entryModules": ["phone_launcher"]
+ }
+\ No newline at end of file
 diff --git a/feature/smartdock/src/main/ets/default/layout/ResidentLayout.ets b/feature/smartdock/src/main/ets/default/layout/ResidentLayout.ets
 index 7779563..25c3a37 100644
 --- a/feature/smartdock/src/main/ets/default/layout/ResidentLayout.ets
@@ -24,3 +196,96 @@ index 6ad3b8c..84c496b 100644
        mResidentWidth = this.mSmartDockStyleConfig.mDockPadding * 2 +
          maxDockNum * (this.mSmartDockStyleConfig.mListItemWidth) +
          (maxDockNum - 1) * (this.mSmartDockStyleConfig.mListItemGap);
+diff --git a/product/pad/src/main/ets/pages/EntryView.ets b/product/pad/src/main/ets/pages/EntryView.ets
+index 15114f0..7e9c6de 100644
+--- a/product/pad/src/main/ets/pages/EntryView.ets
++++ b/product/pad/src/main/ets/pages/EntryView.ets
+@@ -22,7 +22,7 @@ import { EventConstants } from '@ohos/common';
+ import { windowManager } from '@ohos/common';
+ import { localEventManager } from '@ohos/common';
+ import { SettingsModel, LayoutViewModel } from '@ohos/common';
+-import { RemoteWindowWrapper } from '@ohos/common/component';
++
+ import { SmartDock } from '@ohos/smartdock/component';
+ import { PageDesktopLayout } from '@ohos/pagedesktop/component';
+ import { BigFolderConstants, BigFolderStyleConfig } from '@ohos/bigfolder';
+@@ -33,6 +33,7 @@ import { FormStyleConfig } from '@ohos/form';
+ import AppCenterGridStyleConfig from '@ohos/appcenter/src/main/ets/default/common/AppCenterGridStyleConfig';
+ import PadPageDesktopGridStyleConfig from '../common/PadPageDesktopGridStyleConfig';
+ import { SmartDockStyleConfig } from '@ohos/smartdock';
++import systemParameter from '@ohos.systemparameter';
+ import display from '@ohos.display';
+ 
+ const RAW_IMAGE_CACHE_SIZE = 20000000;
+@@ -57,7 +58,7 @@ struct EntryView {
+   @State mAppScaleX: number = 1.0;
+   @State mAppScaleY: number = 1.0;
+   @State mAppAlpha: number = 1.0;
+-  @StorageLink('IsSetImageRawDataCacheSize') isSetImageRawDataCacheSize?: boolean = undefined;
++  @StorageLink('IsSetImageRawDataCacheSize') isSetImageRawDataCacheSize: boolean = false;
+   async onPortrait(mediaQueryResult: mediaquery.MediaQueryResult) {
+     if (mediaQueryResult.matches) {
+       Log.showInfo(TAG, 'screen change to landscape');
+@@ -145,9 +146,21 @@ struct EntryView {
+     }
+   }
+ 
++  private bootReadyReported: boolean = false;
++
+   onPageShow(): void {
++    // Classic WMS waits for the first visible desktop before dismissing bootanimation.
++    if (!this.bootReadyReported) {
++      try {
++        systemParameter.setSync('bootevent.launcher.ready', 'true');
++        this.bootReadyReported = true;
++        AppStorage.setOrCreate('loaded', true);
++      } catch (err) {
++        Log.showError(TAG, `launcher ready failed: ${JSON.stringify(err)}`);
++      }
++    }
+     Log.showInfo(TAG, 'onPageShow');
+-    if (typeof this.isSetImageRawDataCacheSize === 'undefined') {
++    if (!this.isSetImageRawDataCacheSize) {
+       Log.showInfo(TAG, 'onPageShow setImageRawDataCacheSize');
+ 
+       // If cannot compile this, comment next line or add following code into Class App in "@system.app.d.ts":
+@@ -214,18 +227,6 @@ struct EntryView {
+         .alignItems(HorizontalAlign.Center)
+         .justifyContent(FlexAlign.Center)
+         .height(this.workSpaceHeight)
+-        .onAreaChange((oldValue: Area, newValue: Area) => {
+-          Log.showDebug(TAG, `onAreaChange navigationBarStatus: ${this.navigationBarStatus}`);
+-          if (JSON.stringify(oldValue) == JSON.stringify(newValue)) {
+-            return;
+-          }
+-          if (this.navigationBarStatus == '1') {
+-            setTimeout(() => {
+-              SettingsModel.getInstance().setValue(this.navigationBarStatus);
+-            }, 30);
+-          }
+-        })
+-
+         Column() {
+           SmartDock({
+             showAppCenter: () => {
+@@ -244,7 +245,7 @@ struct EntryView {
+       if ((AppStorage.get<number>('openFolderStatus') as number) !== BigFolderConstants.OPEN_FOLDER_STATUS_CLOSE) {
+         FolderOpenComponent();
+       }
+-      RemoteWindowWrapper();
++      // Use the classic WMS transition. Remote animation callbacks crash on this board.
+     }
+     .backgroundImage(StyleConstants.DEFAULT_BACKGROUND_IMAGE)
+     .backgroundImageSize(ImageSize.Cover)
+diff --git a/product/pad/src/main/module.json5 b/product/pad/src/main/module.json5
+index 2110f97..c2ef114 100644
+--- a/product/pad/src/main/module.json5
++++ b/product/pad/src/main/module.json5
+@@ -1,6 +1,6 @@
+ {
+   "module": {
+-    "name": "pad_launcher",
++    "name": "phone_launcher",
+     "type": "entry",
+     "srcEntry": "./ets/Application/AbilityStage.ts",
+     "description": "$string:mainability_description",
