@@ -1,0 +1,26 @@
+diff --git a/services/bluetooth/server/src/bluetooth_ble_central_manager_server.cpp b/services/bluetooth/server/src/bluetooth_ble_central_manager_server.cpp
+index eb98a32f..7757aa88 100644
+--- a/services/bluetooth/server/src/bluetooth_ble_central_manager_server.cpp
++++ b/services/bluetooth/server/src/bluetooth_ble_central_manager_server.cpp
+@@ -205,7 +205,11 @@ public:
+             }
+
+             if (resultCode != 0) {
+-                pimpl_->isScanning = !pimpl_->isScanning;
++                if (!pimpl_->isScanning && !isStartScanEvt && resultCode == (-1 /* SCAN_NOT_STARTED */)) {
++                    HILOGI("stop scan returned (-1 /* SCAN_NOT_STARTED */) during restart; keep isScanning=false and proceed");
++                } else {
++                    pimpl_->isScanning = !pimpl_->isScanning;
++                }
+             }
+             auto bleService = IAdapterManager::GetInstance()->GetBleAdapterInterface();
+             if (bleService == nullptr) {
+@@ -213,7 +217,7 @@ public:
+                 return;
+             }
+
+-            if (!pimpl_->isScanning && resultCode == 0) {
++            if (!pimpl_->isScanning && (resultCode == 0 || (!isStartScanEvt && resultCode == (-1 /* SCAN_NOT_STARTED */)))) {
+                 // When updating params the scanning is stopped successfully and the scanning will be restarted.
+                 for (auto iter = pimpl_->scanCallbackInfo_.begin(); iter != pimpl_->scanCallbackInfo_.end(); ++iter) {
+                     if (iter->isStart) {
