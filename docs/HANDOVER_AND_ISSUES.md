@@ -403,3 +403,17 @@ sudo "$FLASH" RD                          # 自动复位重启
 在应用 launcher_tablet.patch 的独立源码副本中，用 scripts/hap-build/pad-profile.json5 作为 build-profile.json5，使用同目录 hvigor-config.json5 替换 hvigor 下配置，oh-package.json5 的 modelVersion 设为 6.0.0。使用 26.0.0 系统 SDK，执行 hvigorw --mode module -p module=phone_launcher@default -p buildMode=release assembleHap --no-daemon，使用原桌面签名配置签署 product/pad 输出。打包前检查 tablet.sha256 和板级资源依赖。
 
 浏览器和计算器已覆盖安装。时钟、录屏、悬浮导航已注册，后两项交互入口待验。新版图库因应用身份不一致保留旧包，后续用匹配身份构建。文件管理热启动需复测，计算器竖屏和 SceneBoard 迁移仍待处理。
+
+## 12. 2026-12-23 平板版 opi5b.20261223.07 打包与实机烧录
+
+### 镜像和恢复
+
+- 基于 202d01d 的平板桌面，在 yyc-pc 的独立目录 `~/opi-fix/r6/` 复用现有编译产物重打 system。沿用经典窗口管理。只刷了 system，保留 boot_linux、sys_prod、vendor 和 userdata。未生成全量 update.img，也未执行干净源码全编译。
+- 新镜像 `phone/images/system.img`，2,097,152,000 字节，SHA-256 `26d48e0cd465dce6b00837cb574da8a37e5bdb082562327f874172736cbc595d`。e2fsck 只读检查通过，反查镜像中的 13 个 HAP、预装清单及版本参数通过。烧录后从设备读回与镜像等长的数据，逐字节比对一致。
+- 本机刷前 .06 完整 system 分区备份为同目录 `before.img`，2,147,483,648 字节，SHA-256 `3769bc52148109c7edfc5616f60ca275e3902fcc2d369d648cd7c81b4f095244`。回退前在该目录用管理员权限校验 `sha256sum -c before.sha256`。进入 Maskrom 并加载 MiniLoaderAll.bin，核对本板 GPT 的 system 起始扇区 0x3d000、长度 0x400000 后，使用 flash.x86_64 的 `DI -system before.img`，读回核对再重启。勿用 baseline-system.img 代替实机备份。镜像、备份和串口日志仅留在编译机。
+
+### 实机验收与后续
+
+- 启动参数上报桌面就绪约 10.97 秒、系统就绪约 15.24 秒。自动退出联合 Logo，锁屏上滑进入平板桌面，根分区恢复只读。首次联网前锁屏短暂显示 2021 年 08:00，联网后已自动校时。Wi-Fi、HDC 和外网连通测试通过。
+- 刷前刷后 53 个包名一致，含 IWS。浏览器、计算器、日历和录音机的运行包路径已切至 /system/app。核对 4,898 个系统文件，除启动时从数据分区挂载的 ICU 文件外均与打包目录一致，该 ICU 文件与刷前一致。尚未逐个验证应用功能和私有数据。
+- 后续先查文件管理热启动和图库照片预览，再验证录屏、悬浮导航入口、计算器横屏及 MX Anywhere 3S 配对。新版图库应用身份不匹配，保留现有图库。SceneBoard 单独联调，当前镜像未启用。
