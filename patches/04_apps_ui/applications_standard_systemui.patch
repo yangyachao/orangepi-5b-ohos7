@@ -1,5 +1,5 @@
 diff --git a/common/src/main/ets/default/WindowManager.ts b/common/src/main/ets/default/WindowManager.ts
-index 2cb62d4..d9d2a40 100644
+index 2cb62d4..d02294e 100644
 --- a/common/src/main/ets/default/WindowManager.ts
 +++ b/common/src/main/ets/default/WindowManager.ts
 @@ -83,7 +83,7 @@ class WindowManager {
@@ -11,24 +11,18 @@ index 2cb62d4..d9d2a40 100644
      await winHandle.moveTo(rect.left, rect.top);
      await winHandle.resetSize(rect.width, rect.height);
      await winHandle.loadContent(loadContent);
-@@ -94,8 +94,15 @@ class WindowManager {
+@@ -94,8 +94,9 @@ class WindowManager {
  
    async resetSizeWindow(name: WindowType, rect: Rect): Promise<void> {
      let window = await Window.find(name);
 -    await window.moveTo(rect.left, rect.top);
      await window.resetSize(rect.width, rect.height);
 +    await window.moveTo(rect.left, rect.top);
-+    if (name === WindowType.STATUS_BAR) {
-+      try {
-+        await window.setTouchableAreas([{left: 0, top: 0, width: rect.width, height: Math.round(vp2px(8))}]);
-+      } catch (e) {
-+        Log.showError(TAG, 'Status touch area resize failed');
-+      }
-+    }
++
      this.mWindowInfos.set(name, { ...(this.mWindowInfos.get(name) ?? DEFAULT_WINDOW_INFO), rect });
      EventManager.publish(
      obtainLocalEvent(WINDOW_RESIZE_EVENT, {
-@@ -115,6 +122,17 @@ class WindowManager {
+@@ -115,6 +116,11 @@ class WindowManager {
    async showWindow(name: WindowType): Promise<void> {
      let window = await Window.find(name);
      await window.show();
@@ -36,17 +30,11 @@ index 2cb62d4..d9d2a40 100644
 +    if (bounds && name === WindowType.NAVIGATION_BAR && bounds.left > 0) {
 +      await window.moveTo(bounds.left, bounds.top);
 +    }
-+    if (bounds && name === WindowType.STATUS_BAR && bounds.height <= vp2px(26)) {
-+      try {
-+        await window.setTouchableAreas([{ left: 0, top: 0, width: bounds.width, height: Math.round(vp2px(8)) }]);
-+      } catch (e) {
-+        Log.showError(TAG, 'Cannot narrow status touch area');
-+      }
-+    }
++
      this.mWindowInfos.set(name, { ...(this.mWindowInfos.get(name) ?? DEFAULT_WINDOW_INFO), visibility: true });
      EventManager.publish(
      obtainLocalEvent(WINDOW_SHOW_HIDE_EVENT, {
-@@ -169,6 +187,9 @@ class WindowManager {
+@@ -169,6 +175,9 @@ class WindowManager {
  
  }
  
@@ -155,7 +143,7 @@ index 93cb23c..4dcae7d 100644
        if (configInfo.yCoordinate > 0) {
          configInfo.yCoordinate = configInfo.maxHeight - configInfo.realHeight;
 diff --git a/features/statusbarcomponent/src/main/ets/com/ohos/pages/StatusBarComponent.ets b/features/statusbarcomponent/src/main/ets/com/ohos/pages/StatusBarComponent.ets
-index d6ecd39..c2ee9ab 100644
+index d6ecd39..bad193f 100644
 --- a/features/statusbarcomponent/src/main/ets/com/ohos/pages/StatusBarComponent.ets
 +++ b/features/statusbarcomponent/src/main/ets/com/ohos/pages/StatusBarComponent.ets
 @@ -74,7 +74,9 @@ export default struct StatusBarComponent {
@@ -173,12 +161,12 @@ index d6ecd39..c2ee9ab 100644
              })
            }, (componentName: string) => componentName)
          }.height('100%')
-+        .padding({left: 6, right: 6})
++        .padding({left: 12, right: 12})
        }
        .alignItems(this.mAlignItems)
        .layoutWeight(this.mLayoutWeight)
 diff --git a/product/default/navigationBar/src/main/ets/ServiceExtAbility/ServiceExtAbility.ts b/product/default/navigationBar/src/main/ets/ServiceExtAbility/ServiceExtAbility.ts
-index 22a9924..e083801 100644
+index 22a9924..c3b825f 100644
 --- a/product/default/navigationBar/src/main/ets/ServiceExtAbility/ServiceExtAbility.ts
 +++ b/product/default/navigationBar/src/main/ets/ServiceExtAbility/ServiceExtAbility.ts
 @@ -13,6 +13,7 @@
@@ -189,7 +177,7 @@ index 22a9924..e083801 100644
  import display from '@ohos.display';
  import ServiceExtension from '@ohos.app.ability.ServiceExtensionAbility';
  import Log from '../../../../../../../common/src/main/ets/default/Log';
-@@ -108,13 +109,18 @@ class ServiceExtAbility extends ServiceExtension {
+@@ -108,13 +109,23 @@ class ServiceExtAbility extends ServiceExtension {
        height: configInfo.realHeight
      };
  
@@ -205,7 +193,12 @@ index 22a9924..e083801 100644
 -          WindowManager.showWindow(WindowType.NAVIGATION_BAR).then(() => {
 -          }).catch(e => {
 -          });
-+          if (settings.getValueSync(this.context, 'settings.display.navigationbar_status', '1') !== '0') {
++          const navVal = settings.getValueSync(this.context, 'settings.display.navigationbar_status', '1');
++          let padGesture = false;
++          try {
++            padGesture = settings.getValueSync(this.context, 'floatingNavigation', '', settings.domainName.USER_PROPERTY) === '1';
++          } catch (e) {}
++          if (navVal !== '0' && !padGesture) {
 +            WindowManager.showWindow(WindowType.NAVIGATION_BAR).catch(e => Log.showError(TAG, 'show navigation failed'));
 +          }
          })
@@ -315,7 +308,7 @@ index 69db5e0..1482c3c 100644
              Row() {
                keyButton({ uri: item.uri, keyCode: item.keyCode, currentTouchItem: $currentTouchItem })
 diff --git a/product/default/navigationBar/src/main/ets/viewmodel/NavigationBarViewModel.ts b/product/default/navigationBar/src/main/ets/viewmodel/NavigationBarViewModel.ts
-index 08d30cd..a294e6c 100644
+index 08d30cd..37054ce 100644
 --- a/product/default/navigationBar/src/main/ets/viewmodel/NavigationBarViewModel.ts
 +++ b/product/default/navigationBar/src/main/ets/viewmodel/NavigationBarViewModel.ts
 @@ -15,7 +15,8 @@
@@ -328,6 +321,15 @@ index 08d30cd..a294e6c 100644
  import getSingleInstance from '../../../../../../../common/src/main/ets/default/SingleInstanceHelper';
  import TintStateManager, { TintState, TintStateListener
  } from '../../../../../../../common/src/main/ets/default/TintStateManager';
+@@ -34,7 +35,7 @@ const NAVIGATION_BAR_COMPONENT_DATA_KEY = 'AppStorage_NavigationBarComponentData
+ 
+ const RETRY_INTERVAL_MS = 1500;
+ 
+-const MAX_RETRY_TIME = 5;
++const MAX_RETRY_TIME = 20;
+ 
+ export default class NavigationBarViewModel {
+   private readonly settingDataKey = 'settings.display.navigationbar_status';
 @@ -42,6 +43,8 @@ export default class NavigationBarViewModel {
    private readonly helper: dataShare.DataShareHelper;
    private readonly navigationBarStatusDefaultValue = '1';
@@ -350,7 +352,25 @@ index 08d30cd..a294e6c 100644
      this.initNavigationBarStatus();
      this.initHelper(this.dataChangesCallback.bind(this), MAX_RETRY_TIME);
    }
-@@ -121,7 +130,8 @@ export default class NavigationBarViewModel {
+@@ -78,6 +87,17 @@ export default class NavigationBarViewModel {
+         Log.showInfo(TAG, 'onDataChange.');
+         callback();
+       });
++      this.syncFromFloatingNavigation();
++      this.initNavigationBarStatus();
++      try {
++        const ctx = AbilityManager.getContext(AbilityManager.ABILITY_NAME_NAVIGATION_BAR);
++        settings.registerKeyObserver(ctx, 'floatingNavigation', settings.domainName.USER_PROPERTY, () => {
++          Log.showInfo(TAG, 'floatingNavigation changed.');
++          this.syncFromFloatingNavigation();
++        });
++      } catch (e) {
++        Log.showError(TAG, 'registerKeyObserver floatingNavigation error: ' + JSON.stringify(e));
++      }
+     } catch (err) {
+       Log.showError(TAG, 'initHelper error, code: ' + err?.code + ', message: ' + err?.message);
+       await this.sleep(RETRY_INTERVAL_MS);
+@@ -121,7 +141,8 @@ export default class NavigationBarViewModel {
        this.mNavigationBarComponentData.backgroundColor = tintState.backgroundColor;
      }
      if (tintState.contentColor) {
@@ -360,6 +380,32 @@ index 08d30cd..a294e6c 100644
      }
      Log.showDebug(TAG, `onTintStateChange, backgroundColor ${this.mNavigationBarComponentData.backgroundColor},
        contentColor ${this.mNavigationBarComponentData.contentColor}`);
+@@ -176,6 +197,25 @@ export default class NavigationBarViewModel {
+   /**
+    * Initialize the NavigationBar status.
+    */
++  private syncFromFloatingNavigation(): void {
++    try {
++      const ctx = AbilityManager.getContext(AbilityManager.ABILITY_NAME_NAVIGATION_BAR);
++      if (!ctx) {
++        return;
++      }
++      const val = settings.getValueSync(ctx, 'floatingNavigation', '', settings.domainName.USER_PROPERTY);
++      if (val === '1' || val === '0') {
++        const desired = val === '1' ? '0' : '1';
++        if (this.getValue() !== desired) {
++          this.setValue(desired);
++        }
++        this.windowSwitches(desired);
++      }
++    } catch (e) {
++      Log.showError(TAG, 'syncFromFloatingNavigation err: ' + JSON.stringify(e));
++    }
++  }
++
+   initNavigationBarStatus(): void {
+     try {
+       let initValue = this.getValue();
 diff --git a/product/default/navigationBar/src/main/resources/base/media/ic_systemui_back.svg b/product/default/navigationBar/src/main/resources/base/media/ic_systemui_back.svg
 index b9480f0..2ec7205 100644
 --- a/product/default/navigationBar/src/main/resources/base/media/ic_systemui_back.svg
@@ -448,7 +494,7 @@ index 4cb60bd..d629771 100644
      // ControlCenter
      StyleManager.setControlCenterComponentStyle();
 diff --git a/product/phone/dropdownpanel/src/main/ets/pages/control.ets b/product/phone/dropdownpanel/src/main/ets/pages/control.ets
-index 5ae3691..4801849 100644
+index 5ae3691..57b148d 100644
 --- a/product/phone/dropdownpanel/src/main/ets/pages/control.ets
 +++ b/product/phone/dropdownpanel/src/main/ets/pages/control.ets
 @@ -13,6 +13,8 @@
@@ -468,7 +514,7 @@ index 5ae3691..4801849 100644
  import ControlCenterConfig from './common/ControlCenterConfig';
  import { TouchMoveData } from '@ohos/common';
  
-@@ -42,6 +45,33 @@ export default struct Control {
+@@ -42,6 +45,39 @@ export default struct Control {
    @State moveY: number = 0
    @State style: ControlStyle = StyleConfiguration.getControlStyle()
  
@@ -482,7 +528,13 @@ index 5ae3691..4801849 100644
 +  chooseMode(value: string) {
 +    try {
 +      const ctx = getContext(this)
-+      if (settings.setValueSync(ctx, this.navKey, value) && this.readMode() === value) {
++      const ok1 = settings.setValueSync(ctx, this.navKey, value)
++      try {
++        settings.setValueSync(ctx, 'floatingNavigation', value === '0' ? '1' : '0', settings.domainName.USER_PROPERTY)
++      } catch (e) {
++        Log.showWarn(TAG, `sync floatingNavigation failed: ${JSON.stringify(e)}`)
++      }
++      if (ok1 && this.readMode() === value) {
 +        this.navMode = value
 +        return
 +      }
@@ -502,7 +554,7 @@ index 5ae3691..4801849 100644
    aboutToAppear() {
      Log.showInfo(TAG, `aboutToAppear Start`)
      AbilityManager.setContextName(AbilityManager.ABILITY_NAME_CONTROL_PANEL,AbilityManager.ABILITY_NAME_DROPDOWN_PANEL);
-@@ -54,7 +84,7 @@ export default struct Control {
+@@ -54,7 +90,7 @@ export default struct Control {
    build() {
      Column() {
        Column() {
@@ -511,7 +563,7 @@ index 5ae3691..4801849 100644
        }
        .width('100%')
        .height(this.style.statusBarHeight)
-@@ -68,15 +98,29 @@ export default struct Control {
+@@ -68,21 +104,48 @@ export default struct Control {
  
        Scroll(new Scroller()) {
          Column() {
@@ -541,12 +593,43 @@ index 5ae3691..4801849 100644
 +      .align(Alignment.Top)
        .scrollBarColor(Color.Gray).scrollBarWidth(10)
        .layoutWeight(1)
++      .onClick(() => {
++        if (this.touchMoveCallback) {
++          this.touchMoveCallback({ 'direction': 'top', 'touchComponent': 'control' })
++        }
++      })
      }
+     .width('100%')
+     .height('100%')
+     .onTouch(this.controlTouch.bind(this))
++    .parallelGesture(
++      PanGesture({ direction: PanDirection.Up, distance: 35 })
++        .onActionEnd(() => {
++          if (this.touchMoveCallback) {
++            this.touchMoveCallback({ 'direction': 'top', 'touchComponent': 'control' })
++          }
++        })
++    )
+   }
+ 
+   controlTouch(event: TouchEvent) {
 diff --git a/product/phone/dropdownpanel/src/main/ets/pages/index.ets b/product/phone/dropdownpanel/src/main/ets/pages/index.ets
-index e8c4886..21e77d2 100644
+index e8c4886..bddd56e 100644
 --- a/product/phone/dropdownpanel/src/main/ets/pages/index.ets
 +++ b/product/phone/dropdownpanel/src/main/ets/pages/index.ets
-@@ -181,7 +181,6 @@ struct Index {
+@@ -90,7 +90,10 @@ struct Index {
+   @State backgroundOpacity: number = 0;
+ 
+   onBackPress(): boolean {
+-    return true
++    if (this.showComponentName !== DropdownPanelComponentName.NONE) {
++      this.hideSelf();
++    }
++    return true;
+   }
+ 
+   aboutToAppear() {
+@@ -181,7 +184,6 @@ struct Index {
        height: this.navigationBarWidth
      };
      dropdownRect.height = this.componentOptAreaHeightPX;
@@ -554,8 +637,46 @@ index e8c4886..21e77d2 100644
      WindowManager.resetSizeWindow(WindowType.DROPDOWN_PANEL, dropdownRect );
    }
  
+@@ -307,6 +309,7 @@ struct Index {
+           Notification({ touchMoveCallback: (data: TouchMoveData): void => this.onTouchMove(data) })
+             .transition(this.mNotificationInsert)
+             .transition(this.mNotificationDelete)
++            .layoutWeight(1)
+         }
+         if (this.showComponentName === DropdownPanelComponentName.CONTROL_CENTER) {
+           ControlCenterComponent({
+@@ -314,6 +317,29 @@ struct Index {
+           })
+             .transition(this.mControlCenterInsert)
+             .transition(this.mControlCenterDelete)
++            .layoutWeight(1)
++        }
++        if (this.showComponentName !== DropdownPanelComponentName.NONE) {
++          Column() {
++            Row()
++              .width(72)
++              .height(5)
++              .borderRadius(3)
++              .backgroundColor('#CCFFFFFF')
++          }
++          .width('100%')
++          .height(40)
++          .justifyContent(FlexAlign.Center)
++          .alignItems(HorizontalAlign.Center)
++          .onClick(() => {
++            this.hideSelf();
++          })
++          .gesture(
++            PanGesture({ direction: PanDirection.Up, distance: 12 })
++              .onActionEnd(() => {
++                this.hideSelf();
++              })
++          )
+         }
+       }
+       .width('100%')
 diff --git a/product/phone/dropdownpanel/src/main/ets/pages/notification.ets b/product/phone/dropdownpanel/src/main/ets/pages/notification.ets
-index 5e55f2f..83dfda0 100644
+index 5e55f2f..ee6d706 100644
 --- a/product/phone/dropdownpanel/src/main/ets/pages/notification.ets
 +++ b/product/phone/dropdownpanel/src/main/ets/pages/notification.ets
 @@ -72,7 +72,7 @@ export default struct Notification {
@@ -567,8 +688,28 @@ index 5e55f2f..83dfda0 100644
            CenterTitle({
              touchMoveCallback: (data: TouchMoveData):void => this.CenterTitleTouchMoveCallback(data)
            })
+@@ -113,6 +113,19 @@ export default struct Notification {
+     .width('100%')
+     .height('100%')
+     .onTouch(this.touchEvent.bind(this))
++    .onClick(() => {
++      if (this.notificationList.length == 0 && this.touchMoveCallback) {
++        this.touchMoveCallback({ 'direction': 'top', 'touchComponent': 'notification' })
++      }
++    })
++    .parallelGesture(
++      PanGesture({ direction: PanDirection.Up, distance: 35 })
++        .onActionEnd(() => {
++          if (this.isEnd && this.touchMoveCallback) {
++            this.touchMoveCallback({ 'direction': 'top', 'touchComponent': 'notification' })
++          }
++        })
++    )
+   }
+ 
+   touchEvent(event: TouchEvent) {
 diff --git a/product/phone/statusbar/src/main/ets/ServiceExtAbility/ServiceExtAbility.ts b/product/phone/statusbar/src/main/ets/ServiceExtAbility/ServiceExtAbility.ts
-index c8395b0..3316c97 100644
+index c8395b0..3963a95 100644
 --- a/product/phone/statusbar/src/main/ets/ServiceExtAbility/ServiceExtAbility.ts
 +++ b/product/phone/statusbar/src/main/ets/ServiceExtAbility/ServiceExtAbility.ts
 @@ -71,6 +71,9 @@ class ServiceExtAbility extends ServiceExtension {
@@ -576,7 +717,7 @@ index c8395b0..3316c97 100644
          configInfo.realHeight = (configInfo.realHeight * configInfo.maxWidth) / screenFactor;
        }
 +      if (configInfo.realHeight > 0) {
-+        configInfo.realHeight = Math.round(vp2px(26));
++        configInfo.realHeight = Math.round(vp2px(34));
 +      }
        configInfo.minHeight = configInfo.realHeight;
        if (configInfo.yCoordinate > 0) {

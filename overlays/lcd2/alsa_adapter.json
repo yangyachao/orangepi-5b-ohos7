@@ -1,0 +1,32 @@
+{
+    "adapters": [
+        {
+            "name": "primary",
+            "cardId": "rockchipes8388",
+            "daiId": "",
+            "simple_mixer_ctl_volume": {
+                "playback": [
+                    {
+                        "name": "Output 1"
+                    },
+                    {
+                        "name": "Output 2"
+                    }
+                ],
+                "capture": [
+                    {
+                        "name": "Capture Digital"
+                    },
+                    {
+                        "name": "Capture Digital"
+                    }
+                ]
+            }
+        },
+        {
+            "name": "hdmi",
+            "cardId": "rockchiphdmi0",
+            "daiId": ""
+        }
+    ]
+}

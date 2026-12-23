@@ -1,12 +1,12 @@
 # Orange Pi 5B 适配 OpenHarmony 7.0 问题报告与技术交接文档
 
-> **最后更新**：2026-12-18 19:10 (UTC+8)  
+> **最后更新**：2026-12-23 17:10 (UTC+8)
 > **交接对象**：Astra / 后续接手工程师  
-> **关联思源笔记**：笔记本 `Orange Pi 5B OpenHarmony 7.0 编译与适配全指南`（ID: `20261218081828-ff2b73v`，共 8 篇文档，已同步至最新状态）
+> **关联思源笔记**：笔记本 `Orange Pi 5B OpenHarmony 7.0 编译与适配全指南`（ID: `20261218081828-ff2b73v`，已同步至第 16 节最新状态）
 
 ---
 
-> **最新验收见第 8 节。** 第 1 至 7 节保留 13:52 交接基线，涉及开机画面、控制中心、WebView 和镜像版本的状态以第 8 节为准。
+> **当前状态（2026-12-23 17:10）**：10.1" MIPI DSI（`LCD2/dsi1`）显示/触控/鼠标旋转、ES8388 音频播放与录音、手势/三键实时切换 Dock 高度对齐、控制中心/通知中心返回与关闭条、桌面新装应用自动显示、录屏与系统应用回归均已实机验收并归档至单 `main` 分支（`scripts/setup.sh --display hdmi|lcd2`）。详见第 16 节。蓝牙鼠标（MX Anywhere 3S）正专项排查中，待合入后再封装独立 LCD2 全量包。
 
 ## 1. 项目概览与当前状态（刷写前）
 
@@ -474,3 +474,81 @@ sudo "$FLASH" RD                          # 自动复位重启
 
 - `system.img`（2.0 GB，官方 `build_image.py` 生成，`e2fsck -fn` 洁净，`421802/512000` blocks）：`2d3a534f7a76de01b51e2eb1d7853f2c816feebad822bc6b96a6d4586e5971c3`
 - `update.img`（3.8 GB，反向解包全 12 分区 SHA-256 100% 一致）：`c8c89d9960e26875fbe53b171c33c7c34323296f8b016e30ba8460ba8692e170`
+
+## 15. DSI 平板现状与待办（2026-12-23 14:55）
+
+**接手先看这里。** 实机为 `opi5b.20261223.17`，经典窗口管理，HDC 最近地址 `192.168.8.129:5555`。用户确认 DSI 显示与触摸正常。面板物理尺寸为 800×1280 像素，桌面逻辑尺寸为 1280×800，触控为 Goodix。GitHub main 代码核对基线为 `6035b91`。本轮只读检查，未改代码、刷机或切换设备设置。
+
+**不要把第 14 节的 HDMI 整包当作 DSI 恢复包。** 两者显示同一个 .17 版本号，但启动镜像与显示库不同。当前 `yyc-pc:~/opi-fix/releases/` 下仅见 `hdmi-20261223.17`。第 12 节的 .06 备份也不能恢复当前 DSI 组合。
+
+### 待办和验收标准
+
+| 优先级 | 已知情况 | 下一步与通过条件 |
+| --- | --- | --- |
+| P0 版本归档 | DSI 实机可用，未找到对应的完整发布包。现有 HDMI 构建无法单凭版本号还原现场。 | 先保存当前分区备份、源码差异和校验清单，分别归档 HDMI 与 DSI。核对实际编译的设备树、面板、DSI 驱动、显示合成、WMS/DMS 和触控映射。隔离构建、反解核验分区，在备用介质验证断电启动、休眠唤醒、四角触控与 HDC，保留可回退版本。 |
+| P1 蓝牙鼠标 | 历史反馈搜索慢、搜不到 MX Anywhere 3S。已存在 BLE HID 扫描补丁。检查时经典蓝牙与 BLE 都关闭，未复现配对。 | 鼠标切空闲通道进入快闪，记录开始搜索到列表出现的耗时。按下文逐段查日志，验证配对、移动、点击、滚轮及重启回连。 |
+| P1 音频路由 | 实机只枚举到 `rockchipes8388`，但 `/vendor/etc/hdfconfig/alsa_adapter.json` 中 primary 仍指向 `rockchiphdmi0`。存在配置差异，尚未证实无声。 | 先测系统提示音、浏览器与本地播放、录音回放和耳机切换，核对实际打开的声卡。若选错，按屏幕产品分别设置默认路由并回测 HDMI。 |
+| P1 系统交互 | 录屏和悬浮导航的包已注册，入口和操作未验收。当前状态栏高 26 px，导航窗口在手势模式下为零尺寸。 | 检查控制中心录屏入口、授权、停止、保存和回放。验证悬浮球开关、拖动与返回。切换三键与手势并重启，检查 Dock 边缘误触、上滑悬停、键盘收起、深浅背景图标对比度及系统栏遮挡。 |
+| P1 应用回归 | .16/.17 已有启动验收，DSI 上仍缺完整功能记录。IWS 已注册，当前故障目录为空。 | 用测试文件验证文件管理搜索、复制、重命名，图库导入、缩略图、预览和视频播放。复核浏览器下载、IWS 页面与触控、设置及计算器冷热切换。其余桌面应用逐一记录启动、主要操作、返回及故障日志。 |
+| P2 外设与架构 | 网络 HDC 可用。USB 控制器检查时为 `not attached`，尚不能判定 USB 故障。经典 WMS 的窗口状态监听为兼容实现。 | 接已知可用的数据线验证 USB HDC。检查分屏与窗口状态回调是否真实触发。SceneBoard 在独立配置验证多任务、输入法、通知和主题，避免覆盖目前可用的经典版本。 |
+
+### 蓝牙排查依据
+
+设置页调用 `startBluetoothDiscovery()`。仓库 `patches/03_drivers_hal/foundation_communication_bluetooth.patch` 在经典发现返回成功后调用 `StartInputScan()`，限定 `com.ohos.settings` 进程，按 HID 服务、外观或名称含 Anywhere 筛选。板端 `libbluetooth.z.so` 与 `libbluetoothmanager.z.so` 均与 r8 中含扫描日志的库一致。是否命中此路径仍需实测。依次查 `Settings BLE scan request`、`Settings HID scan start`、`Settings BLE HID discovered`，再查设置列表过滤及 HID over GATT 连接。旧记录中收到 BLE 广播不能代替指定鼠标配对验证。
+
+### 现场文件索引
+
+以下相对路径位于 `yyc-pc:~/opi-fix/`。启动分区按文件长度读回比对，三个动态库与实机文件摘要匹配。下表为编译机文件的 SHA-256，仅列已确认的五项，不能代替完整分区备份。
+
+| 路径 | SHA-256 |
+| --- | --- |
+| `lcd_r4/boot_linux.img` | `1605e778b5b84976eb988dc25e6962050234f1d2b204f143d895074a22edd2a9` |
+| `lcd_r4/resource.img` | `a2691d26c2cf255a316d565e9a8f39810568aa919f4d4dd7c3bd83685d127c77` |
+| `lcd_r1/libdms.z.so` | `853171540999fc510e5f32cd904e07cbb1f683aac607d984bbece14400bafd74` |
+| `lcd_r1/libwms.z.so` | `060c4fefbfc337c6bc3171b1db219ff5b4321adf87ebd471485207753f5ea0ad` |
+| `lcd_r2/libdisplay_composer_vendor.z.so` | `6eab0ddcb1c000b8e590f50fa68ed819c4933dee2c03f2d743f6c4b141f55065` |
+
+### 已关闭的历史问题
+
+按既有验收记录，联合 Logo 卡住、旧控制中心截断、桌面鼠标需双击、空数据首启缺设置、文件管理和设置热启动透明、新版图库启动崩溃、计算器侧转、Dock 图标缺失、锁屏日期重叠和关于本机卡片重叠均已有修复。第 10 至 12 节中的旧待办按本节更新。图库能打开与照片导入预览分开验收，HDMI 版通过的项目仍需在 DSI 版回归。
+
+<a id="lcd2-polish-20261223"></a>
+
+## 16. 2026-12-23 LCD2 10.1" MIPI DSI 全面适配与 P1 项逐一修复验收
+
+### 16.1 本轮已完成并实机验收通过的项目
+
+1. **10.1" MIPI DSI（`LCD2` / `dsi1`）完整驱动与横屏链路归档**：
+   - 内核与面板驱动（`patches/05_lcd2/kernel_linux_5.10_lcd2.patch`）：`dw-mipi-dsi2-rockchip.c` 将 LP Escape 时钟分频调整为 `10 * 2`（9.75 MHz）；`panel-innolux-afj101-ba2131.c` 切换为 ILI9881C `800×1280` 完整初始化序列（`0x11` 后 120ms 等待）；
+   - 设备树（`overlays/lcd2/rk3588s-orangepi-5-lcd.dtsi`）：启用 `dsi1` + `dsi1_in_vp3` + `pwm6` 背光 + `i2c2` Goodix GT9271（`touchscreen-inverted-x` + `touchscreen-swapped-x-y` + `1280×800`）并关闭冲突的 `dp0`；
+   - 显示合成与窗口锁横（`overlays/device/soc/rockchip/rk3588s/hardware/display/src/display_device/` + `patches/02_system/foundation_window_window_manager.patch` + `overlays/lcd2/display_manager_config.xml`）：补齐 RK3588S VP2/VP3 `Cluster2/3` & `Esmart2/3` 图层与 `DRM_VBLANK_HIGH_CRTC_SHIFT`，DMS 放行原生竖屏面板经 `buildInDefaultOrientation=2` 旋转后的横屏锁向；
+   - **鼠标光标与移动方向修复**（`patches/02_system/foundation_multimodalinput_input.patch`）：修复经典 WMS 下 `MouseTransformProcessor::GetDisplayDirection()` / `CalculateOffset()` 仅在 SceneBoard 生效导致 `DIRECTION90` 屏幕鼠标轴向反转的问题。
+
+2. **ES8388 板载音频与麦克风录音全链路根治（4 层嵌套故障）**：
+   - 移除 `alsa_adapter.json` 中导致 `AudioParseAdapter` 报 `Sound card unknown!` 中止解析的非法 `"es8388"` 项；HDMI 默认 `primary -> rockchiphdmi0`，LCD2 overlay 设为 `primary -> rockchipes8388` + `simple_mixer_ctl_volume`；
+   - 解决 `/vendor/lib64/libasound.so` 硬编码读取 `/vendor/etc/audio/alsa/share/alsa.conf` 缺失路径的问题；
+   - 将 `/chip_prod/etc/audio/audio_policy_config.xml` 从 OH 6.0 `version="1.0"` 升级至 OH 7.0 `version="2.0"`，并将 `primary_input` `bufferSize` 从 `8192` 调整为 `16384` 修复录音帧长不足报错；
+   - 整机重启后 `audio_host` 稳定持有 `rockchipes8388`，录音机录制并保存真实波形 `.m4a` 0 报错。
+
+3. **SystemUI 状态栏、导航栏与控制/通知中心手势返回精修**（`patches/04_apps_ui/applications_standard_systemui.patch`）：
+   - `SystemUI-StatusBar.hap`：`34vp` 高度、`12vp` 侧边距，完整触摸热区；
+   - `SystemUI-NavigationBar.hap`：监听 `floatingNavigation`（`USER_PROPERTY`）并同步 `navigationbar_status`，手势模式开机即隐藏；
+   - `SystemUI-DropdownPanel.hap`：修复 `onBackPress()` 触发 `hideSelf()`，底部增加白色关闭条（点击/上滑收起），支持空白背景点击与上滑手势关闭，且导航模式切换双向同步。
+
+4. **平板桌面新装应用自动上屏 + 手势/三键实时切换 Dock 高度零飘移**（`patches/04_apps_ui/launcher_tablet.patch`）：
+   - 移除 `PageDesktopLayout.ets` 与 `PageDesktopViewModel.ts` 对平板模式屏蔽应用安装回调的限制，新装应用自动上桌面；
+   - 在 `EntryView.ets` 通过 `onAreaChange` 实时测算 `safeAreaBottom` 并动态抵消 ArkUI 避让区叠加，实测冷启三键（`y=684..736`）与手势↔三键实时切换（`y=684..736`）0 像素偏差。
+
+5. **录屏与系统应用回归验证**：
+   - 在 `overlays/vendor/orangepi/orangepi_5b/preinstall-config/install_list_permissions.json` 补齐 `com.ohos.screenrecorder`（`WRITE_IMAGEVIDEO`、`MICROPHONE`）与 `com.ohos.settings`（`ACCESS_BLUETOOTH`、`APPROXIMATELY_LOCATION`）；
+   - 实机回归通过：`ScreenRecorder`（成功录屏保存 `.mp4`）、`Photos`（导入与缩略图）、`FileManager`、`Players`、`FloatingNavigation`。
+
+### 16.2 代码库集成规范（单 `main` 分支）
+
+- `scripts/setup.sh` 新增 `--display hdmi|lcd2` 参数（默认 `hdmi`，`--display lcd2` 自动合入 LCD2 内核补丁、设备树、`display_manager_config.xml` 与 ES8388 `alsa_adapter.json`）；
+- 本轮验证通过的 `Launcher.hap`、`SystemUI-{StatusBar,NavigationBar,DropdownPanel}.hap` 及 `tablet.sha256` 已同步归档。
+
+### 16.3 当前进行中 / 后续待办
+
+- **蓝牙鼠标（MX Anywhere 3S）**：专项排查中，本轮提交未改动蓝牙补丁；
+- **独立 LCD2 全量包**：待蓝牙修复合入后统一封装并校验全 12 分区 SHA-256。

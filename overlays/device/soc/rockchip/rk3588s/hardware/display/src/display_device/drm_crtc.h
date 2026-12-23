@@ -72,7 +72,7 @@ public:
     {
         mNeedModeSet = false;
     }
-    uint32_t GetPlaneMask()
+    uint64_t GetPlaneMask()
     {
         return mPlaneMask;
     }
@@ -85,7 +85,7 @@ private:
     uint32_t mPipe = 0;
     int32_t mActiveModeId = INVALID_MODE_ID;
     bool mNeedModeSet = false;
-    uint32_t mPlaneMask = 0;
+    uint64_t mPlaneMask = 0;
 };
 } // namespace OHOS
 } // namespace HDI

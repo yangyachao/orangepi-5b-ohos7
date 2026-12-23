@@ -1,8 +1,8 @@
 diff --git a/dmserver/src/display_manager_service.cpp b/dmserver/src/display_manager_service.cpp
-index 52a8b85326..a9bda520c9 100644
+index 52a8b85326..206f8ab406 100644
 --- a/dmserver/src/display_manager_service.cpp
 +++ b/dmserver/src/display_manager_service.cpp
-@@ -299,6 +299,20 @@ DMError DisplayManagerService::SetOrientation(ScreenId screenId, Orientation ori
+@@ -299,6 +299,23 @@ DMError DisplayManagerService::SetOrientation(ScreenId screenId, Orientation ori
  DMError DisplayManagerService::SetOrientationFromWindow(ScreenId screenId, Orientation orientation, bool withAnimation)
  {
      HITRACE_METER_FMT(HITRACE_TAG_WINDOW_MANAGER, "dms:SetOrientationFromWindow(%" PRIu64 ")", screenId);
@@ -14,7 +14,10 @@ index 52a8b85326..a9bda520c9 100644
 +        orientation == Orientation::USER_ROTATION_PORTRAIT_INVERTED) {
 +        auto screen = abstractScreenController_->GetAbstractScreen(screenId);
 +        auto mode = screen ? screen->GetActiveScreenMode() : nullptr;
-+        if (mode != nullptr && mode->width_ > mode->height_) {
++        bool isLandscape = (mode != nullptr && mode->width_ > mode->height_) ||
++            (screen != nullptr && (screen->screenRequestedOrientation_ == Orientation::HORIZONTAL ||
++                screen->screenRequestedOrientation_ == Orientation::REVERSE_HORIZONTAL));
++        if (isLandscape) {
 +            TLOGI(WmsLogTag::DMS, "Keep landscape display for window portrait request: %{public}u",
 +                static_cast<uint32_t>(orientation));
 +            return DMError::DM_OK;
@@ -79,7 +82,7 @@ index 90eba7ed79..f20f82a98b 100644
  {
      return property_->GetWindowMode();
 diff --git a/wmserver/src/starting_window.cpp b/wmserver/src/starting_window.cpp
-index a1a02ef7a6..94cd4a6635 100644
+index a1a02ef7a6..abbe9b9e81 100644
 --- a/wmserver/src/starting_window.cpp
 +++ b/wmserver/src/starting_window.cpp
 @@ -233,9 +233,19 @@ sptr<WindowProperty> StartingWindow::InitializeWindowProperty(const sptr<WindowT
@@ -96,7 +99,7 @@ index a1a02ef7a6..94cd4a6635 100644
 +        orientation == Orientation::USER_ROTATION_PORTRAIT ||
 +        orientation == Orientation::USER_ROTATION_PORTRAIT_INVERTED) {
 +        auto displayInfo = DisplayGroupInfo::GetInstance().GetDisplayInfo(info->GetDisplayId());
-+        if (displayInfo != nullptr && !displayInfo->GetIsDefaultVertical()) {
++        if (displayInfo != nullptr && (!displayInfo->GetIsDefaultVertical() || displayInfo->GetWidth() > displayInfo->GetHeight())) {
 +            orientation = Orientation::UNSPECIFIED;
 +        }
 +    }
@@ -138,7 +141,7 @@ index 1c8fff3cc4..0f1efa58cd 100644
              break;
          }
 diff --git a/wmserver/src/window_node.cpp b/wmserver/src/window_node.cpp
-index f98bcf01e0..61d37ac557 100644
+index f98bcf01e0..949b033f72 100644
 --- a/wmserver/src/window_node.cpp
 +++ b/wmserver/src/window_node.cpp
 @@ -19,6 +19,7 @@
@@ -170,7 +173,7 @@ index f98bcf01e0..61d37ac557 100644
 +        return orientation;
 +    }
 +    auto displayInfo = DisplayGroupInfo::GetInstance().GetDisplayInfo(displayId);
-+    if (displayInfo != nullptr && !displayInfo->GetIsDefaultVertical()) {
++    if (displayInfo != nullptr && (!displayInfo->GetIsDefaultVertical() || displayInfo->GetWidth() > displayInfo->GetHeight())) {
 +        return Orientation::UNSPECIFIED;
 +    }
 +    return orientation;

@@ -154,7 +154,7 @@ index 731c87e..91e89ad 100644
      this.eventName = null;
      this.preEventPosition = null;
 diff --git a/feature/gesturenavigation/src/main/ets/default/common/GestureNavigationManager.ts b/feature/gesturenavigation/src/main/ets/default/common/GestureNavigationManager.ts
-index fa13909..f8e8166 100644
+index fa13909..df78c09 100644
 --- a/feature/gesturenavigation/src/main/ets/default/common/GestureNavigationManager.ts
 +++ b/feature/gesturenavigation/src/main/ets/default/common/GestureNavigationManager.ts
 @@ -24,6 +24,8 @@ import {
@@ -166,7 +166,7 @@ index fa13909..f8e8166 100644
  import display from '@ohos.display';
  
  const TAG = 'GestureNavigationManage';
-@@ -72,6 +74,38 @@ export class GestureNavigationManager {
+@@ -72,6 +74,41 @@ export class GestureNavigationManager {
      }
    }
  
@@ -197,6 +197,9 @@ index fa13909..f8e8166 100644
 +      if (this.getValue() !== desired) {
 +        this.setValue(desired);
 +      }
++      this.handleEventSwitches(desired);
++      AppStorage.setOrCreate('NavigationBarStatusValue', desired === '0' ? true : false);
++      localEventManager.sendLocalEventSticky(EventConstants.EVENT_NAVIGATOR_BAR_STATUS_CHANGE, desired);
 +    } catch (err) {
 +      Log.showError(TAG, 'pad navigation read failed: ' + err?.code);
 +    }
@@ -205,7 +208,7 @@ index fa13909..f8e8166 100644
    private getGestureNavigationStatus() {
      Log.showDebug(TAG, 'getGestureNavigationStatus enter');
      let gestureNavigationStatus = null;
-@@ -84,6 +118,10 @@ export class GestureNavigationManager {
+@@ -84,6 +121,10 @@ export class GestureNavigationManager {
        AppStorage.setOrCreate('NavigationBarStatusValue', gestureNavigationStatus === '0' ? true : false);
  
        this.registerListenForDataChanges(this.dataChangesCallback.bind(this));
@@ -216,7 +219,7 @@ index fa13909..f8e8166 100644
      } catch (error) {
        Log.showError(TAG, `getGestureNavigationStatus error: ${JSON.stringify(error)}`);
      }
-@@ -93,6 +131,7 @@ export class GestureNavigationManager {
+@@ -93,6 +134,7 @@ export class GestureNavigationManager {
      Log.showInfo(TAG, 'dataChangesCallback data:' + data);
      const getRetValue = this.getValue();
      this.handleEventSwitches(getRetValue);
@@ -224,7 +227,7 @@ index fa13909..f8e8166 100644
      AppStorage.setOrCreate('NavigationBarStatusValue', getRetValue === '0' ? true : false);
      localEventManager.sendLocalEventSticky(EventConstants.EVENT_NAVIGATOR_BAR_STATUS_CHANGE, getRetValue);
    }
-@@ -108,11 +147,16 @@ export class GestureNavigationManager {
+@@ -108,11 +150,16 @@ export class GestureNavigationManager {
    }
  
    private handleEventSwitches(gestureNavigationStatus: string) {
@@ -271,18 +274,37 @@ index 01ae0a4..aa037ba 100644
      })
      .onTouch((event: TouchEvent) => {
        Log.showDebug(TAG, `onTouch event type: ${event.type}, x: ${event.touches[0].windowX}, y: ${event.touches[0].windowY}`);
-diff --git a/feature/settings/build-profile.json5 b/feature/settings/build-profile.json5
-index 510289d..dbc83cf 100644
---- a/feature/settings/build-profile.json5
-+++ b/feature/settings/build-profile.json5
-@@ -7,5 +7,5 @@
-       "name": "default",
+diff --git a/feature/pagedesktop/src/main/ets/default/layout/PageDesktopLayout.ets b/feature/pagedesktop/src/main/ets/default/layout/PageDesktopLayout.ets
+index 13e0e17..03b079a 100644
+--- a/feature/pagedesktop/src/main/ets/default/layout/PageDesktopLayout.ets
++++ b/feature/pagedesktop/src/main/ets/default/layout/PageDesktopLayout.ets
+@@ -64,9 +64,7 @@ export struct PageDesktopLayout {
+     mPageDesktopViewModel = PageDesktopViewModel.getInstance();
+     this.gridConfig = mPageDesktopViewModel.getGridConfig().layout;
+     this.updateStyle();
+-    if (this.deviceType != CommonConstants.PAD_DEVICE_TYPE) {
+-      mPageDesktopViewModel.registerAppListChangeCallback();
+-    }
++    mPageDesktopViewModel.registerAppListChangeCallback();
+     CloseAppManager.getInstance().registerCloseAppHandler(new PageDesktopCloseAppHandler());
+   }
+ 
+diff --git a/feature/pagedesktop/src/main/ets/default/viewmodel/PageDesktopViewModel.ts b/feature/pagedesktop/src/main/ets/default/viewmodel/PageDesktopViewModel.ts
+index 2d4ab7d..8eed364 100644
+--- a/feature/pagedesktop/src/main/ets/default/viewmodel/PageDesktopViewModel.ts
++++ b/feature/pagedesktop/src/main/ets/default/viewmodel/PageDesktopViewModel.ts
+@@ -281,9 +281,10 @@ export class PageDesktopViewModel extends BaseViewModel {
+       });
      }
-   ],
--  "entryModules": ["pad_launcher", "phone_launcher"]
-+  "entryModules": ["phone_launcher"]
- }
-\ No newline at end of file
+ 
++    this.addNewInstalledInfo(totalAppInfoList, pageDesktopInfo);
++
+     // product phone logic
+     if (!this.isPad) {
+-      this.addNewInstalledInfo(totalAppInfoList, pageDesktopInfo);
+       this.removeBottomBarInfo(pageDesktopInfo);
+     }
+     this.removeFolderInfo(pageDesktopInfo);
 diff --git a/feature/smartdock/src/main/ets/default/layout/ResidentLayout.ets b/feature/smartdock/src/main/ets/default/layout/ResidentLayout.ets
 index 7779563..25c3a37 100644
 --- a/feature/smartdock/src/main/ets/default/layout/ResidentLayout.ets
@@ -340,8 +362,25 @@ index fb2d3a1..8c0c7fa 100644
      editable: true
    },
    {
+diff --git a/product/pad/src/main/ets/common/constants/PadPresentConstants.ts b/product/pad/src/main/ets/common/constants/PadPresentConstants.ts
+index f71565f..6129966 100644
+--- a/product/pad/src/main/ets/common/constants/PadPresentConstants.ts
++++ b/product/pad/src/main/ets/common/constants/PadPresentConstants.ts
+@@ -215,10 +215,10 @@ export default class PadPresetStyleConstants {
+   /**
+    * margin bottom of dock
+    */
+-  static readonly DEFAULT_DOCK_MARGIN_BOTTOM = 10;
++  static readonly DEFAULT_DOCK_MARGIN_BOTTOM = 14;
+ 
+   /**
+    * margin bottom of dock(Immersive navigation bar)
+    */
+-  static readonly DEFAULT_DOCK_MARGIN_BOTTOM_HIDE_BAR = 10;
++  static readonly DEFAULT_DOCK_MARGIN_BOTTOM_HIDE_BAR = 24;
+ }
 diff --git a/product/pad/src/main/ets/pages/EntryView.ets b/product/pad/src/main/ets/pages/EntryView.ets
-index 15114f0..7e9c6de 100644
+index 15114f0..ec391f5 100644
 --- a/product/pad/src/main/ets/pages/EntryView.ets
 +++ b/product/pad/src/main/ets/pages/EntryView.ets
 @@ -22,7 +22,7 @@ import { EventConstants } from '@ohos/common';
@@ -361,7 +400,14 @@ index 15114f0..7e9c6de 100644
  import display from '@ohos.display';
  
  const RAW_IMAGE_CACHE_SIZE = 20000000;
-@@ -57,7 +58,7 @@ struct EntryView {
+@@ -52,12 +53,13 @@ struct EntryView {
+   @State workSpaceHeight: number = 0;
+   @State dockHeight: number = 0;
+   private mStage: PadStage = new PadStage();
+-  private navigationBarStatus: string | undefined;
++  @State navigationBarStatus: string = '0';
++  @State safeAreaBottom: number = 0;
+   private mOrientationListener = mediaquery.matchMediaSync('(orientation: landscape)');
    @State mAppScaleX: number = 1.0;
    @State mAppScaleY: number = 1.0;
    @State mAppAlpha: number = 1.0;
@@ -370,7 +416,21 @@ index 15114f0..7e9c6de 100644
    async onPortrait(mediaQueryResult: mediaquery.MediaQueryResult) {
      if (mediaQueryResult.matches) {
        Log.showInfo(TAG, 'screen change to landscape');
-@@ -145,9 +146,21 @@ struct EntryView {
+@@ -136,18 +138,30 @@ struct EntryView {
+     Log.showInfo(TAG, 'updateScreenInfo');
+     if (this.screenWidth !== 0 && this.screenHeight !== 0) {
+       LayoutViewModel.getInstance().initScreen(this.navigationBarStatus);
+-      SmartDockStyleConfig.getInstance();
+-      PadPageDesktopGridStyleConfig.getInstance();
+-      AppCenterGridStyleConfig.getInstance();
+-      BigFolderStyleConfig.getInstance();
+-      FormStyleConfig.getInstance();
++      SmartDockStyleConfig.getInstance().initConfig();
++      PadPageDesktopGridStyleConfig.getInstance().initConfig();
++      AppCenterGridStyleConfig.getInstance().initConfig();
++      BigFolderStyleConfig.getInstance().initConfig();
++      FormStyleConfig.getInstance().initConfig();
+       this.updateScreenSize();
      }
    }
  
@@ -393,10 +453,41 @@ index 15114f0..7e9c6de 100644
        Log.showInfo(TAG, 'onPageShow setImageRawDataCacheSize');
  
        // If cannot compile this, comment next line or add following code into Class App in "@system.app.d.ts":
-@@ -214,18 +227,6 @@ struct EntryView {
+@@ -204,6 +218,29 @@ struct EntryView {
+     return true;
+   }
+ 
++  private getDockBottomMargin(): number {
++    const desiredBottom = this.navigationBarStatus === '0'
++      ? px2vp(22)
++      : Math.max(px2vp(50), this.safeAreaBottom + px2vp(10));
++    return Math.max(0, desiredBottom - this.safeAreaBottom);
++  }
++
++  private updateSafeAreaBottom(newArea: Area): void {
++    if (this.screenHeight <= 0) {
++      return;
++    }
++    const topY = Number(newArea.globalPosition.y);
++    const areaHeight = Number(newArea.height);
++    if (isNaN(topY) || isNaN(areaHeight) || areaHeight <= 0) {
++      return;
++    }
++    const bottomInset = Math.max(0, Math.round(this.screenHeight - (topY + areaHeight)));
++    if (bottomInset !== this.safeAreaBottom) {
++      Log.showInfo(TAG, `safeAreaBottom changed: ${this.safeAreaBottom} -> ${bottomInset} (topY=${topY}, h=${areaHeight}, screenH=${this.screenHeight})`);
++      this.safeAreaBottom = bottomInset;
++    }
++  }
++
+   build() {
+     Stack() {
+       if (this.buildLog()) {}
+@@ -213,19 +250,7 @@ struct EntryView {
+         }
          .alignItems(HorizontalAlign.Center)
          .justifyContent(FlexAlign.Center)
-         .height(this.workSpaceHeight)
+-        .height(this.workSpaceHeight)
 -        .onAreaChange((oldValue: Area, newValue: Area) => {
 -          Log.showDebug(TAG, `onAreaChange navigationBarStatus: ${this.navigationBarStatus}`);
 -          if (JSON.stringify(oldValue) == JSON.stringify(newValue)) {
@@ -409,10 +500,27 @@ index 15114f0..7e9c6de 100644
 -          }
 -        })
 -
++        .layoutWeight(1)
          Column() {
            SmartDock({
              showAppCenter: () => {
-@@ -244,7 +245,7 @@ struct EntryView {
+@@ -234,22 +259,28 @@ struct EntryView {
+             }
+           });
+         }
+-        .height(this.dockHeight)
++        .justifyContent(FlexAlign.Center)
++        .height(78)
++        .margin({ bottom: this.getDockBottomMargin() })
+       }
+       .width('100%')
+       .height('100%')
++      .onAreaChange((_oldValue: Area, newValue: Area) => {
++        this.updateSafeAreaBottom(newValue);
++      })
+       .scale({ x: this.mAppScaleX, y: this.mAppScaleY })
+       .opacity(this.mAppAlpha)
+ 
        if ((AppStorage.get<number>('openFolderStatus') as number) !== BigFolderConstants.OPEN_FOLDER_STATUS_CLOSE) {
          FolderOpenComponent();
        }
@@ -421,6 +529,12 @@ index 15114f0..7e9c6de 100644
      }
      .backgroundImage(StyleConstants.DEFAULT_BACKGROUND_IMAGE)
      .backgroundImageSize(ImageSize.Cover)
+     .backgroundImagePosition(Alignment.Center)
+     .width('100%')
+     .height('100%')
++    .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+   }
+ }
 diff --git a/product/pad/src/main/module.json5 b/product/pad/src/main/module.json5
 index 2110f97..c2ef114 100644
 --- a/product/pad/src/main/module.json5

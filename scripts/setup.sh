@@ -5,16 +5,49 @@ set -euo pipefail
 # patches, and prebuilt HAP/bootanimation assets onto a fresh OpenHarmony-v7.0-Release tree.
 #
 # Usage:
-#   bash scripts/setup.sh /path/to/ohos7
+#   bash scripts/setup.sh [/path/to/ohos7] [--display hdmi|lcd2]
 
-OHOS_ROOT="${1:-$HOME/ohos7}"
+OHOS_ROOT=""
+DISPLAY_PROFILE="hdmi"
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --display)
+      DISPLAY_PROFILE="${2:-}"
+      shift 2
+      ;;
+    --display=*)
+      DISPLAY_PROFILE="${1#*=}"
+      shift
+      ;;
+    -h|--help)
+      echo "Usage: bash $0 [/path/to/ohos7] [--display hdmi|lcd2]"
+      exit 0
+      ;;
+    *)
+      if [ -z "$OHOS_ROOT" ]; then
+        OHOS_ROOT="$1"
+        shift
+      else
+        echo "[ERROR] Unknown argument: $1"
+        exit 1
+      fi
+      ;;
+  esac
+done
+
+OHOS_ROOT="${OHOS_ROOT:-$HOME/ohos7}"
+if [ "$DISPLAY_PROFILE" != "hdmi" ] && [ "$DISPLAY_PROFILE" != "lcd2" ]; then
+  echo "[ERROR] Unsupported --display '$DISPLAY_PROFILE' (expected: hdmi or lcd2)."
+  exit 1
+fi
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BRANCH="OpenHarmony-v7.0-Release"
 GH_BASE="https://github.com/yangyachao"
 
 if [ ! -d "$OHOS_ROOT/build" ]; then
   echo "[ERROR] '$OHOS_ROOT' does not look like an OpenHarmony root directory (missing build/)."
-  echo "Usage: bash $0 /path/to/ohos7"
+  echo "Usage: bash $0 [/path/to/ohos7] [--display hdmi|lcd2]"
   exit 1
 fi
 
@@ -22,6 +55,7 @@ echo "============================================================"
 echo "  Orange Pi 5B OpenHarmony 7.0 Setup"
 echo "  OHOS_ROOT : $OHOS_ROOT"
 echo "  REPO_ROOT : $REPO_ROOT"
+echo "  DISPLAY   : $DISPLAY_PROFILE"
 echo "============================================================"
 
 clone_or_update() {
@@ -100,6 +134,7 @@ apply_patch "base/startup/appspawn"                        "$REPO_ROOT/patches/0
 apply_patch "base/time/time_service"                       "$REPO_ROOT/patches/02_system/base_time_time_service.patch"
 apply_patch "foundation/filemanagement/storage_service"    "$REPO_ROOT/patches/02_system/foundation_filemanagement_storage_service.patch"
 apply_patch "foundation/bundlemanager/bundle_framework"    "$REPO_ROOT/patches/02_system/foundation_bundlemanager_bundle_framework.patch"
+apply_patch "foundation/multimodalinput/input"             "$REPO_ROOT/patches/02_system/foundation_multimodalinput_input.patch"
 apply_patch "foundation/window/window_manager"             "$REPO_ROOT/patches/02_system/foundation_window_window_manager.patch"
 apply_patch "drivers/peripheral" "$REPO_ROOT/patches/02_system/drivers_peripheral_battery.patch"
 apply_patch "base/tee/tee_client" "$REPO_ROOT/patches/02_system/base_tee_tee_client.patch"
@@ -117,6 +152,26 @@ apply_patch "applications/standard/hap"                    "$REPO_ROOT/patches/0
 apply_patch "applications/standard/systemui"               "$REPO_ROOT/patches/04_apps_ui/applications_standard_systemui.patch"
 apply_patch "applications/standard/screenlock"             "$REPO_ROOT/patches/04_apps_ui/applications_standard_screenlock.patch"
 apply_patch "applications/standard/app_samples"            "$REPO_ROOT/patches/04_apps_ui/applications_standard_app_samples_kikainput.patch"
+
+echo ""
+echo "=== 3b. Applying vendor audio v2.0 & permissions overlays (and display profile: $DISPLAY_PROFILE) ==="
+cp -f "$REPO_ROOT/overlays/vendor/orangepi/orangepi_5b/hals/audio/config/audio_policy_config.xml" \
+      "$OHOS_ROOT/vendor/orangepi/orangepi_5b/hals/audio/config/audio_policy_config.xml"
+cp -f "$REPO_ROOT/overlays/vendor/orangepi/orangepi_5b/hals/audio/alsa_adapter.json" \
+      "$OHOS_ROOT/vendor/orangepi/orangepi_5b/hals/audio/alsa_adapter.json"
+cp -f "$REPO_ROOT/overlays/vendor/orangepi/orangepi_5b/preinstall-config/install_list_permissions.json" \
+      "$OHOS_ROOT/vendor/orangepi/orangepi_5b/preinstall-config/install_list_permissions.json"
+
+if [ "$DISPLAY_PROFILE" = "lcd2" ]; then
+  echo "[LCD2] Applying 10.1\" MIPI DSI (LCD2/dsi1) ILI9881C + GT9271 + ES8388 profile..."
+  apply_patch "kernel/linux/linux-5.10_rockchip" "$REPO_ROOT/patches/05_lcd2/kernel_linux_5.10_lcd2.patch"
+  cp -f "$REPO_ROOT/overlays/lcd2/rk3588s-orangepi-5-lcd.dtsi" \
+        "$OHOS_ROOT/device/board/orangepi/orangepi_5b/kernel/drivers/dts/rk3588s-orangepi-5-lcd.dtsi"
+  cp -f "$REPO_ROOT/overlays/lcd2/alsa_adapter.json" \
+        "$OHOS_ROOT/vendor/orangepi/orangepi_5b/hals/audio/alsa_adapter.json"
+  cp -f "$REPO_ROOT/overlays/lcd2/display_manager_config.xml" \
+        "$OHOS_ROOT/vendor/orangepi/orangepi_5b/custom_config/window/display_manager_config.xml"
+fi
 
 echo ""
 echo "=== 4. Installing prebuilt signed HAPs and custom boot animation ==="

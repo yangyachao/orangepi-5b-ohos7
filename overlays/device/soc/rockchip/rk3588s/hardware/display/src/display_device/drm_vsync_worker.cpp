@@ -83,8 +83,14 @@ uint64_t DrmVsyncWorker::WaitNextVBlank(unsigned int &sq)
             }
     };
     /* The drmWaitVBlank need set the crtc pipe when there are multi crtcs in the system. */
-    if (mCallBack->GetPipe() == 1)
+    uint32_t pipe = mCallBack->GetPipe();
+    if (pipe == 1) {
         vblank.request.type = drmVBlankSeqType((int)(vblank.request.type) | (int)DRM_VBLANK_SECONDARY);
+    } else if (pipe > 1) {
+        vblank.request.type = drmVBlankSeqType(
+            (int)(vblank.request.type) |
+            ((int)(pipe << DRM_VBLANK_HIGH_CRTC_SHIFT) & (int)DRM_VBLANK_HIGH_CRTC_MASK));
+    }
     int ret = drmWaitVBlank(mDrmFd, &vblank);
     DISPLAY_CHK_RETURN((ret < 0), 0,
         DISPLAY_LOGE("wait vblank failed ret :　%{public}d　errno %{public}d", ret, errno));

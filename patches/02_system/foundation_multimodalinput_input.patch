@@ -1,0 +1,48 @@
+diff --git a/service/mouse_event_normalize/src/mouse_transform_processor.cpp b/service/mouse_event_normalize/src/mouse_transform_processor.cpp
+index 0ebebc139..4da456270 100644
+--- a/service/mouse_event_normalize/src/mouse_transform_processor.cpp
++++ b/service/mouse_event_normalize/src/mouse_transform_processor.cpp
+@@ -534,6 +534,8 @@ Direction MouseTransformProcessor::GetDisplayDirection(const OLD::DisplayInfo *d
+     if (Rosen::SceneBoardJudgement::IsSceneBoardEnabled()) {
+         displayDirection = static_cast<Direction>((
+             ((displayInfo->direction - displayInfo->displayDirection) * ANGLE_90 + ANGLE_360) % ANGLE_360) / ANGLE_90);
++    } else {
++        displayDirection = displayInfo->direction;
+     }
+     return displayDirection;
+ }
+@@ -541,21 +543,19 @@ Direction MouseTransformProcessor::GetDisplayDirection(const OLD::DisplayInfo *d
+ void MouseTransformProcessor::CalculateOffset(const OLD::DisplayInfo* displayInfo, Offset &offset)
+ {
+ #ifndef OHOS_BUILD_EMULATOR
+-    if (Rosen::SceneBoardJudgement::IsSceneBoardEnabled()) {
+-        Direction direction = GetDisplayDirection(displayInfo);
+-        std::negate<double> neg;
+-        if (direction == DIRECTION90) {
+-            double tmp = offset.dx;
+-            offset.dx = offset.dy;
+-            offset.dy = neg(tmp);
+-        } else if (direction == DIRECTION180) {
+-            offset.dx = neg(offset.dx);
+-            offset.dy = neg(offset.dy);
+-        } else if (direction == DIRECTION270) {
+-            double tmp = offset.dx;
+-            offset.dx = neg(offset.dy);
+-            offset.dy = tmp;
+-        }
++    Direction direction = GetDisplayDirection(displayInfo);
++    std::negate<double> neg;
++    if (direction == DIRECTION90) {
++        double tmp = offset.dx;
++        offset.dx = offset.dy;
++        offset.dy = neg(tmp);
++    } else if (direction == DIRECTION180) {
++        offset.dx = neg(offset.dx);
++        offset.dy = neg(offset.dy);
++    } else if (direction == DIRECTION270) {
++        double tmp = offset.dx;
++        offset.dx = neg(offset.dy);
++        offset.dy = tmp;
+     }
+ #endif // OHOS_BUILD_EMULATOR
+ }

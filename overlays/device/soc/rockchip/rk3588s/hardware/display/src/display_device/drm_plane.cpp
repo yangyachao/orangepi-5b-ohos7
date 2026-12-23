@@ -45,6 +45,21 @@ struct PlaneTypeName planeTypeNames[] = {
     { DrmPlaneType::DRM_PLANE_TYPE_SMART1_WIN2, "Smart1-win2" },
     { DrmPlaneType::DRM_PLANE_TYPE_SMART1_WIN3, "Smart1-win3" },
 
+    { DrmPlaneType::DRM_PLANE_TYPE_CLUSTER2_WIN0, "Cluster2-win0" },
+    { DrmPlaneType::DRM_PLANE_TYPE_CLUSTER2_WIN1, "Cluster2-win1" },
+    { DrmPlaneType::DRM_PLANE_TYPE_CLUSTER3_WIN0, "Cluster3-win0" },
+    { DrmPlaneType::DRM_PLANE_TYPE_CLUSTER3_WIN1, "Cluster3-win1" },
+
+    { DrmPlaneType::DRM_PLANE_TYPE_ESMART2_WIN0, "Esmart2-win0" },
+    { DrmPlaneType::DRM_PLANE_TYPE_ESMART2_WIN1, "Esmart2-win1" },
+    { DrmPlaneType::DRM_PLANE_TYPE_ESMART2_WIN2, "Esmart2-win2" },
+    { DrmPlaneType::DRM_PLANE_TYPE_ESMART2_WIN3, "Esmart2-win3" },
+
+    { DrmPlaneType::DRM_PLANE_TYPE_ESMART3_WIN0, "Esmart3-win0" },
+    { DrmPlaneType::DRM_PLANE_TYPE_ESMART3_WIN1, "Esmart3-win1" },
+    { DrmPlaneType::DRM_PLANE_TYPE_ESMART3_WIN2, "Esmart3-win2" },
+    { DrmPlaneType::DRM_PLANE_TYPE_ESMART3_WIN3, "Esmart3-win3" },
+
     { DrmPlaneType::DRM_PLANE_TYPE_Unknown, "unknown" },
 };
 
@@ -158,8 +173,8 @@ int32_t DrmPlane::Init(DrmDevice &drmDevice)
         }
 
         if (find_name) {
-            DISPLAY_LOGI("find plane id %{public}d, type %{public}x %{public}s",
-                                    GetId(), planeTypeNames[i].type, planeTypeNames[i].name);
+            DISPLAY_LOGI("find plane id %{public}d, type %{public}llx %{public}s",
+                                    GetId(), (unsigned long long)planeTypeNames[i].type, planeTypeNames[i].name);
             mWinType = planeTypeNames[i].type;
             mName = planeTypeNames[i].name;
             break;

@@ -1,0 +1,14 @@
+{
+    "adapters": [
+        {
+            "name": "primary",
+            "cardId": "rockchiphdmi0",
+            "daiId": ""
+        },
+        {
+            "name": "hdmi",
+            "cardId": "rockchiphdmi0",
+            "daiId": ""
+        }
+    ]
+}
