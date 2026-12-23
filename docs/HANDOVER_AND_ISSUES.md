@@ -468,5 +468,5 @@ sudo "$FLASH" RD                          # 自动复位重启
 
 ### 最终完整全量包（`opi5b.20261223.16`）
 
-- `system.img`（2.0 GB，`e2fsck -fn` 洁净，430401/512000 blocks）：`5eec6ab8ab3adb98ba012cb0a398532c4dce1440aed0690a28c8637e4998346c`
-- `update.img`（3.8 GB，反向解包全 12 分区 SHA-256 100% 一致）：`ee77ea3d0a5ae06e40129efaa3905c4156084c0b38bb47d10d6ea90f9005d758`
+- `system.img`（2.0 GB，官方 `build_image.py` 生成，`e2fsck -fn` 洁净，`422101/512000` blocks）：`c1bfa0cacbb4d88114ee47dfc2fb2bcac96a04016f3912c881a32c197906baf2`
+- `update.img`（3.8 GB，反向解包全 12 分区 SHA-256 100% 一致，已全量空数据真机刷入验收首启通过：48 预装包、0 崩溃）：`8f7cde871c2b2783470ab608fdcc4a25f878b0b35393a55cb06d3194aba4684e`
