@@ -1,0 +1,223 @@
+diff --git a/dmserver/src/display_manager_service.cpp b/dmserver/src/display_manager_service.cpp
+index 52a8b85326..a9bda520c9 100644
+--- a/dmserver/src/display_manager_service.cpp
++++ b/dmserver/src/display_manager_service.cpp
+@@ -299,6 +299,20 @@ DMError DisplayManagerService::SetOrientation(ScreenId screenId, Orientation ori
+ DMError DisplayManagerService::SetOrientationFromWindow(ScreenId screenId, Orientation orientation, bool withAnimation)
+ {
+     HITRACE_METER_FMT(HITRACE_TAG_WINDOW_MANAGER, "dms:SetOrientationFromWindow(%" PRIu64 ")", screenId);
++    if (orientation == Orientation::VERTICAL ||
++        orientation == Orientation::REVERSE_VERTICAL ||
++        orientation == Orientation::SENSOR_VERTICAL ||
++        orientation == Orientation::AUTO_ROTATION_PORTRAIT_RESTRICTED ||
++        orientation == Orientation::USER_ROTATION_PORTRAIT ||
++        orientation == Orientation::USER_ROTATION_PORTRAIT_INVERTED) {
++        auto screen = abstractScreenController_->GetAbstractScreen(screenId);
++        auto mode = screen ? screen->GetActiveScreenMode() : nullptr;
++        if (mode != nullptr && mode->width_ > mode->height_) {
++            TLOGI(WmsLogTag::DMS, "Keep landscape display for window portrait request: %{public}u",
++                static_cast<uint32_t>(orientation));
++            return DMError::DM_OK;
++        }
++    }
+     return abstractScreenController_->SetOrientation(screenId, orientation, true, withAnimation);
+ }
+ 
+diff --git a/wm/include/window_impl.h b/wm/include/window_impl.h
+index 273940db61..b2f45eb942 100644
+--- a/wm/include/window_impl.h
++++ b/wm/include/window_impl.h
+@@ -110,6 +110,9 @@ public:
+     virtual Rect GetRequestRect() const override;
+     virtual WindowType GetType() const override;
+     virtual WindowMode GetWindowMode() const override;
++    virtual WMError GetWindowStatus(WindowStatus& windowStatus) override;
++    virtual WMError RegisterWindowStatusChangeListener(const sptr<IWindowStatusChangeListener>& listener) override;
++    virtual WMError UnregisterWindowStatusChangeListener(const sptr<IWindowStatusChangeListener>& listener) override;
+     virtual WindowMode GetWindowModeCompat() const override;
+     virtual float GetAlpha() const override;
+     virtual WindowState GetWindowState() const override;
+diff --git a/wm/src/window_impl.cpp b/wm/src/window_impl.cpp
+index 90eba7ed79..f20f82a98b 100644
+--- a/wm/src/window_impl.cpp
++++ b/wm/src/window_impl.cpp
+@@ -394,6 +394,36 @@ WindowMode WindowImpl::GetWindowMode() const
+     return property_->GetWindowMode();
+ }
+ 
++WMError WindowImpl::GetWindowStatus(WindowStatus& windowStatus)
++{
++    switch (GetWindowMode()) {
++        case WindowMode::WINDOW_MODE_FULLSCREEN:
++            windowStatus = WindowStatus::WINDOW_STATUS_FULLSCREEN;
++            break;
++        case WindowMode::WINDOW_MODE_FLOATING:
++            windowStatus = WindowStatus::WINDOW_STATUS_FLOATING;
++            break;
++        case WindowMode::WINDOW_MODE_SPLIT_PRIMARY:
++        case WindowMode::WINDOW_MODE_SPLIT_SECONDARY:
++            windowStatus = WindowStatus::WINDOW_STATUS_SPLITSCREEN;
++            break;
++        default:
++            windowStatus = WindowStatus::WINDOW_STATUS_FULLSCREEN;
++            break;
++    }
++    return WMError::WM_OK;
++}
++
++WMError WindowImpl::RegisterWindowStatusChangeListener(const sptr<IWindowStatusChangeListener>& listener)
++{
++    return WMError::WM_OK;
++}
++
++WMError WindowImpl::UnregisterWindowStatusChangeListener(const sptr<IWindowStatusChangeListener>& listener)
++{
++    return WMError::WM_OK;
++}
++
+ WindowMode WindowImpl::GetWindowModeCompat() const
+ {
+     return property_->GetWindowMode();
+diff --git a/wmserver/src/starting_window.cpp b/wmserver/src/starting_window.cpp
+index a1a02ef7a6..94cd4a6635 100644
+--- a/wmserver/src/starting_window.cpp
++++ b/wmserver/src/starting_window.cpp
+@@ -233,9 +233,19 @@ sptr<WindowProperty> StartingWindow::InitializeWindowProperty(const sptr<WindowT
+         WLOGFE("Set orientation from ability failed");
+         return nullptr;
+     }
+-    property->SetRequestedOrientation(orientation);
+-
+     property->SetDisplayId(info->GetDisplayId());
++    if (orientation == Orientation::VERTICAL ||
++        orientation == Orientation::REVERSE_VERTICAL ||
++        orientation == Orientation::SENSOR_VERTICAL ||
++        orientation == Orientation::AUTO_ROTATION_PORTRAIT_RESTRICTED ||
++        orientation == Orientation::USER_ROTATION_PORTRAIT ||
++        orientation == Orientation::USER_ROTATION_PORTRAIT_INVERTED) {
++        auto displayInfo = DisplayGroupInfo::GetInstance().GetDisplayInfo(info->GetDisplayId());
++        if (displayInfo != nullptr && !displayInfo->GetIsDefaultVertical()) {
++            orientation = Orientation::UNSPECIFIED;
++        }
++    }
++    property->SetRequestedOrientation(orientation);
+     property->SetWindowType(info->GetWindowType());
+ 
+     ChangePropertyByApiVersion(info, orientation, property);
+@@ -504,10 +514,16 @@ void StartingWindow::AddNodeOnRSTree(sptr<WindowNode>& node, bool isMultiDisplay
+         std::shared_ptr<RSUIContext> rsUIContext;
+         if (node->leashWinSurfaceNode_) {
+             rsUIContext = node->leashWinSurfaceNode_->GetRSUIContext();
++        } else {
++            rsUIContext = node->GetRSUIContext();
++        }
++        if (rsUIContext) {
++            RSNode::Animate(rsUIContext, animationConfig_.windowAnimationConfig_.animationTiming_.timingProtocol_,
++                            animationConfig_.windowAnimationConfig_.animationTiming_.timingCurve_,
++                            updateRSTreeFunc, finishCallBack);
++        } else {
++            updateRSTreeFunc();
+         }
+-        RSNode::Animate(rsUIContext, animationConfig_.windowAnimationConfig_.animationTiming_.timingProtocol_,
+-                        animationConfig_.windowAnimationConfig_.animationTiming_.timingCurve_,
+-                        updateRSTreeFunc, finishCallBack);
+     } else {
+         // add or remove window without animation
+         updateRSTreeFunc();
+diff --git a/wmserver/src/window_controller.cpp b/wmserver/src/window_controller.cpp
+index 1c8fff3cc4..0f1efa58cd 100644
+--- a/wmserver/src/window_controller.cpp
++++ b/wmserver/src/window_controller.cpp
+@@ -1540,7 +1540,7 @@ WMError WindowController::UpdateProperty(sptr<WindowProperty>& property, Propert
+             node->SetRequestedOrientation(property->GetRequestedOrientation());
+             if (WindowHelper::IsRotatableWindow(node->GetWindowType(), node->GetWindowMode())) {
+                 DisplayManagerServiceInner::GetInstance().
+-                    SetOrientationFromWindow(node->GetDisplayId(), property->GetRequestedOrientation());
++                    SetOrientationFromWindow(node->GetDisplayId(), node->GetRequestedOrientation());
+             }
+             break;
+         }
+diff --git a/wmserver/src/window_node.cpp b/wmserver/src/window_node.cpp
+index f98bcf01e0..61d37ac557 100644
+--- a/wmserver/src/window_node.cpp
++++ b/wmserver/src/window_node.cpp
+@@ -19,6 +19,7 @@
+ #include "window_helper.h"
+ #include "window_manager_hilog.h"
+ #include "window_inner_manager.h"
++#include "display_group_info.h"
+ 
+ namespace OHOS {
+ namespace Rosen {
+@@ -121,9 +122,32 @@ void WindowNode::SetWindowSizeChangeReason(WindowSizeChangeReason reason)
+     windowSizeChangeReason_ = reason;
+ }
+ 
++
++static bool IsPortraitOrientation(Orientation orientation)
++{
++    return orientation == Orientation::VERTICAL ||
++        orientation == Orientation::REVERSE_VERTICAL ||
++        orientation == Orientation::SENSOR_VERTICAL ||
++        orientation == Orientation::AUTO_ROTATION_PORTRAIT_RESTRICTED ||
++        orientation == Orientation::USER_ROTATION_PORTRAIT ||
++        orientation == Orientation::USER_ROTATION_PORTRAIT_INVERTED;
++}
++
++static Orientation NormalizeLandscapeOrientation(DisplayId displayId, Orientation orientation)
++{
++    if (!IsPortraitOrientation(orientation)) {
++        return orientation;
++    }
++    auto displayInfo = DisplayGroupInfo::GetInstance().GetDisplayInfo(displayId);
++    if (displayInfo != nullptr && !displayInfo->GetIsDefaultVertical()) {
++        return Orientation::UNSPECIFIED;
++    }
++    return orientation;
++}
++
+ void WindowNode::SetRequestedOrientation(Orientation orientation)
+ {
+-    property_->SetRequestedOrientation(orientation);
++    property_->SetRequestedOrientation(NormalizeLandscapeOrientation(GetDisplayId(), orientation));
+ }
+ 
+ void WindowNode::SetShowingDisplays(const std::vector<DisplayId>& displayIdVec)
+@@ -366,7 +390,7 @@ WindowSizeChangeReason WindowNode::GetWindowSizeChangeReason() const
+ 
+ Orientation WindowNode::GetRequestedOrientation() const
+ {
+-    return property_->GetRequestedOrientation();
++    return NormalizeLandscapeOrientation(GetDisplayId(), property_->GetRequestedOrientation());
+ }
+ 
+ std::vector<DisplayId> WindowNode::GetShowingDisplays() const
+diff --git a/wmserver/src/window_node_container.cpp b/wmserver/src/window_node_container.cpp
+index a6d1c331b1..51b792c28b 100644
+--- a/wmserver/src/window_node_container.cpp
++++ b/wmserver/src/window_node_container.cpp
+@@ -719,11 +719,22 @@ bool WindowNodeContainer::AddAppSurfaceNodeOnRSTree(sptr<WindowNode>& node)
+             node->GetWindowId());
+         return false;
+     }
+-    if (!node->leashWinSurfaceNode_ || !node->surfaceNode_) {
+-        TLOGE(WmsLogTag::WMS_STARTUP_PAGE, "id:%{public}u leashWinSurfaceNode or surfaceNode is null "
++    if (!node->surfaceNode_) {
++        TLOGE(WmsLogTag::WMS_STARTUP_PAGE, "id:%{public}u surfaceNode is null "
+             "but has start window!", node->GetWindowId());
+         return false;
+     }
++    if (!node->leashWinSurfaceNode_) {
++        TLOGW(WmsLogTag::WMS_STARTUP_PAGE, "id:%{public}u leashWinSurfaceNode is null, attach surfaceNode directly",
++            node->GetWindowId());
++        if (node->currentVisibility_) {
++            for (auto& displayId : node->GetShowingDisplays()) {
++                AddNodeOnRSTree(node, displayId, displayId, WindowUpdateType::WINDOW_UPDATE_ADDED,
++                    node->isPlayAnimationShow_);
++            }
++        }
++        return true;
++    }
+     TLOGI(WmsLogTag::WMS_STARTUP_PAGE, "Id: %{public}d", node->GetWindowId());
+     if (!node->currentVisibility_) {
+         TLOGI(WmsLogTag::WMS_STARTUP_PAGE, "id: %{public}d is invisible, no need update RS tree",

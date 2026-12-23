@@ -1,3 +1,87 @@
+diff --git a/common/src/main/ets/default/constants/CommonConstants.ts b/common/src/main/ets/default/constants/CommonConstants.ts
+index eb86c77..420a695 100644
+--- a/common/src/main/ets/default/constants/CommonConstants.ts
++++ b/common/src/main/ets/default/constants/CommonConstants.ts
+@@ -31,7 +31,7 @@ export class CommonConstants {
+   /**
+   * Module name of AppCenter.
+   */
+-  static MODULE_NAME = 'pad_launcher';
++  static MODULE_NAME = 'phone_launcher';
+ 
+   /**
+    * Ability name of AppCenter.
+diff --git a/common/src/main/ets/default/uicomponents/AppIcon.ets b/common/src/main/ets/default/uicomponents/AppIcon.ets
+index 223e5d8..d8da1c4 100644
+--- a/common/src/main/ets/default/uicomponents/AppIcon.ets
++++ b/common/src/main/ets/default/uicomponents/AppIcon.ets
+@@ -85,6 +85,8 @@ export struct AppIcon {
+         Image(this.icon)
+         .width(this.iconSize)
+         .height(this.iconSize)
++        .borderRadius(Math.round(this.iconSize * 0.225))
++        .clip(true)
+       }
+     }
+     .onHover((isHover: boolean) => {
+diff --git a/common/src/main/ets/default/uicomponents/OverlayAppIcon.ets b/common/src/main/ets/default/uicomponents/OverlayAppIcon.ets
+index 04f1873..8f54fe5 100644
+--- a/common/src/main/ets/default/uicomponents/OverlayAppIcon.ets
++++ b/common/src/main/ets/default/uicomponents/OverlayAppIcon.ets
+@@ -33,6 +33,8 @@ export default struct OverlayAppIcon {
+       Image(this.icon)
+         .width(this.iconSize)
+         .height(this.iconSize)
++        .borderRadius(Math.round(this.iconSize * 0.225))
++        .clip(true)
+         .onComplete(() => {
+           Log.showInfo(TAG, 'OverlayAppIcon complete');
+           this.overlaySize = 1;
+diff --git a/common/src/main/ets/default/uicomponents/UninstallDialog.ets b/common/src/main/ets/default/uicomponents/UninstallDialog.ets
+index e2ab4a9..1c375da 100644
+--- a/common/src/main/ets/default/uicomponents/UninstallDialog.ets
++++ b/common/src/main/ets/default/uicomponents/UninstallDialog.ets
+@@ -73,7 +73,7 @@ export struct UninstallDialog {
+   build() {
+     Flex({ direction: FlexDirection.Column, justifyContent: this.isPad ? FlexAlign.Center : FlexAlign.End }) {
+         Column() {
+-          Image(this.icon).width(StyleConstants.DEFAULT_APP_ITEM_HEIGHT).height(StyleConstants.DEFAULT_APP_ITEM_HEIGHT)
++          Image(this.icon).width(StyleConstants.DEFAULT_APP_ITEM_HEIGHT).height(StyleConstants.DEFAULT_APP_ITEM_HEIGHT).borderRadius(14).clip(true)
+ 
+           Row() {
+             Text(this.dialogName)
+diff --git a/feature/bigfolder/src/main/ets/default/view/FolderOpenComponent.ets b/feature/bigfolder/src/main/ets/default/view/FolderOpenComponent.ets
+index eee84a3..951fabe 100644
+--- a/feature/bigfolder/src/main/ets/default/view/FolderOpenComponent.ets
++++ b/feature/bigfolder/src/main/ets/default/view/FolderOpenComponent.ets
+@@ -612,25 +612,8 @@ struct FolderAppItem {
+       TapGesture()
+         .onAction((event: GestureEvent) => {
+           Log.showDebug(TAG, `tap action ${JSON.stringify(event)}`)
+-          if (event.source == SourceType.Mouse) {
+-            this.mouseClick++;
+-            if (this.mouseClick == DOUBLE_CLICK_COUNT) {
+-              Log.showDebug(TAG, 'mouse double click');
+-              this.mouseClick = 0;
+-              this.launchApp();
+-            } else {
+-              this.setStartAppInfo();
+-              PageDesktopViewModel.getInstance().onAppClick(
+-                this.item.abilityName, this.item.bundleName, this.item.moduleName
+-              );
+-              setTimeout(() => {
+-                this.mouseClick = 0;
+-              }, 300)
+-            }
+-          } else {
+-            Log.showDebug(TAG, 'tap click');
+-            this.launchApp();
+-          }
++          this.mouseClick = 0;
++          this.launchApp();
+         })
+       )
+       )
 diff --git a/feature/gesturenavigation/src/main/ets/default/common/GestureNavigationExecutors.ts b/feature/gesturenavigation/src/main/ets/default/common/GestureNavigationExecutors.ts
 index 731c87e..91e89ad 100644
 --- a/feature/gesturenavigation/src/main/ets/default/common/GestureNavigationExecutors.ts
@@ -158,6 +242,35 @@ index fa13909..f8e8166 100644
    }
  
    /**
+diff --git a/feature/pagedesktop/src/main/ets/default/common/components/AppItem.ets b/feature/pagedesktop/src/main/ets/default/common/components/AppItem.ets
+index 01ae0a4..aa037ba 100644
+--- a/feature/pagedesktop/src/main/ets/default/common/components/AppItem.ets
++++ b/feature/pagedesktop/src/main/ets/default/common/components/AppItem.ets
+@@ -204,22 +204,8 @@ export default struct AppItem {
+     })
+     .onClick((event) => {
+       Log.showInfo(TAG, `tap action ${JSON.stringify(event)}`);
+-      if (event.source == SourceType.Mouse) {
+-        this.mouseClick++;
+-        if (this.mouseClick == DOUBLE_CLICK_COUNT) {
+-          Log.showInfo(TAG, 'mouse double click');
+-          this.mouseClick = 0;
+-          this.launchApp();
+-        } else {
+-          this.mPageDesktopViewModel?.onAppClick(this.item.abilityName, this.item.bundleName, this.item.moduleName);
+-          setTimeout(() => {
+-            this.mouseClick = 0;
+-          }, 300)
+-        }
+-      } else {
+-        Log.showInfo(TAG, 'tap click');
+-        this.launchApp();
+-      }
++      this.mouseClick = 0;
++      this.launchApp();
+     })
+     .onTouch((event: TouchEvent) => {
+       Log.showDebug(TAG, `onTouch event type: ${event.type}, x: ${event.touches[0].windowX}, y: ${event.touches[0].windowY}`);
 diff --git a/feature/settings/build-profile.json5 b/feature/settings/build-profile.json5
 index 510289d..dbc83cf 100644
 --- a/feature/settings/build-profile.json5
@@ -196,6 +309,37 @@ index 6ad3b8c..84c496b 100644
        mResidentWidth = this.mSmartDockStyleConfig.mDockPadding * 2 +
          maxDockNum * (this.mSmartDockStyleConfig.mListItemWidth) +
          (maxDockNum - 1) * (this.mSmartDockStyleConfig.mListItemGap);
+diff --git a/product/pad/src/main/ets/common/PadPresetDockItem.ts b/product/pad/src/main/ets/common/PadPresetDockItem.ts
+index fb2d3a1..8c0c7fa 100644
+--- a/product/pad/src/main/ets/common/PadPresetDockItem.ts
++++ b/product/pad/src/main/ets/common/PadPresetDockItem.ts
+@@ -34,11 +34,25 @@ const presetDockItem = [
+     moduleName: CommonConstants.MODULE_NAME,
+     editable: false
+   },
++  {
++    itemType: CommonConstants.TYPE_APP,
++    bundleName: 'com.ohos.browser',
++    abilityName: 'MainAbility',
++    moduleName: 'entry',
++    editable: true
++  },
++  {
++    itemType: CommonConstants.TYPE_APP,
++    bundleName: 'com.ohos.filemanager',
++    abilityName: 'MainAbility',
++    moduleName: 'phone',
++    editable: true
++  },
+   {
+     itemType: CommonConstants.TYPE_APP,
+     bundleName: 'com.ohos.photos',
+     abilityName: 'com.ohos.photos.MainAbility',
+-    moduleName: 'entry',
++    moduleName: 'phone_photos',
+     editable: true
+   },
+   {
 diff --git a/product/pad/src/main/ets/pages/EntryView.ets b/product/pad/src/main/ets/pages/EntryView.ets
 index 15114f0..7e9c6de 100644
 --- a/product/pad/src/main/ets/pages/EntryView.ets

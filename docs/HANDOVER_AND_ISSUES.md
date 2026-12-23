@@ -417,3 +417,56 @@ sudo "$FLASH" RD                          # 自动复位重启
 - 启动参数上报桌面就绪约 10.97 秒、系统就绪约 15.24 秒。自动退出联合 Logo，锁屏上滑进入平板桌面，根分区恢复只读。首次联网前锁屏短暂显示 2021 年 08:00，联网后已自动校时。Wi-Fi、HDC 和外网连通测试通过。
 - 刷前刷后 53 个包名一致，含 IWS。浏览器、计算器、日历和录音机的运行包路径已切至 /system/app。核对 4,898 个系统文件，除启动时从数据分区挂载的 ICU 文件外均与打包目录一致，该 ICU 文件与刷前一致。尚未逐个验证应用功能和私有数据。
 - 后续先查文件管理热启动和图库照片预览，再验证录屏、悬浮导航入口、计算器横屏及 MX Anywhere 3S 配对。新版图库应用身份不匹配，保留现有图库。SceneBoard 单独联调，当前镜像未启用。
+
+## 13. 2026-12-23 平板完整全量包 opi5b.20261223.09（鼠标单击直启 + 空数据首启设置修复）
+
+### 修复内容
+
+1. **平板桌面鼠标单击直接启动应用**：
+   - **现象**：切换 `product/pad`（`isPad = true`）后，上游 `AppItem.ets:207` 与 `FolderOpenComponent.ets:615` 针对 `SourceType.Mouse` 走 PC 双击逻辑，鼠标单击仅选中图标（300ms 内双击才启动）。
+   - **修复**：更新 `patches/04_apps_ui/launcher_tablet.patch`，将桌面图标与文件夹内图标点击事件统一改为鼠标/触控单击均直接调用 `launchApp()`（保留鼠标右键菜单与拖拽）；使用隔离 SDK 26.0.0 重编并以原 OpenHarmony Release 证书链签名验签，替换 `prebuilt/hap/Launcher.hap`（SHA-256 `8d69483b142cbc819b49747f3a4abbc74f6fe2e7ce6afaeeaa46235c96656ec0`）。
+
+2. **空数据全量首启 `com.ohos.settings` 缺失修复（关键暗坑）**：
+   - **现象**：此前 `.03`～`.07` 仅单刷 `system.img` 保留旧 `userdata`；首次打完整 `update.img` 全量烧录清空 `userdata` 后，桌面无「设置」图标，控制中心点击设置报 `16000001`。
+   - **根因**：7.0.2 新版 `Settings.hap`（54 MB）相比旧版（2.5 MB）新增 9 个 `service` 类型特权 Extension，按 BMS `privilege_extension_ability_type.h` 规则需在 `/system/etc/app/install_list_capability.json` 中为 `com.ohos.settings`（签名 `EB5DBE52EE8DD7206DDE612E7484E88CE264E74958704D0712BFA774C87F4DA1`）声明 `"allowAppUsePrivilegeExtension": true`，否则空数据首启扫描被 BMS 拒绝安装。
+   - **修复**：在 `patches/04_apps_ui/vendor_tablet.patch` 与 `install_list_capability.json` 补齐 `com.ohos.settings` 特权扩展授权；板端实机验证补齐并重启扫描后，`com.ohos.settings`（6.1.1.600）立刻安装就绪且正常打开联网。
+
+### 全量包产物与实机验收
+
+- 重打 2.0 GB `system.img` 并用 `scripts/pack_update_img.sh` 封装完整单文件 `update.img`，反向解包全部 12 分区 SHA-256 100% 一致：
+  - `system.img`（2.0 GB，`e2fsck -fn` 洁净）：`20a775abd2d081dc796ed99655b4e4ebae29ab39cff8f773f31a698602e6ef07`
+  - `update.img`（3.8 GB，完整全量包）：`663b8e5284f1e9618278f73c4d38d40d684f9b9298f4131c57d7f6e099eb1f8c`
+- **全量刷机后实机验收**：
+  - 系统版本 `OpenHarmony 7.0.0.38`，设备类型 `tablet`，NTP 自动校时成功，`/` 1.9G（已用 1.4G / 余 432M），`/data` 自动扩容至 111G；
+  - 51 个系统预装包（含 `settings`、`launcher`、`browser`、`calculator`、`calendar`、`clock`、`filemanager`、`floatingnavigation`、`screenrecorder`、`soundrecorder`、`arkwebcore`）全部就绪；
+  - USB SA 4201 正常，电量 `100% Full / AC`，`hdc install -r` 重装三方应用一次性成功。
+
+## 14. 2026-12-23 全量 7.0.2 应用升级、经典 WMS/DMS 根治与平板桌面精修（opi5b.20261223.15）
+
+### 本轮全部升级与核心修复（均已真机实拍验收）
+
+1. **全套系统应用升级至 OpenHarmony 7.0.2 (`ae8e1353`) 最新版并清理旧重复应用**：
+   - 升级/新增 12 个 7.0.2 应用并按真实 profile 证书指纹全量对齐 `install_list_capability.json` 与 `install_list_permissions.json`：`SettingsData`、`Photos`（42 MB 双栏新版图库）、`CalendarData`、`Contacts`、`Mms`、`CallUI`、`Camera` + `cameraPicker`、`UpdateApp`、`PrintSpooler`、`Players`、`Tips`；
+   - 彻底清理 4 个旧重复应用（`org.ohos.browser.cm`、`com.example.distributedcalc`、`ohos.samples.clock`、`com.ohos.distributedmusicplayer`）、冲突的旧 `MobileDataSettings.hap` 及 13 条无效 `install_list` 僵尸项；全量空数据首启 48 个预装包一次装齐、0 崩溃。
+
+2. **根治经典 WMS 热启动隐身 Bug（同步解决「设置热启动透明误弹键盘」与「文件管理热启动回桌面」）**：
+   - **根因**：经典 WMS 下 `settings0` / `filemanager0` / `photos0` 等应用冷启动无 `leashWinSurfaceNode_`，热启动时 `StartingWindow::AddNodeOnRSTree` 传入空 `RSUIContext`，`WindowNodeContainer::AddAppSurfaceNodeOnRSTree` 又因 `!leashWinSurfaceNode_` 直接报错返回 `false`，导致窗口在前台获焦接收触摸但未挂回 `RenderService RSTree`。
+   - **修复**：在 `patches/02_system/foundation_window_window_manager.patch` 修补 `starting_window.cpp` 与 `window_node_container.cpp`，重编 `libwms.z.so`。实测设置、文件管理、图库冷启 → Home → 热启全部正常渲染。
+
+3. **根治经典 `WindowImpl::GetWindowStatus()` 报 `801` 导致 42 MB 新版图库崩溃**：
+   - **根因**：7.0.2 新版图库（及多项 `sceneboard/` 应用）调用 `window.getWindowStatus()` / `on('windowStatusChange')`，经典 `WindowImpl` 未重写基类方法直接返回 `WM_ERROR_DEVICE_NOT_SUPPORT (801)`。
+   - **修复**：在 `window_impl.h/.cpp` 实现 `GetWindowStatus()`（按 `WindowMode` 映射 `FULLSCREEN`/`FLOATING`/`SPLITSCREEN`）及监听器空实现，重编 `libwm.z.so`，归档于 `patches/02_system/foundation_window_window_manager.patch`。实测新版图库冷/热启动 0 崩溃，双栏界面完整显示。
+
+4. **平板桌面图标统一圆角 + 修复 Dock 左侧缺失图标**：
+   - **根因**：`CommonConstants.ts:34` 仍写 `MODULE_NAME = 'pad_launcher'`，与 `module.json5` 的 `'phone_launcher'` 不匹配，导致 Dock 左边「全部应用」和「最近任务」两项功能图标加载为空白；同时 7.0.2 分层图标输出满幅正方形，`AppIcon.ets` 未做圆角裁剪。
+   - **修复**：修正 `CommonConstants.MODULE_NAME = 'phone_launcher'`，更新 `PadPresetDockItem.ts` 为 6 个常驻图标（全部应用、最近任务、浏览器、文件服务、图库、设置），在 `AppIcon.ets` / `OverlayAppIcon.ets` / `UninstallDialog.ets` 统一增加 `borderRadius(iconSize * 0.225)` + `clip(true)`；重编签名 `Launcher.hap`（`e128ee625661801b544bca8da20bd3273eaf2565b895cfe1e308746dae5c6c09`）。实机截屏验证全部图标统一圆角、6 图标常驻 Dock 完整饱满。
+
+5. **物理横屏显示与窗口方向全链路保护 + 计算器默认华为平板科学计算布局（`.15` → `.16`）**：
+   - **根因 1（窗口 90° 侧躺）**：7.0.2 `com.ohos.calculator` 在 `CalculatorAbility.reLoadWindow()` 中无条件调用 `setPreferredOrientation(PORTRAIT)`。此前仅拦截 `DisplayManagerService::SetOrientationFromWindow()` 虽保住了屏幕与导航栏，但 `wmserver` 仍在 `WindowNode` 中保存了 `Orientation::VERTICAL (1)`，从桌面点击图标触发 `remote_animation` 时，`AdjustFixedOrientationRSSurfaceNode` / `IsExpectedRotatableWindow` 将 `calculator0` 窗口矩形反转为 `[0, 0, 1080, 1920]` 并对 `surfaceNode` 执行了 90° 预旋转。
+   - **修复 1（系统层 `libwms.z.so` + `libdms.z.so`）**：在 `wmserver/src/window_node.cpp`、`window_controller.cpp`、`starting_window.cpp` 中增加原生横屏归一化（`!displayInfo->GetIsDefaultVertical()` 时将竖屏 `RequestedOrientation` 归一化为 `Orientation::UNSPECIFIED`），重编 `libwms.z.so` 并合入 `patches/02_system/foundation_window_window_manager.patch`。冷/热启动及桌面动画下 `calculator0` 均稳定保持 `Orientation: 0`、`[0, 0, 1920, 1080]`，导航栏稳定保持 `[690, 1040, 540, 40]`。
+   - **修复 2（`Calc_Demo.hap` 华为平板科学计算默认布局）**：7.0.2 `Calc_Demo.hap` 内置完整的 7 列科学计算器平板布局，但 `scienceFlag` / `showSciencePanel` 默认为 `false`，且右上角模式切换仅在 `md_md` 断点原地刷新。调整 `ets/modules.abc` 默认开启科学计算面板并允许横屏原地切换模式，以官方 `OpenHarmony Application Release` 证书重新签名（`aff73c76f4bcc7c8bad8db111b9b772737e3cdfd4b8c3436355582c2eebebd5e`）。实机验证冷/热启动默认即 7 列科学计算器，右上角菜单可在科学/标准模式间原地无缝切换。
+
+### 最终完整全量包（`opi5b.20261223.16`）
+
+- `system.img`（2.0 GB，`e2fsck -fn` 洁净，430401/512000 blocks）：`5eec6ab8ab3adb98ba012cb0a398532c4dce1440aed0690a28c8637e4998346c`
+- `update.img`（3.8 GB，反向解包全 12 分区 SHA-256 100% 一致）：`ee77ea3d0a5ae06e40129efaa3905c4156084c0b38bb47d10d6ea90f9005d758`
