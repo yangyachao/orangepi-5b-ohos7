@@ -1,0 +1,185 @@
+diff --git a/feature/bluetooth/src/main/ets/BluetoothAdapter.ets b/feature/bluetooth/src/main/ets/BluetoothAdapter.ets
+index 65ef034c..7b89cb30 100644
+--- a/feature/bluetooth/src/main/ets/BluetoothAdapter.ets
++++ b/feature/bluetooth/src/main/ets/BluetoothAdapter.ets
+@@ -17,7 +17,7 @@
+ // import hearingAid from '@hms.bluetooth.hearingAid';
+ import { ArrayList } from '@kit.ArkTS';
+ import { BusinessError, Callback } from '@ohos.base';
+-import bluetooth from '@ohos.bluetooth';
++import access from '@ohos.bluetooth.access';
+ import a2dp from '@ohos.bluetooth.a2dp';
+ import baseProfile from '@ohos.bluetooth.baseProfile';
+ import connection from '@ohos.bluetooth.connection';
+@@ -1684,7 +1684,7 @@ BluetoothConnectListener {
+   getDeviceName(deviceId: string): string {
+     let deviceName: string = BluetoothDevice.getDeviceName(deviceId) as string;
+     if (!deviceName) {
+-      deviceName = bluetooth.getRemoteDeviceName(deviceId);
++      deviceName = connection.getRemoteDeviceName(deviceId);
+       LogUtil.info(`${TAG} getDeviceName deviceName: ${LogMaskUtil.getLogNickNameString(deviceName)} , deviceId: ${BluetoothUtils.getLogMAC(deviceId)}`);
+     }
+     return deviceName;
+@@ -1916,7 +1916,7 @@ BluetoothConnectListener {
+ 
+   public updateBondedDevices(): void {
+     let bondedDevices: Map<string, BluetoothDevice> = new Map();
+-    let devices = bluetooth.getPairedDevices();
++    let devices = connection.getPairedDevices();
+     LogUtil.info(`${TAG} updateBondedDevices length : ${devices.length}`);
+ 
+     for (let deviceId of devices) {
+@@ -1983,9 +1983,9 @@ BluetoothConnectListener {
+     LogUtil.info(`${TAG} start. isStart:${this.isStart}`);
+     if (!this.isStart) {
+       this.isStart = true;
+-      this.currentState = bluetooth.getState();
++      this.currentState = access.getState();
+       LogUtil.info(`${TAG} start,  currentState : ${this.currentState}`);
+-      bluetooth.on('stateChange', this.onBluetoothStateChange);
++      access.on('stateChange', this.onBluetoothStateChange);
+       try {
+         connection.on('bondStateChange', this.onBluetoothBondStateChange as Callback<connection.BondStateParam>);
+       } catch (error) {
+@@ -2036,7 +2036,7 @@ BluetoothConnectListener {
+   stop(): void {
+     if (this.isStart) {
+       LogUtil.info(`${TAG} stop`);
+-      bluetooth.off('stateChange', this.onBluetoothStateChange);
++      access.off('stateChange', this.onBluetoothStateChange);
+       try {
+         connection.off('bondStateChange', this.onBluetoothBondStateChange as Callback<connection.BondStateParam>);
+       } catch (error) {
+@@ -2189,9 +2189,9 @@ BluetoothConnectListener {
+         LogUtil.warn(`${TAG} syncLocalNameWithDeviceName, deviceName is empty`);
+         return;
+       }
+-      const localName: string = bluetooth.getLocalName();
++      const localName: string = connection.getLocalName();
+       if (localName !== deviceName) {
+-        bluetooth.setLocalName(deviceName);
++        connection.setLocalName(deviceName);
+         LogUtil.info(`${TAG} syncLocalNameWithDeviceName, setLocalName success. localName: ${localName}, deviceName: ${deviceName}`);
+       } else {
+         LogUtil.info(`${TAG} syncLocalNameWithDeviceName, localName already up to date`);
+@@ -2203,15 +2203,25 @@ BluetoothConnectListener {
+ 
+   startDiscovery(): void {
+     LogUtil.info(`${TAG} startDiscovery`);
+-    let result = bluetooth.startBluetoothDiscovery();
++    let started = false;
++    try {
++      connection.startBluetoothDiscovery();
++      started = true;
++    } catch (err) {
++      LogUtil.error(`${TAG} startBluetoothDiscovery failed: code=${err?.code} msg=${err?.message}`);
++    }
+ 
+     // 每次开始扫描前，同步一次本地名称，避免辅助设备看到的名字落后
+     this.syncLocalNameWithDeviceName();
+-    LogUtil.info(`${TAG} startBluetoothDiscovery, result : ${result}`);
+-    if (!result) {
++    LogUtil.info(`${TAG} startBluetoothDiscovery, started : ${started}`);
++    if (!started) {
+       if (this.retryTime > 0) {
+         this.retryTime--;
+-        bluetooth.stopBluetoothDiscovery();
++        try {
++          connection.stopBluetoothDiscovery();
++        } catch (err) {
++          LogUtil.warn(`${TAG} stopBluetoothDiscovery during retry failed: ${err?.code}`);
++        }
+         this.updateAutoDiscovery(DELAY_DISCOVERY_STATE_RETRY_TIME);
+       } else {
+         LogUtil.error(`${TAG} try startBluetoothDiscovery failed`);
+@@ -2253,7 +2263,13 @@ BluetoothConnectListener {
+       return true;
+     }
+ 
+-    let result = bluetooth.stopBluetoothDiscovery();
++    let result = false;
++    try {
++      connection.stopBluetoothDiscovery();
++      result = true;
++    } catch (err) {
++      LogUtil.error(`${TAG} stopBluetoothDiscovery failed: code=${err?.code} msg=${err?.message}`);
++    }
+     LogUtil.info(`${TAG} stopBluetoothDiscovery, result : ${result}`);
+     return true;
+   }
+@@ -2375,7 +2391,7 @@ BluetoothConnectListener {
+       return;
+     }
+     try {
+-      bluetooth.setDevicePairingConfirmation(deviceId, isAccept);
++      connection.setDevicePairingConfirmation(deviceId, isAccept);
+     } catch (error) {
+       LogUtil.error(`${TAG} setDevicePairingConfirmation, error, error: ${error?.message}`);
+     } finally {
+@@ -2771,7 +2787,7 @@ BluetoothProfileStateChangeListener {
+     LogUtil.info(`${this.tag} onBluetoothProfileStateChange, profileId: ${profileId},state :${stateChangeParam.state}`);
+     if (profileId === this.getProfileId()) {
+       this.refreshFromOther = false;
+-      this.updateToggleStatus(bluetooth.getState(), stateChangeParam.state);
++      this.updateToggleStatus(access.getState(), stateChangeParam.state);
+     }
+   }
+ 
+@@ -2813,7 +2829,7 @@ BluetoothProfileStateChangeListener {
+     LogUtil.info(`${this.tag} updateStatus`);
+     super.updateStatus();
+     this.getProfileData();
+-    let state: number = bluetooth.getState();
++    let state: number = access.getState();
+     if (!this.device) {
+       return;
+     }
+@@ -3023,7 +3039,7 @@ BluetoothProfileStateChangeListener {
+     this.reportStrategySwitchChangeEvent(isOn);
+     let booleanValue = Boolean(isOn).valueOf();
+     if (booleanValue === false) {
+-      if (BluetoothUtils.isBluetoothStateOff(bluetooth.getState()) ||
++      if (BluetoothUtils.isBluetoothStateOff(access.getState()) ||
+         this.getConnectionProfile()?.getConnectionState(this.device!.deviceId as string) ===
+         ProfileConnectionState.STATE_DISCONNECTED) {
+         LogUtil.info(`${this.tag} handleCheckedChange setCheck false , bluetooth is off or profile is not connected`);
+@@ -3092,7 +3108,7 @@ BluetoothProfileStateChangeListener {
+         }
+         if (this.device && passData.profileId !== this.getProfileId()) {
+           this.setSummary($r('app.string.bt_connection_strategy_summary'));
+-          this.updateToggleStatus(bluetooth.getState(),
++          this.updateToggleStatus(access.getState(),
+             this.getConnectionProfile()?.getConnectionState(this.device!.deviceId as string));
+         }
+       }
+@@ -3115,7 +3131,7 @@ BluetoothProfileStateChangeListener {
+                   this.device.addConnectionStatus(this.getProfileId(), isCheck ?
+                     ConnectionStrategy.CONNECTION_STRATEGY_ALLOWED :
+                     ConnectionStrategy.CONNECTION_STRATEGY_FORBIDDEN);
+-                  this.updateToggleStatus(bluetooth.getState(),
++                  this.updateToggleStatus(access.getState(),
+                     this.getConnectionProfile()?.getConnectionState(this.device!.deviceId as string));
+                 }
+               })
+diff --git a/product/phone/src/main/ets/pages/datetime/controller/TimeZoneMenuController.ets b/product/phone/src/main/ets/pages/datetime/controller/TimeZoneMenuController.ets
+index e1e75dcd..edd904a4 100644
+--- a/product/phone/src/main/ets/pages/datetime/controller/TimeZoneMenuController.ets
++++ b/product/phone/src/main/ets/pages/datetime/controller/TimeZoneMenuController.ets
+@@ -16,7 +16,7 @@
+ import Router from '@ohos.router';
+ import common from '@ohos.app.ability.common';
+ import emitter from '@ohos.events.emitter';
+-import systemTime from '@ohos.systemTime';
++import systemDateTime from '@ohos.systemDateTime';
+ import { MenuController } from '@ohos/settings.common/src/main/ets/core/controller/MenuController';
+ import { Controller } from '@ohos/settings.common/src/main/ets/core/controller/Controller';
+ import { LogUtil } from '@ohos/settings.common/src/main/ets/utils/LogUtil';
+@@ -69,7 +69,7 @@ export class TimeZoneMenuController extends MenuController {
+       context.startAbility(want);
+     } else {
+       let timeZone = TimeZoneUtil.getTimezoneFromCity(cityId);
+-      systemTime.setTimezone(timeZone.getID()).then((data) => {
++      systemDateTime.setTimezone(timeZone.getID()).then((data) => {
+         emitter.emit({ eventId: REFRESH_TIME_ZONE_EVENTS });
+         this.goBack();
+       }).catch((error: BusinessError) => {

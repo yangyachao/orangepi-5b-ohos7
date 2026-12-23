@@ -151,6 +151,8 @@ apply_patch "applications/standard/filepicker" "$REPO_ROOT/patches/04_apps_ui/fi
 apply_patch "applications/standard/hap"                    "$REPO_ROOT/patches/04_apps_ui/applications_standard_hap_build.patch"
 apply_patch "applications/standard/systemui"               "$REPO_ROOT/patches/04_apps_ui/applications_standard_systemui.patch"
 apply_patch "applications/standard/screenlock"             "$REPO_ROOT/patches/04_apps_ui/applications_standard_screenlock.patch"
+apply_patch "applications/standard/photos"                 "$REPO_ROOT/patches/04_apps_ui/applications_standard_photos.patch"
+apply_patch "applications/standard/settings"               "$REPO_ROOT/patches/04_apps_ui/applications_standard_settings.patch"
 apply_patch "applications/standard/app_samples"            "$REPO_ROOT/patches/04_apps_ui/applications_standard_app_samples_kikainput.patch"
 
 echo ""
@@ -184,6 +186,14 @@ done < "$REPO_ROOT/prebuilt/hap/tablet.sha256"
 cp -a "$REPO_ROOT/prebuilt/hap/kikaInput.hap"          "$OHOS_ROOT/applications/standard/hap/kikaInput.hap"
 cp -a "$REPO_ROOT/prebuilt/graphic/bootpic.zip"        "$OHOS_ROOT/foundation/graphic/graphic_2d/frameworks/bootanimation/data/bootpic.zip"
 cp -a "$REPO_ROOT/prebuilt/graphic/bootvideo.mp4"      "$OHOS_ROOT/foundation/graphic/graphic_2d/frameworks/bootanimation/data/bootvideo.mp4"
+
+if [ "$DISPLAY_PROFILE" = "lcd2" ]; then
+  echo "[LCD2] Installing 90° CCW upright landscape boot logos & bootanimation..."
+  cp -f "$REPO_ROOT/overlays/lcd2/logo.bmp"        "$OHOS_ROOT/device/board/orangepi/orangepi_5b/kernel/logo.bmp"
+  cp -f "$REPO_ROOT/overlays/lcd2/logo_kernel.bmp" "$OHOS_ROOT/device/board/orangepi/orangepi_5b/kernel/logo_kernel.bmp"
+  cp -f "$REPO_ROOT/overlays/lcd2/bootpic.zip"     "$OHOS_ROOT/foundation/graphic/graphic_2d/frameworks/bootanimation/data/bootpic.zip"
+  cp -f "$REPO_ROOT/overlays/lcd2/bootvideo.mp4"   "$OHOS_ROOT/foundation/graphic/graphic_2d/frameworks/bootanimation/data/bootvideo.mp4"
+fi
 
 echo ""
 echo "============================================================"

@@ -1,12 +1,12 @@
 # Orange Pi 5B 适配 OpenHarmony 7.0 问题报告与技术交接文档
 
-> **最后更新**：2026-12-23 17:10 (UTC+8)
+> **最后更新**：2026-12-23 17:27 (UTC+8)
 > **交接对象**：Astra / 后续接手工程师  
-> **关联思源笔记**：笔记本 `Orange Pi 5B OpenHarmony 7.0 编译与适配全指南`（ID: `20261218081828-ff2b73v`，已同步至第 16 节最新状态）
+> **关联思源笔记**：笔记本 `Orange Pi 5B OpenHarmony 7.0 编译与适配全指南`（ID: `20261218081828-ff2b73v`，已同步至第 16 节 `.19-lcd2` 最新状态）
 
 ---
 
-> **当前状态（2026-12-23 17:10）**：10.1" MIPI DSI（`LCD2/dsi1`）显示/触控/鼠标旋转、ES8388 音频播放与录音、手势/三键实时切换 Dock 高度对齐、控制中心/通知中心返回与关闭条、桌面新装应用自动显示、录屏与系统应用回归均已实机验收并归档至单 `main` 分支（`scripts/setup.sh --display hdmi|lcd2`）。详见第 16 节。蓝牙鼠标（MX Anywhere 3S）正专项排查中，待合入后再封装独立 LCD2 全量包。
+> **当前状态（2026-12-23 17:27）**：已完成 `opi5b.20261223.19-lcd2` 完整全量包与全部 6 项旧接口审查修复，覆盖 10.1" LCD2 显示/触控/鼠标旋转/正向横屏启动画面、ES8388 音频 v2.0、蓝牙服务端能力补齐 + MX Anywhere 3S、经典 WMS `windowStatusChange` 监听派发、SystemUI 现代蓝牙/Wi-Fi API 及图库/设置源码补丁。详见第 16 节。
 
 ## 1. 项目概览与当前状态（刷写前）
 
@@ -548,7 +548,20 @@ sudo "$FLASH" RD                          # 自动复位重启
 - `scripts/setup.sh` 新增 `--display hdmi|lcd2` 参数（默认 `hdmi`，`--display lcd2` 自动合入 LCD2 内核补丁、设备树、`display_manager_config.xml` 与 ES8388 `alsa_adapter.json`）；
 - 本轮验证通过的 `Launcher.hap`、`SystemUI-{StatusBar,NavigationBar,DropdownPanel}.hap` 及 `tablet.sha256` 已同步归档。
 
-### 16.3 当前进行中 / 后续待办
+### 16.3 旧接口审查全部 6 项修复 + LCD2 横屏启动画面（`opi5b.20261223.19-lcd2`）
 
-- **蓝牙鼠标（MX Anywhere 3S）**：专项排查中，本轮提交未改动蓝牙补丁；
-- **独立 LCD2 全量包**：待蓝牙修复合入后统一封装并校验全 12 分区 SHA-256。
+1. **蓝牙服务底层能力补齐**（`patches/03_drivers_hal/foundation_communication_bluetooth_service.patch`，重编 `libbluetooth_server.z.so`）：`GetDeviceUuids()` 合并经典蓝牙 + BLE + HID Host（`0x1812`）；`GetConnectedBLEDevices()` 接入 `IProfileGattClient::GetAllDevice()`；`GetLocalProfileUuids()` 接入 `IProfileManager::GetProfileServicesSupportedUuids()`。
+2. **经典窗口管理 `windowStatusChange` 真实监听与派发**（`patches/02_system/foundation_window_window_manager.patch`，重编 `libwm.z.so`）：在 `WindowImpl` 实现监听列表存储、注销、销毁清理及 `UpdateMode()` / `NotifyModeChange()` 状态派发。
+3. **图库分块复制算法修复与 `@ohos.file.fs` 迁移**（`patches/04_apps_ui/applications_standard_photos.patch`）：修复 `OperationImpl.ets` 10 MB 整数倍文件丢末块缺陷并补齐短读写循环与 `try/finally` 双句柄关闭，已通过 0 / 1 / 9,999,999 / 10,000,000 / 10,000,001 / 20,000,000 字节逐字节单测。
+4. **控制中心蓝牙与飞行模式迁移现代 API**（`patches/04_apps_ui/applications_standard_systemui.patch`，重编签名 `SystemUI-DropdownPanel.hap` & `SystemUI-StatusBar.hap`）：迁至 `@ohos.bluetooth.access` / `@ohos.bluetooth.connection` 与 `@ohos.wifiManager`。
+5. **设置蓝牙与时区旧接口迁移**（`patches/04_apps_ui/applications_standard_settings.patch`）：`BluetoothAdapter.ets` 清除全部 `@ohos.bluetooth` 旧调用并适配 `connection.startBluetoothDiscovery()` 的 `void` 返回；`TimeZoneMenuController.ets` 迁至 `@ohos.systemDateTime`。
+6. **LCD2 正向横屏启动 Logo 与开机动画**（`overlays/lcd2/{logo.bmp,logo_kernel.bmp,bootpic.zip,bootvideo.mp4}`）：90° 逆时针预旋适配 800×1280 物理竖屏顺时针横装，实现 U-Boot → Kernel → BootAnimation 全程正向横屏，由 `scripts/setup.sh --display lcd2` 自动安装。
+
+### 16.4 独立 LCD2 完整全量包（`opi5b.20261223.19-lcd2`）
+
+- `opi5b-ohos7-lcd2-20261223.19.update.img`（3.8 GB，12/12 分区反解 SHA-256 校验一致）：`65e5f37a86136eb3397973f440e61a18faae3cf9efe46626e7d85fa9281c82ac`
+- `resource.img`：`775632bbae981d91bb695e31a7fb12dbef95d329e3ad8d00a5abe16dbd1503f5`
+- `boot_linux.img`：`1605e778b5b84976eb988dc25e6962050234f1d2b204f143d895074a22edd2a9`
+- `system.img`：`f7dde62254f06da52252c068fa02be2cfe2edd3b5136fe9745ddad31ad482923`
+- `vendor.img`：`6ebdcb129ede4f0ef1cea0019b79e3dcefd072000311b82b49fdc85244861265`
+- `chip_prod.img`：`5eb651a6efc641b8cb2ea9830721019d1282a305a47c2265b48b67d3277015c6`

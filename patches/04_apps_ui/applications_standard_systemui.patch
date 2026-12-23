@@ -45,6 +45,206 @@ index 2cb62d4..d02294e 100644
 +if (sharedManager.mWindowInfos) { sWindowManager.mWindowInfos = sharedManager.mWindowInfos; }
  
  export default sWindowManager;
+diff --git a/features/airplanecomponent/src/main/ets/default/pages/airplaneComponent.ets b/features/airplanecomponent/src/main/ets/default/pages/airplaneComponent.ets
+index c161894..0767ed6 100644
+--- a/features/airplanecomponent/src/main/ets/default/pages/airplaneComponent.ets
++++ b/features/airplanecomponent/src/main/ets/default/pages/airplaneComponent.ets
+@@ -13,7 +13,7 @@
+  * limitations under the License.
+  */
+ 
+-import wifi from '@ohos.wifi';
++import wifiManager from '@ohos.wifiManager';
+ import Log from '../../../../../../../common/src/main/ets/default/Log';
+ import iconTitleBase from '../../../../../../../common/src/main/ets/template/iconTitleBase';
+ 
+@@ -34,27 +34,31 @@ struct airplaneComponent {
+ 
+ /*  when flyModelStatus == true, so airplane is opening,
+  *  use variable mWifiOriginalStatus to record WLAN current status
+- *  use system interface to WLAN current status: WifiInfo.isWifiActive()
++ *  use system interface to WLAN current status: wifiManager.isWifiActive()
+  *  when flyModelStatus == false ,so airplane is closed
+  *      get variable mWifiOriginalStatus
+  *           if variable mWifiOriginalStatus == true, set WLAN status enableWifi()，conversely disableWifi().
+  */
+   mClickEvent() {
+-    this.flyModelStatus =!this.flyModelStatus;
++    this.flyModelStatus = !this.flyModelStatus;
+     Log.showDebug(TAG, `flyModelStatus：${this.flyModelStatus}`);
+-    if (this.flyModelStatus == true) {
+-      this.mWifiOriginalStatus = wifi.isWifiActive();
+-      Log.showInfo(TAG, `airplane status is opening, WLAN Original Status ：${this.mWifiOriginalStatus}`);
+-      wifi.disableWifi();
+-    }else{
+-      if(this.mWifiOriginalStatus == true) {
+-        wifi.enableWifi();
+-        Log.showInfo(TAG, `airplane status closed, WLAN Original Status：${this.mWifiOriginalStatus},get system interface, set WLAN status enableWifi`);
++    try {
++      if (this.flyModelStatus == true) {
++        this.mWifiOriginalStatus = wifiManager.isWifiActive();
++        Log.showInfo(TAG, `airplane status is opening, WLAN Original Status ：${this.mWifiOriginalStatus}`);
++        wifiManager.disableWifi();
+       } else {
+-        wifi.disableWifi();
+-        Log.showInfo(TAG, `airplane status closed, WLAN Original Status：${this.mWifiOriginalStatus},,get system interface, set WLAN status disableWifi`);
+-      };
+-    };
++        if (this.mWifiOriginalStatus == true) {
++          wifiManager.enableWifi();
++          Log.showInfo(TAG, `airplane status closed, WLAN Original Status：${this.mWifiOriginalStatus}, set WLAN status enableWifi`);
++        } else {
++          wifiManager.disableWifi();
++          Log.showInfo(TAG, `airplane status closed, WLAN Original Status：${this.mWifiOriginalStatus}, set WLAN status disableWifi`);
++        }
++      }
++    } catch (err) {
++      Log.showError(TAG, `airplane toggle wifi failed: ${JSON.stringify(err)}`);
++    }
+   }
+ 
+   aboutToAppear(){
+@@ -77,4 +81,4 @@ struct airplaneComponent {
+     }.width('100%')
+     .height('100%')
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/features/bluetoothcomponent/src/main/ets/com/ohos/model/BluetoothService.ts b/features/bluetoothcomponent/src/main/ets/com/ohos/model/BluetoothService.ts
+index a54c061..2a3a1da 100644
+--- a/features/bluetoothcomponent/src/main/ets/com/ohos/model/BluetoothService.ts
++++ b/features/bluetoothcomponent/src/main/ets/com/ohos/model/BluetoothService.ts
+@@ -13,7 +13,8 @@
+  * limitations under the License.
+  */
+ 
+-import bluetooth from '@ohos.bluetooth';
++import access from '@ohos.bluetooth.access';
++import connection from '@ohos.bluetooth.connection';
+ import Log from '../../../../../../../../common/src/main/ets/default/Log';
+ import createOrGet from '../../../../../../../../common/src/main/ets/default/SingleInstanceHelper';
+ 
+@@ -23,16 +24,31 @@ export interface BlueupdateStateListener {
+   updateState(state: boolean): void;
+ }
+ 
+-function isBluetoothOpen(state: number): boolean {
++function isBluetoothOpen(state: access.BluetoothState): boolean {
+   Log.showInfo(TAG, `BluetoothState is: ${state}`);
+-  return state == bluetooth.BluetoothState.STATE_ON || state == bluetooth.BluetoothState.STATE_BLE_ON
+-  || state == bluetooth.BluetoothState.STATE_TURNING_ON || state == bluetooth.BluetoothState.STATE_BLE_TURNING_ON;
++  return state == access.BluetoothState.STATE_ON || state == access.BluetoothState.STATE_BLE_ON
++  || state == access.BluetoothState.STATE_TURNING_ON || state == access.BluetoothState.STATE_BLE_TURNING_ON;
+ }
+ 
+ export class BluetoothService {
+   mIsStart = false;
+   mListener: BlueupdateStateListener;
+   mIsBluetoothOpen = false;
++  private readonly mStateChangeCallback = (state: access.BluetoothState): void => {
++    let isOpen = isBluetoothOpen(state);
++    if (this.mIsBluetoothOpen != isOpen) {
++      Log.showInfo(TAG, `state change: ${isOpen}`);
++      this.mIsBluetoothOpen = isOpen;
++      this.mListener?.updateState(this.mIsBluetoothOpen);
++    }
++    if (state == access.BluetoothState.STATE_ON) {
++      try {
++        connection.setBluetoothScanMode(connection.ScanMode.SCAN_MODE_CONNECTABLE_GENERAL_DISCOVERABLE, 0);
++      } catch (err) {
++        Log.showError(TAG, `setBluetoothScanMode failed: ${JSON.stringify(err)}`);
++      }
++    }
++  };
+ 
+   constructor() {
+     Log.showDebug(TAG, 'constructor');
+@@ -43,18 +59,17 @@ export class BluetoothService {
+       return;
+     }
+     this.mIsStart = true;
+-    this.mIsBluetoothOpen = isBluetoothOpen(bluetooth.getState());
+-    bluetooth.on('stateChange', (state): void => {
+-      let isOpen = isBluetoothOpen(state);
+-      if (this.mIsBluetoothOpen != isOpen) {
+-        Log.showInfo(TAG, `state change: ${isOpen}`);
+-        this.mIsBluetoothOpen = isOpen;
+-        this.mListener?.updateState(this.mIsBluetoothOpen);
+-      }
+-      if(state == bluetooth.BluetoothState.STATE_ON) {
+-        bluetooth.setBluetoothScanMode(bluetooth.ScanMode.SCAN_MODE_CONNECTABLE_GENERAL_DISCOVERABLE, 0);
+-      }
+-    });
++    try {
++      this.mIsBluetoothOpen = isBluetoothOpen(access.getState());
++    } catch (err) {
++      Log.showError(TAG, `getState failed: ${JSON.stringify(err)}`);
++      this.mIsBluetoothOpen = false;
++    }
++    try {
++      access.on('stateChange', this.mStateChangeCallback);
++    } catch (err) {
++      Log.showError(TAG, `on stateChange failed: ${JSON.stringify(err)}`);
++    }
+     Log.showInfo(TAG, `startService, mIsBluetoothOpen: ${this.mIsBluetoothOpen}`);
+   }
+ 
+@@ -64,7 +79,11 @@ export class BluetoothService {
+     }
+     Log.showInfo(TAG, 'stopService');
+     this.mIsStart = false;
+-    bluetooth.off('stateChange');
++    try {
++      access.off('stateChange', this.mStateChangeCallback);
++    } catch (err) {
++      Log.showError(TAG, `off stateChange failed: ${JSON.stringify(err)}`);
++    }
+   }
+ 
+   registerListener(listener: BlueupdateStateListener): void {
+@@ -77,21 +96,31 @@ export class BluetoothService {
+     return this.mIsBluetoothOpen;
+   }
+ 
+-  enableBluetooth(): boolean{
++  enableBluetooth(): boolean {
+     Log.showInfo(TAG, 'enableBluetooth');
+-    let result = bluetooth.enableBluetooth();
+-    Log.showInfo(TAG, `enableBluetooth, result: ${result}`);
+-    return result;
++    try {
++      access.enableBluetooth();
++      Log.showInfo(TAG, 'enableBluetooth succeeded');
++      return true;
++    } catch (err) {
++      Log.showError(TAG, `enableBluetooth failed: ${JSON.stringify(err)}`);
++      return false;
++    }
+   }
+ 
+-  disableBluetooth(): boolean{
++  disableBluetooth(): boolean {
+     Log.showInfo(TAG, 'disableBluetooth');
+-    let result = bluetooth.disableBluetooth();
+-    Log.showInfo(TAG, `disableBluetooth, result: ${result}`);
+-    return result;
++    try {
++      access.disableBluetooth();
++      Log.showInfo(TAG, 'disableBluetooth succeeded');
++      return true;
++    } catch (err) {
++      Log.showError(TAG, `disableBluetooth failed: ${JSON.stringify(err)}`);
++      return false;
++    }
+   }
+ }
+ 
+ let sBluetoothService = createOrGet(BluetoothService, TAG);
+ 
+-export default sBluetoothService;
+\ No newline at end of file
++export default sBluetoothService;
 diff --git a/features/clockcomponent/src/main/ets/default/pages/clockIcon.ets b/features/clockcomponent/src/main/ets/default/pages/clockIcon.ets
 index 6762c12..fd39215 100644
 --- a/features/clockcomponent/src/main/ets/default/pages/clockIcon.ets

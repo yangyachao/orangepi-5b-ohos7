@@ -27,7 +27,7 @@ index 52a8b85326..206f8ab406 100644
  }
  
 diff --git a/wm/include/window_impl.h b/wm/include/window_impl.h
-index 273940db61..b2f45eb942 100644
+index 273940db61..44b319a193 100644
 --- a/wm/include/window_impl.h
 +++ b/wm/include/window_impl.h
 @@ -110,6 +110,9 @@ public:
@@ -40,47 +40,155 @@ index 273940db61..b2f45eb942 100644
      virtual WindowMode GetWindowModeCompat() const override;
      virtual float GetAlpha() const override;
      virtual WindowState GetWindowState() const override;
+@@ -396,6 +399,8 @@ private:
+     template<typename T>
+     EnableIfSame<T, IWindowChangeListener, std::vector<sptr<IWindowChangeListener>>> GetListeners();
+     template<typename T>
++    EnableIfSame<T, IWindowStatusChangeListener, std::vector<sptr<IWindowStatusChangeListener>>> GetListeners();
++    template<typename T>
+     EnableIfSame<T, IAvoidAreaChangedListener, std::vector<sptr<IAvoidAreaChangedListener>>> GetListeners();
+     template<typename T> EnableIfSame<T, IDisplayMoveListener, std::vector<sptr<IDisplayMoveListener>>> GetListeners();
+     template<typename T> EnableIfSame<T, IScreenshotListener, std::vector<sptr<IScreenshotListener>>> GetListeners();
+@@ -436,7 +441,9 @@ private:
+     void NotifyDisplayMoveChange(DisplayId from, DisplayId to);
+     void NotifyOccupiedAreaChange(const sptr<OccupiedAreaChangeInfo>& info,
+         const std::shared_ptr<RSTransaction>& rsTransaction = nullptr);
++    WindowStatus ConvertModeToWindowStatus(WindowMode mode) const;
+     void NotifyModeChange(WindowMode mode, bool hasDeco = true);
++    void NotifyWindowStatusChange(WindowMode mode);
+     void NotifyDragEvent(const PointInfo& point, DragEvent event);
+     void ResetInputWindow(uint32_t winId);
+     void DestroyDialogWindow();
+@@ -538,6 +545,7 @@ private:
+     static std::map<uint32_t, std::vector<sptr<IDialogTargetTouchListener>>> dialogTargetTouchListeners_;
+     static std::map<uint32_t, std::vector<sptr<IWindowLifeCycle>>> lifecycleListeners_;
+     static std::map<uint32_t, std::vector<sptr<IWindowChangeListener>>> windowChangeListeners_;
++    static std::map<uint32_t, std::vector<sptr<IWindowStatusChangeListener>>> windowStatusChangeListeners_;
+     static std::map<uint32_t, std::vector<sptr<IAvoidAreaChangedListener>>> avoidAreaChangeListeners_;
+     std::vector<sptr<IWindowDragListener>> windowDragListeners_;
+     std::vector<sptr<IDisplayMoveListener>> displayMoveListeners_;
 diff --git a/wm/src/window_impl.cpp b/wm/src/window_impl.cpp
-index 90eba7ed79..f20f82a98b 100644
+index 90eba7ed79..609fcd55e9 100644
 --- a/wm/src/window_impl.cpp
 +++ b/wm/src/window_impl.cpp
-@@ -394,6 +394,36 @@ WindowMode WindowImpl::GetWindowMode() const
+@@ -124,6 +124,7 @@ std::map<uint32_t, std::vector<sptr<ITouchOutsideListener>>> WindowImpl::touchOu
+ std::map<uint32_t, std::vector<sptr<IDialogTargetTouchListener>>> WindowImpl::dialogTargetTouchListeners_;
+ std::map<uint32_t, std::vector<sptr<IWindowLifeCycle>>> WindowImpl::lifecycleListeners_;
+ std::map<uint32_t, std::vector<sptr<IWindowChangeListener>>> WindowImpl::windowChangeListeners_;
++std::map<uint32_t, std::vector<sptr<IWindowStatusChangeListener>>> WindowImpl::windowStatusChangeListeners_;
+ std::map<uint32_t, std::vector<sptr<IAvoidAreaChangedListener>>> WindowImpl::avoidAreaChangeListeners_;
+ std::map<uint32_t, std::vector<sptr<IOccupiedAreaChangeListener>>> WindowImpl::occupiedAreaChangeListeners_;
+ std::map<uint32_t, sptr<IDialogDeathRecipientListener>> WindowImpl::dialogDeathRecipientListener_;
+@@ -394,6 +395,41 @@ WindowMode WindowImpl::GetWindowMode() const
      return property_->GetWindowMode();
  }
  
-+WMError WindowImpl::GetWindowStatus(WindowStatus& windowStatus)
++WindowStatus WindowImpl::ConvertModeToWindowStatus(WindowMode mode) const
 +{
-+    switch (GetWindowMode()) {
++    switch (mode) {
 +        case WindowMode::WINDOW_MODE_FULLSCREEN:
-+            windowStatus = WindowStatus::WINDOW_STATUS_FULLSCREEN;
-+            break;
++            return WindowStatus::WINDOW_STATUS_FULLSCREEN;
 +        case WindowMode::WINDOW_MODE_FLOATING:
-+            windowStatus = WindowStatus::WINDOW_STATUS_FLOATING;
-+            break;
++            return WindowStatus::WINDOW_STATUS_FLOATING;
 +        case WindowMode::WINDOW_MODE_SPLIT_PRIMARY:
 +        case WindowMode::WINDOW_MODE_SPLIT_SECONDARY:
-+            windowStatus = WindowStatus::WINDOW_STATUS_SPLITSCREEN;
-+            break;
++            return WindowStatus::WINDOW_STATUS_SPLITSCREEN;
 +        default:
-+            windowStatus = WindowStatus::WINDOW_STATUS_FULLSCREEN;
-+            break;
++            return WindowStatus::WINDOW_STATUS_FULLSCREEN;
 +    }
++}
++
++WMError WindowImpl::GetWindowStatus(WindowStatus& windowStatus)
++{
++    windowStatus = ConvertModeToWindowStatus(GetWindowMode());
 +    return WMError::WM_OK;
 +}
 +
 +WMError WindowImpl::RegisterWindowStatusChangeListener(const sptr<IWindowStatusChangeListener>& listener)
 +{
-+    return WMError::WM_OK;
++    WLOGFD("Start register windowStatusChange");
++    std::lock_guard<std::recursive_mutex> lock(globalMutex_);
++    return RegisterListener(windowStatusChangeListeners_[GetWindowId()], listener);
 +}
 +
 +WMError WindowImpl::UnregisterWindowStatusChangeListener(const sptr<IWindowStatusChangeListener>& listener)
 +{
-+    return WMError::WM_OK;
++    WLOGFD("Start unregister windowStatusChange");
++    std::lock_guard<std::recursive_mutex> lock(globalMutex_);
++    return UnregisterListener(windowStatusChangeListeners_[GetWindowId()], listener);
 +}
 +
  WindowMode WindowImpl::GetWindowModeCompat() const
  {
      return property_->GetWindowMode();
+@@ -3033,6 +3069,19 @@ EnableIfSame<T, IWindowChangeListener, std::vector<sptr<IWindowChangeListener>>>
+     return windowChangeListeners;
+ }
+ 
++template<typename T>
++EnableIfSame<T, IWindowStatusChangeListener, std::vector<sptr<IWindowStatusChangeListener>>> WindowImpl::GetListeners()
++{
++    std::vector<sptr<IWindowStatusChangeListener>> windowStatusChangeListeners;
++    {
++        std::lock_guard<std::recursive_mutex> lock(globalMutex_);
++        for (auto &listener : windowStatusChangeListeners_[GetWindowId()]) {
++            windowStatusChangeListeners.push_back(listener);
++        }
++    }
++    return windowStatusChangeListeners;
++}
++
+ template <typename T>
+ EnableIfSame<T, IAvoidAreaChangedListener, std::vector<sptr<IAvoidAreaChangedListener>>> WindowImpl::GetListeners()
+ {
+@@ -3252,9 +3301,13 @@ void WindowImpl::ScheduleUpdateRectTask(const Rect& rectToAce, const Rect& lastO
+ void WindowImpl::UpdateMode(WindowMode mode)
+ {
+     WLOGI("UpdateMode %{public}u", mode);
++    WindowMode prevMode = property_->GetWindowMode();
+     property_->SetWindowMode(mode);
+     UpdateTitleButtonVisibility();
+     UpdateDecorEnable(true);
++    if (mode != prevMode) {
++        NotifyWindowStatusChange(mode);
++    }
+ }
+ 
+ void WindowImpl::UpdateWindowModeSupportType(uint32_t windowModeSupportType)
+@@ -4358,6 +4411,7 @@ void WindowImpl::ClearListenersById(uint32_t winId)
+     ClearUselessListeners(dialogTargetTouchListeners_, winId);
+     ClearUselessListeners(lifecycleListeners_, winId);
+     ClearUselessListeners(windowChangeListeners_, winId);
++    ClearUselessListeners(windowStatusChangeListeners_, winId);
+     ClearUselessListeners(avoidAreaChangeListeners_, winId);
+     ClearUselessListeners(occupiedAreaChangeListeners_, winId);
+     ClearUselessListeners(dialogDeathRecipientListener_, winId);
+@@ -4566,6 +4620,17 @@ void WindowImpl::NotifyDisplayMoveChange(DisplayId from, DisplayId to)
+     }
+ }
+ 
++void WindowImpl::NotifyWindowStatusChange(WindowMode mode)
++{
++    WindowStatus status = ConvertModeToWindowStatus(mode);
++    auto listeners = GetListeners<IWindowStatusChangeListener>();
++    for (auto& listener : listeners) {
++        if (listener != nullptr) {
++            listener->OnWindowStatusChange(status);
++        }
++    }
++}
++
+ void WindowImpl::NotifyModeChange(WindowMode mode, bool hasDeco)
+ {
+     auto windowChangeListeners = GetListeners<IWindowChangeListener>();
+@@ -4574,6 +4639,7 @@ void WindowImpl::NotifyModeChange(WindowMode mode, bool hasDeco)
+             listener->OnModeChange(mode, hasDeco);
+         }
+     }
++    NotifyWindowStatusChange(mode);
+ }
+ 
+ void WindowImpl::NotifyOccupiedAreaChange(const sptr<OccupiedAreaChangeInfo>& info,
 diff --git a/wmserver/src/starting_window.cpp b/wmserver/src/starting_window.cpp
 index a1a02ef7a6..abbe9b9e81 100644
 --- a/wmserver/src/starting_window.cpp

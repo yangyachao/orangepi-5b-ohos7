@@ -1,0 +1,131 @@
+diff --git a/common/src/main/ets/default/model/browser/photo/OperationImpl.ets b/common/src/main/ets/default/model/browser/photo/OperationImpl.ets
+index afab4ce2..a7ed7e7e 100644
+--- a/common/src/main/ets/default/model/browser/photo/OperationImpl.ets
++++ b/common/src/main/ets/default/model/browser/photo/OperationImpl.ets
+@@ -17,7 +17,7 @@ import type { BrowserOperationInterface, CreateParam } from '../../../interface/
+ import lazy { Log } from '../../../utils/Log';
+ import type { FetchOptions, PhotoAlbum } from '../../../access/UserFileManagerAccess';
+ import lazy { UserFileManagerAccess } from '../../../access/UserFileManagerAccess';
+-import lazy fileio from '@ohos.fileio';
++import lazy fs from '@ohos.file.fs';
+ import lazy { AlbumDefine } from '../AlbumDefine';
+ import type common from '@ohos.app.ability.common';
+ import type { PhotoAsset } from '../../../access/PhotoAccessHelperAccess';
+@@ -95,24 +95,30 @@ export class OperationImpl implements BrowserOperationInterface {
+   public async copy(source: PhotoAsset, target: PhotoAsset): Promise<void> {
+     Log.info(TAG, `copy start: src:${source.uri} target: ${target.uri}`);
+ 
+-    let fd = await UserFileManagerAccess.getInstance().openAsset('R', source);
+-    if (fd <= 0) {
+-      throw new Error('fd is invalid');
+-      return;
+-    }
+-
+-    let targetFd = await UserFileManagerAccess.getInstance().openAsset('RW', target);
+-    if (targetFd <= 0) {
+-      throw new Error('targetFd is invalid');
+-      return;
+-    }
++    let fd = -1;
++    let targetFd = -1;
++    try {
++      fd = await UserFileManagerAccess.getInstance().openAsset('R', source);
++      if (fd <= 0) {
++        throw new Error('fd is invalid');
++      }
+ 
+-    await this.readAndWriteData(fd, targetFd);
++      targetFd = await UserFileManagerAccess.getInstance().openAsset('RW', target);
++      if (targetFd <= 0) {
++        throw new Error('targetFd is invalid');
++      }
+ 
+-    Log.info(TAG, `[fd flag] copy close fd: ${fd}`);
+-    await source.close(fd);
+-    Log.info(TAG, `[fd flag] copy close targetFd: ${targetFd}`);
+-    await target.close(targetFd);
++      await this.readAndWriteData(fd, targetFd);
++    } finally {
++      if (fd > 0) {
++        Log.info(TAG, `[fd flag] copy close fd: ${fd}`);
++        await source.close(fd);
++      }
++      if (targetFd > 0) {
++        Log.info(TAG, `[fd flag] copy close targetFd: ${targetFd}`);
++        await target.close(targetFd);
++      }
++    }
+ 
+     Log.debug(TAG, 'copy end');
+   }
+@@ -151,48 +157,33 @@ export class OperationImpl implements BrowserOperationInterface {
+ 
+   public async readAndWriteData(srcFd: number, targetFd: number): Promise<void> {
+     Log.debug(TAG, 'readAndWriteData start!');
+-    let stat = await fileio.fstat(srcFd);
++    const stat = await fs.stat(srcFd);
+     Log.debug(TAG, `readAndWriteData read stat.size ${stat.size}`);
+-    if (stat.size === 0) {
++    if (stat.size <= 0) {
+       return;
+     }
+-    let step = 10000000;
+-    let last = stat.size % step;
+-    let count = (stat.size - last) / step;
+-    if (last > 0) {
+-      count = count + 1;
+-    }
+-    Log.debug(TAG, `readAndWriteData read count ${count} last ${last}`);
+-
+-    for (let i = 0; i < count; i++) {
+-      let rwSize = 0;
+-      if (i === (count - 1)) {
+-        rwSize = last;
+-      } else {
+-        rwSize = step;
++    const step = 10000000;
++    let offset = 0;
++    while (offset < stat.size) {
++      const chunkSize = Math.min(step, stat.size - offset);
++      const buf = new ArrayBuffer(chunkSize);
++      const readLen = await fs.read(srcFd, buf, { offset, length: chunkSize });
++      if (readLen <= 0) {
++        throw new Error(`Unexpected EOF while copying at offset ${offset} of ${stat.size}`);
+       }
+-      let buf = new ArrayBuffer(rwSize);
+-
+-      class RWOptions {
+-        offset?: number;
+-        length?: number;
+-        position?: number;
+-        encoding?: string;
++      let written = 0;
++      while (written < readLen) {
++        const slice = written === 0 ? buf : buf.slice(written, readLen);
++        const writeLen = await fs.write(targetFd, slice, {
++          offset: offset + written,
++          length: readLen - written,
++        });
++        if (writeLen <= 0) {
++          throw new Error(`Short write while copying at offset ${offset + written}`);
++        }
++        written += writeLen;
+       }
+-
+-      let readOptions: RWOptions = {
+-        offset: 0,
+-        length: rwSize,
+-        position: i * step,
+-      };
+-      await fileio.read(srcFd, buf, readOptions);
+-      let writeOptions: RWOptions = {
+-        offset: 0,
+-        length: rwSize,
+-        position: i * step,
+-        encoding: 'utf-8',
+-      };
+-      await fileio.write(targetFd, buf, writeOptions);
++      offset += readLen;
+     }
+     Log.debug(TAG, 'readAndWriteData end!');
+   }

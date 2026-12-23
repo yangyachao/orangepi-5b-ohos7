@@ -4,7 +4,7 @@ index eb98a32f..7757aa88 100644
 +++ b/services/bluetooth/server/src/bluetooth_ble_central_manager_server.cpp
 @@ -205,7 +205,11 @@ public:
              }
-
+ 
              if (resultCode != 0) {
 -                pimpl_->isScanning = !pimpl_->isScanning;
 +                if (!pimpl_->isScanning && !isStartScanEvt && resultCode == (-1 /* SCAN_NOT_STARTED */)) {
@@ -18,9 +18,125 @@ index eb98a32f..7757aa88 100644
 @@ -213,7 +217,7 @@ public:
                  return;
              }
-
+ 
 -            if (!pimpl_->isScanning && resultCode == 0) {
 +            if (!pimpl_->isScanning && (resultCode == 0 || (!isStartScanEvt && resultCode == (-1 /* SCAN_NOT_STARTED */)))) {
                  // When updating params the scanning is stopped successfully and the scanning will be restarted.
                  for (auto iter = pimpl_->scanCallbackInfo_.begin(); iter != pimpl_->scanCallbackInfo_.end(); ++iter) {
                      if (iter->isStart) {
+diff --git a/services/bluetooth/server/src/bluetooth_host_server.cpp b/services/bluetooth/server/src/bluetooth_host_server.cpp
+index 0bcc0748..c05a3cb4 100644
+--- a/services/bluetooth/server/src/bluetooth_host_server.cpp
++++ b/services/bluetooth/server/src/bluetooth_host_server.cpp
+@@ -42,6 +42,10 @@
+ 
+ #include "interface_adapter_ble.h"
+ #include "interface_adapter_classic.h"
++#include <algorithm>
++#include <unordered_set>
++#include "interface_profile_gatt_client.h"
++#include "interface_profile_hid_host.h"
+ #include "interface_profile_manager.h"
+ #include "ipc_skeleton.h"
+ #include "raw_address.h"
+@@ -1550,30 +1554,93 @@ int32_t BluetoothHostServer::GetDeviceClass(const std::string &address, int32_t
+ 
+ int32_t BluetoothHostServer::GetDeviceUuids(const std::string &address, std::vector<std::string> &uuids)
+ {
+-    std::vector<bluetooth::Uuid> parcelUuids;
+     RawAddress addr(address);
+-    if (!IsBtEnabled()) {
+-        HILOGE("BT current state is not enabled");
++    bool btEnabled = IsBtEnabled();
++    bool bleEnabled = IsBleEnabled();
++    if (!btEnabled && !bleEnabled) {
++        HILOGE("BT and BLE are both disabled");
+         return BT_ERR_INVALID_STATE;
+     }
+ 
++    std::unordered_set<std::string> seen;
++    auto appendUuids = [&](const std::vector<bluetooth::Uuid> &src) {
++        for (const auto &u : src) {
++            std::string str = u.ToString();
++            if (!str.empty() && seen.insert(str).second) {
++                uuids.push_back(str);
++            }
++        }
++    };
++
+     auto classicService = IAdapterManager::GetInstance()->GetClassicAdapterInterface();
+-    if (classicService) {
+-        parcelUuids = classicService->GetDeviceUuids(addr);
++    if (btEnabled && classicService) {
++        appendUuids(classicService->GetDeviceUuids(addr));
+     }
+-    for (auto Uuid : parcelUuids) {
+-        uuids.push_back(Uuid.ToString());
++
++    auto bleService = IAdapterManager::GetInstance()->GetBleAdapterInterface();
++    if (bleEnabled && bleService) {
++        appendUuids(bleService->GetDeviceUuids(addr));
++    }
++
++    // If the device is already known/connected to HID Host (including HOGP over BLE), expose HID UUID (0x1812).
++    if (auto *hidService = static_cast<IProfileHidHost *>(
++            IProfileManager::GetInstance()->GetProfileService(PROFILE_NAME_HID_HOST))) {
++        std::vector<int> states = {
++            static_cast<int>(BTConnectState::CONNECTING),
++            static_cast<int>(BTConnectState::CONNECTED),
++        };
++        for (const auto &dev : hidService->GetDevicesByStates(states)) {
++            if (dev.GetAddress() == address) {
++                static const std::string kHidUuid = "00001812-0000-1000-8000-00805f9b34fb";
++                if (seen.insert(kHidUuid).second) {
++                    uuids.push_back(kHidUuid);
++                }
++                break;
++            }
++        }
+     }
+     return NO_ERROR;
+ }
+ 
+ int32_t BluetoothHostServer::GetConnectedBLEDevices(int32_t bleProfile, std::vector<std::string> &ConnectedDevices)
+ {
++    if (!IsBleEnabled()) {
++        HILOGE("BLE current state is not enabled");
++        return BT_ERR_INVALID_STATE;
++    }
++    if (bleProfile != static_cast<int32_t>(BleProfile::GATT) &&
++        bleProfile != static_cast<int32_t>(BleProfile::GATT_CLIENT) &&
++        bleProfile != static_cast<int32_t>(BleProfile::GATT_SERVER)) {
++        HILOGE("Unsupported bleProfile: %{public}d", bleProfile);
++        return BT_ERR_INVALID_PARAM;
++    }
++
++    auto *gattClient = static_cast<IProfileGattClient *>(
++        IProfileManager::GetInstance()->GetProfileService(PROFILE_NAME_GATT_CLIENT));
++    if (gattClient == nullptr) {
++        return NO_ERROR;
++    }
++
++    std::unordered_set<std::string> seen;
++    for (const auto &dev : gattClient->GetAllDevice()) {
++        if (dev.transport_ != GATT_TRANSPORT_TYPE_LE) {
++            continue;
++        }
++        std::string addr = dev.addr_.GetAddress();
++        if (!addr.empty() && seen.insert(addr).second) {
++            ConnectedDevices.push_back(addr);
++        }
++    }
+     return NO_ERROR;
+ }
+ 
+ int32_t BluetoothHostServer::GetLocalProfileUuids(std::vector<std::string> &uuids)
+ {
++    if (!IsBtEnabled() && !IsBleEnabled()) {
++        HILOGE("BT and BLE are both disabled");
++        return BT_ERR_INVALID_STATE;
++    }
++    IProfileManager::GetInstance()->GetProfileServicesSupportedUuids(uuids);
+     return NO_ERROR;
+ }
+ 
