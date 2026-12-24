@@ -1,5 +1,56 @@
+diff --git a/common/src/main/ets/utils/BluetoothUtils.ets b/common/src/main/ets/utils/BluetoothUtils.ets
+index 9e011fa2..6161c5cb 100644
+--- a/common/src/main/ets/utils/BluetoothUtils.ets
++++ b/common/src/main/ets/utils/BluetoothUtils.ets
+@@ -14,7 +14,7 @@
+  */
+ 
+ import bluetoothManager from '@ohos.enterprise.bluetoothManager';
+-import access from '@ohos.bluetooth';
++import access from '@ohos.bluetooth.access';
+ import { BusinessError } from '@ohos.base';
+ import { ResourceUtil } from './ResourceUtil';
+ import { LogUtil } from './LogUtil';
+diff --git a/feature/aboutdevice/src/main/ets/controller/StatusInfoController.ets b/feature/aboutdevice/src/main/ets/controller/StatusInfoController.ets
+index 250af561..d405f2ba 100644
+--- a/feature/aboutdevice/src/main/ets/controller/StatusInfoController.ets
++++ b/feature/aboutdevice/src/main/ets/controller/StatusInfoController.ets
+@@ -16,7 +16,6 @@
+ // import manager from '@hms.nearlink.manager';
+ import wifiManager from '@ohos.wifiManager';
+ import batteryInfo from '@ohos.batteryInfo';
+-import bluetoothManager from '@ohos.bluetoothManager';
+ import CommonEventManager from '@ohos.commonEventManager';
+ import access from '@ohos.bluetooth.access';
+ import systemDateTime from '@ohos.systemDateTime';
+@@ -325,7 +324,11 @@ export class BluetoothAddressController implements ComponentControl {
+   init(compParam: CompCtrlParam): void {
+     LogUtil.showInfo(this.tag, 'init');
+     this.compId = compParam?.compId;
+-    bluetoothManager.on('stateChange', this.onBluetoothStateChange);
++    try {
++      access.on('stateChange', this.onBluetoothStateChange);
++    } catch (err) {
++      LogUtil.showError(this.tag, `access.on stateChange failed: ${err?.message}`);
++    }
+     let state: boolean = BluetoothUtils.isBluetoothOn();
+     this.getBluetoothState(state);
+   }
+@@ -333,7 +336,11 @@ export class BluetoothAddressController implements ComponentControl {
+   destroy(): void {
+     LogUtil.showInfo(this.tag, 'on destroy');
+     let states: boolean = BluetoothUtils.isBluetoothOn();
+-    bluetoothManager.off('stateChange', this.onBluetoothStateChange);
++    try {
++      access.off('stateChange', this.onBluetoothStateChange);
++    } catch (err) {
++      LogUtil.showError(this.tag, `access.off stateChange failed: ${err?.message}`);
++    }
+     this.getBluetoothState(states);
+   }
+ 
 diff --git a/feature/bluetooth/src/main/ets/BluetoothAdapter.ets b/feature/bluetooth/src/main/ets/BluetoothAdapter.ets
-index 65ef034c..7b89cb30 100644
+index 65ef034c..7f54ec74 100644
 --- a/feature/bluetooth/src/main/ets/BluetoothAdapter.ets
 +++ b/feature/bluetooth/src/main/ets/BluetoothAdapter.ets
 @@ -17,7 +17,7 @@
@@ -11,37 +62,197 @@ index 65ef034c..7b89cb30 100644
  import a2dp from '@ohos.bluetooth.a2dp';
  import baseProfile from '@ohos.bluetooth.baseProfile';
  import connection from '@ohos.bluetooth.connection';
-@@ -1684,7 +1684,7 @@ BluetoothConnectListener {
+@@ -26,7 +26,6 @@ import hfp from '@ohos.bluetooth.hfp';
+ import hid from '@ohos.bluetooth.hid';
+ import map from '@ohos.bluetooth.map';
+ import pbap from '@ohos.bluetooth.pbap';
+-import bluetoothManager from '@ohos.bluetoothManager';
+ import CommonEvent from '@ohos.commonEvent';
+ import commonEventManager from '@ohos.commonEventManager';
+ import { DeviceNameUtil } from '@ohos/settings.common';
+@@ -369,8 +368,6 @@ export interface BluetoothConnectListener {
+ export class BluetoothProfile {
+   public lastState: ProfileConnectionState | null = null;
+   public listener: BluetoothProfileStateChangeListener;
+-  public profile?: bluetoothManager.A2dpSourceProfile | bluetoothManager.HandsFreeAudioGatewayProfile |
+-  bluetoothManager.HidHostProfile | bluetoothManager.PanProfile;
+   public tag: string = 'BluetoothProfile';
+   public connectionStrategyProfile: ConnectionProfile | null = null;
+ 
+@@ -378,22 +375,17 @@ export class BluetoothProfile {
+     this.listener = listener;
+     try {
+       if (BluetoothUtils.isBluetoothStateOn(BluetoothAdapter.getInstance().currentState)) {
+-        this.lastState = bluetoothManager.getProfileConnectionState(this.getProfileId());
++        this.lastState = connection.getProfileConnectionState(this.getProfileId());
+       }
+     } catch (err) {
+       LogUtil.error(`${TAG} getProfileConnectionState failed, err is code: ${err?.code} message: ${err?.message}`);
+     }
+-    try {
+-      this.profile = bluetoothManager.getProfileInstance(this.getProfileId());
+-    } catch (err) {
+-      LogUtil.error(`${TAG} getProfileInstance failed, err is code: ${err?.code} message: ${err?.message}`);
+-    }
+   }
+ 
+   setLastState(): void {
+     try {
+       LogUtil.info(`${TAG} get lastState profileId : ${this.getProfileId()}`);
+-      this.lastState = bluetoothManager.getProfileConnectionState(this.getProfileId());
++      this.lastState = connection.getProfileConnectionState(this.getProfileId());
+     } catch (err) {
+       LogUtil.error(`${TAG} getProfileConnectionState failed, err is code: ${err?.code} message: ${err?.message}`);
+     }
+@@ -448,8 +440,10 @@ export class BluetoothProfile {
+ 
+   connect(deviceId: string): boolean {
+     try {
+-      (this.profile as bluetoothManager.A2dpSourceProfile | bluetoothManager.HandsFreeAudioGatewayProfile |
+-      bluetoothManager.HidHostProfile)?.connect(deviceId);
++      if (!this.connectionStrategyProfile) {
++        this.initConnectionProfile();
++      }
++      this.connectionStrategyProfile?.connect(deviceId);
+       return true;
+     } catch (err) {
+       LogUtil.error(`${TAG} connect failed, err is code: ${err?.code} message: ${err?.message}`);
+@@ -459,10 +453,13 @@ export class BluetoothProfile {
+ 
+   disconnect(deviceId: string): boolean {
+     try {
+-      this.profile?.disconnect(deviceId);
++      if (!this.connectionStrategyProfile) {
++        this.initConnectionProfile();
++      }
++      this.connectionStrategyProfile?.disconnect(deviceId);
+       return true;
+     } catch (err) {
+-      LogUtil.error(`${TAG} connect failed, code: ${err?.code} message: ${err?.message}`);
++      LogUtil.error(`${TAG} disconnect failed, code: ${err?.code} message: ${err?.message}`);
+       return false;
+     }
+   }
+@@ -470,8 +467,11 @@ export class BluetoothProfile {
+   getDeviceState(deviceId: string): ProfileConnectionState {
+     let deviceState: ProfileConnectionState = ProfileConnectionState.STATE_DISCONNECTED;
+     try {
+-      if (this.profile) {
+-        deviceState = this.profile?.getDeviceState(deviceId);
++      if (!this.connectionStrategyProfile) {
++        this.initConnectionProfile();
++      }
++      if (this.connectionStrategyProfile) {
++        deviceState = this.connectionStrategyProfile.getConnectionState(deviceId);
+       }
+     } catch (err) {
+       LogUtil.error(`${TAG} getDeviceState failed, code: ${err?.code} message: ${err?.message}`);
+@@ -1684,7 +1684,12 @@ BluetoothConnectListener {
    getDeviceName(deviceId: string): string {
      let deviceName: string = BluetoothDevice.getDeviceName(deviceId) as string;
      if (!deviceName) {
 -      deviceName = bluetooth.getRemoteDeviceName(deviceId);
-+      deviceName = connection.getRemoteDeviceName(deviceId);
++      try {
++        deviceName = connection.getRemoteDeviceName(deviceId);
++      } catch (err) {
++        LogUtil.error(`${TAG} getRemoteDeviceName failed: code=${err?.code} msg=${err?.message}`);
++        deviceName = deviceId;
++      }
        LogUtil.info(`${TAG} getDeviceName deviceName: ${LogMaskUtil.getLogNickNameString(deviceName)} , deviceId: ${BluetoothUtils.getLogMAC(deviceId)}`);
      }
      return deviceName;
-@@ -1916,7 +1916,7 @@ BluetoothConnectListener {
+@@ -1916,7 +1921,19 @@ BluetoothConnectListener {
  
    public updateBondedDevices(): void {
      let bondedDevices: Map<string, BluetoothDevice> = new Map();
 -    let devices = bluetooth.getPairedDevices();
-+    let devices = connection.getPairedDevices();
++    if (!this.isBluetoothOn()) {
++      LogUtil.info(`${TAG} updateBondedDevices skipped because bluetooth is off`);
++      this.cachedBondedDevices = bondedDevices;
++      return;
++    }
++    let devices: Array<string> = [];
++    try {
++      devices = connection.getPairedDevices();
++    } catch (err) {
++      LogUtil.error(`${TAG} getPairedDevices failed: code=${err?.code} msg=${err?.message}`);
++      this.cachedBondedDevices = bondedDevices;
++      return;
++    }
      LogUtil.info(`${TAG} updateBondedDevices length : ${devices.length}`);
  
      for (let deviceId of devices) {
-@@ -1983,9 +1983,9 @@ BluetoothConnectListener {
+@@ -1982,32 +1999,37 @@ BluetoothConnectListener {
+   start(): void {
      LogUtil.info(`${TAG} start. isStart:${this.isStart}`);
      if (!this.isStart) {
-       this.isStart = true;
+-      this.isStart = true;
 -      this.currentState = bluetooth.getState();
-+      this.currentState = access.getState();
++      try {
++        this.currentState = access.getState();
++      } catch (error) {
++        LogUtil.error(`${TAG} start getState failed, ${error?.message}`);
++        this.currentState = access.BluetoothState.STATE_OFF;
++      }
        LogUtil.info(`${TAG} start,  currentState : ${this.currentState}`);
 -      bluetooth.on('stateChange', this.onBluetoothStateChange);
-+      access.on('stateChange', this.onBluetoothStateChange);
++      let stateRegistered = false;
++      try {
++        access.on('stateChange', this.onBluetoothStateChange);
++        stateRegistered = true;
++      } catch (error) {
++        LogUtil.error(`${TAG} on stateChange failed, ${error?.message}`);
++      }
        try {
          connection.on('bondStateChange', this.onBluetoothBondStateChange as Callback<connection.BondStateParam>);
        } catch (error) {
-@@ -2036,7 +2036,7 @@ BluetoothConnectListener {
+         LogUtil.error(`${TAG} on bondStateChange failed, ${error?.message}`);
+       }
+       this.profileManager.start(this);
+-      if (this.isBluetoothOn()) {
+-        // 初始化时如果蓝牙已开启，立即同步一次本机名称到蓝牙本地名称
+-        this.syncLocalNameWithDeviceName();
+-        this.setLocalProfileUuids();
+-      }
++      let discoveryRegistered = true;
+       if (!this.isPairBluetoothAdapter) {
+         LogUtil.info(`${TAG} is not pairDialog`);
+-        this.updateBondedDevices();
+         if (!this.isIgnoreDiscovery) {
++          discoveryRegistered = false;
+           try {
+             connection.on('discoveryResult', this.onBluetoothDeviceFind);
++            discoveryRegistered = true;
+           } catch (error) {
+             LogUtil.error(`${TAG} is discoveryResult error, ${error?.message}`);
+           }
+-
+-          this.updateAutoDiscovery();
+           this.discoveryStartedCommonEvent.registerCommonEvent();
+           this.discoveryFinishCommonEvent.registerCommonEvent();
+         }
+@@ -2016,6 +2038,20 @@ BluetoothConnectListener {
+       } else {
+         LogUtil.info(`${TAG} is pairDialog , pass setting discovery`);
+       }
++      this.isStart = stateRegistered && discoveryRegistered;
++      if (this.isBluetoothOn()) {
++        // 初始化时如果蓝牙已开启，立即同步一次本机名称到蓝牙本地名称
++        this.syncLocalNameWithDeviceName();
++        this.setLocalProfileUuids();
++        if (!this.isPairBluetoothAdapter) {
++          this.updateBondedDevices();
++          if (!this.isIgnoreDiscovery) {
++            this.updateAutoDiscovery();
++          }
++        }
++      } else if (!this.isPairBluetoothAdapter) {
++        this.cachedBondedDevices = new Map();
++      }
+     }
+   }
+ 
+@@ -2036,7 +2072,7 @@ BluetoothConnectListener {
    stop(): void {
      if (this.isStart) {
        LogUtil.info(`${TAG} stop`);
@@ -50,7 +261,7 @@ index 65ef034c..7b89cb30 100644
        try {
          connection.off('bondStateChange', this.onBluetoothBondStateChange as Callback<connection.BondStateParam>);
        } catch (error) {
-@@ -2189,9 +2189,9 @@ BluetoothConnectListener {
+@@ -2189,9 +2225,9 @@ BluetoothConnectListener {
          LogUtil.warn(`${TAG} syncLocalNameWithDeviceName, deviceName is empty`);
          return;
        }
@@ -62,7 +273,7 @@ index 65ef034c..7b89cb30 100644
          LogUtil.info(`${TAG} syncLocalNameWithDeviceName, setLocalName success. localName: ${localName}, deviceName: ${deviceName}`);
        } else {
          LogUtil.info(`${TAG} syncLocalNameWithDeviceName, localName already up to date`);
-@@ -2203,15 +2203,25 @@ BluetoothConnectListener {
+@@ -2203,15 +2239,25 @@ BluetoothConnectListener {
  
    startDiscovery(): void {
      LogUtil.info(`${TAG} startDiscovery`);
@@ -92,7 +303,7 @@ index 65ef034c..7b89cb30 100644
          this.updateAutoDiscovery(DELAY_DISCOVERY_STATE_RETRY_TIME);
        } else {
          LogUtil.error(`${TAG} try startBluetoothDiscovery failed`);
-@@ -2253,7 +2263,13 @@ BluetoothConnectListener {
+@@ -2253,7 +2299,13 @@ BluetoothConnectListener {
        return true;
      }
  
@@ -107,7 +318,7 @@ index 65ef034c..7b89cb30 100644
      LogUtil.info(`${TAG} stopBluetoothDiscovery, result : ${result}`);
      return true;
    }
-@@ -2375,7 +2391,7 @@ BluetoothConnectListener {
+@@ -2375,7 +2427,7 @@ BluetoothConnectListener {
        return;
      }
      try {
@@ -116,7 +327,7 @@ index 65ef034c..7b89cb30 100644
      } catch (error) {
        LogUtil.error(`${TAG} setDevicePairingConfirmation, error, error: ${error?.message}`);
      } finally {
-@@ -2771,7 +2787,7 @@ BluetoothProfileStateChangeListener {
+@@ -2771,7 +2823,7 @@ BluetoothProfileStateChangeListener {
      LogUtil.info(`${this.tag} onBluetoothProfileStateChange, profileId: ${profileId},state :${stateChangeParam.state}`);
      if (profileId === this.getProfileId()) {
        this.refreshFromOther = false;
@@ -125,7 +336,7 @@ index 65ef034c..7b89cb30 100644
      }
    }
  
-@@ -2813,7 +2829,7 @@ BluetoothProfileStateChangeListener {
+@@ -2813,7 +2865,7 @@ BluetoothProfileStateChangeListener {
      LogUtil.info(`${this.tag} updateStatus`);
      super.updateStatus();
      this.getProfileData();
@@ -134,7 +345,7 @@ index 65ef034c..7b89cb30 100644
      if (!this.device) {
        return;
      }
-@@ -3023,7 +3039,7 @@ BluetoothProfileStateChangeListener {
+@@ -3023,7 +3075,7 @@ BluetoothProfileStateChangeListener {
      this.reportStrategySwitchChangeEvent(isOn);
      let booleanValue = Boolean(isOn).valueOf();
      if (booleanValue === false) {
@@ -143,7 +354,7 @@ index 65ef034c..7b89cb30 100644
          this.getConnectionProfile()?.getConnectionState(this.device!.deviceId as string) ===
          ProfileConnectionState.STATE_DISCONNECTED) {
          LogUtil.info(`${this.tag} handleCheckedChange setCheck false , bluetooth is off or profile is not connected`);
-@@ -3092,7 +3108,7 @@ BluetoothProfileStateChangeListener {
+@@ -3092,7 +3144,7 @@ BluetoothProfileStateChangeListener {
          }
          if (this.device && passData.profileId !== this.getProfileId()) {
            this.setSummary($r('app.string.bt_connection_strategy_summary'));
@@ -152,7 +363,7 @@ index 65ef034c..7b89cb30 100644
              this.getConnectionProfile()?.getConnectionState(this.device!.deviceId as string));
          }
        }
-@@ -3115,7 +3131,7 @@ BluetoothProfileStateChangeListener {
+@@ -3115,7 +3167,7 @@ BluetoothProfileStateChangeListener {
                    this.device.addConnectionStatus(this.getProfileId(), isCheck ?
                      ConnectionStrategy.CONNECTION_STRATEGY_ALLOWED :
                      ConnectionStrategy.CONNECTION_STRATEGY_FORBIDDEN);
@@ -161,6 +372,510 @@ index 65ef034c..7b89cb30 100644
                      this.getConnectionProfile()?.getConnectionState(this.device!.deviceId as string));
                  }
                })
+diff --git a/feature/bluetooth/src/main/ets/controller/BluetoothPageController.ets b/feature/bluetooth/src/main/ets/controller/BluetoothPageController.ets
+index 90dba4e1..2a27c0ca 100644
+--- a/feature/bluetooth/src/main/ets/controller/BluetoothPageController.ets
++++ b/feature/bluetooth/src/main/ets/controller/BluetoothPageController.ets
+@@ -14,7 +14,7 @@
+  */
+ 
+ /* instrument ignore file */
+-import bluetooth from '@ohos.bluetooth';
++import connection from '@ohos.bluetooth.connection';
+ import {
+   CompCtrlParam,
+   ComponentControl,
+@@ -45,7 +45,7 @@ export class BluetoothPageController implements ComponentControl, BluetoothState
+     this.isPageShow = true;
+     this.registerDataChange();
+     if (BluetoothUtils.isBluetoothStateOn(BluetoothAdapter.getInstance().currentState)) {
+-      Utils.setBluetoothScanMode(bluetooth.ScanMode.SCAN_MODE_CONNECTABLE_GENERAL_DISCOVERABLE);
++      Utils.setBluetoothScanMode(connection.ScanMode.SCAN_MODE_CONNECTABLE_GENERAL_DISCOVERABLE);
+     }
+   }
+ 
+@@ -55,7 +55,7 @@ export class BluetoothPageController implements ComponentControl, BluetoothState
+     this.isPageShow = true;
+     BluetoothAdapter.getInstance().isBluetoothPageShow = this.isPageShow;
+     if (BluetoothUtils.isBluetoothStateOn(BluetoothAdapter.getInstance().currentState)) {
+-      Utils.setBluetoothScanMode(bluetooth.ScanMode.SCAN_MODE_CONNECTABLE_GENERAL_DISCOVERABLE);
++      Utils.setBluetoothScanMode(connection.ScanMode.SCAN_MODE_CONNECTABLE_GENERAL_DISCOVERABLE);
+       EventBus.getInstance().emit(`Setting.Bluetooth.SwitchGroup.footer.update`); // 刷新设备名称
+     }
+     BluetoothAdapter.getInstance().setAutoDiscovery(true);
+@@ -65,7 +65,7 @@ export class BluetoothPageController implements ComponentControl, BluetoothState
+     LogUtil.info(`${this.tag} onPageHide`);
+     this.isPageShow = false;
+     BluetoothAdapter.getInstance().isBluetoothPageShow = this.isPageShow;
+-    Utils.setBluetoothScanMode(bluetooth.ScanMode.SCAN_MODE_CONNECTABLE);
++    Utils.setBluetoothScanMode(connection.ScanMode.SCAN_MODE_CONNECTABLE);
+     BluetoothAdapter.getInstance().setAutoDiscovery(false);
+ 
+     // 循环扫描 30s=>2s停止=>30s
+@@ -104,13 +104,13 @@ export class BluetoothPageController implements ComponentControl, BluetoothState
+     LogUtil.info(`${this.tag} onBluetoothStateChange state: ${state}`);
+     if (BluetoothUtils.isBluetoothStateOn(state)) {
+       if (this.isPageShow) {
+-        Utils.setBluetoothScanMode(bluetooth.ScanMode.SCAN_MODE_CONNECTABLE_GENERAL_DISCOVERABLE);
++        Utils.setBluetoothScanMode(connection.ScanMode.SCAN_MODE_CONNECTABLE_GENERAL_DISCOVERABLE);
+       }
+       return;
+     }
+ 
+     if (BluetoothUtils.isBluetoothStateOff(state)) {
+-      Utils.setBluetoothScanMode(bluetooth.ScanMode.SCAN_MODE_CONNECTABLE);
++      Utils.setBluetoothScanMode(connection.ScanMode.SCAN_MODE_CONNECTABLE);
+     }
+   }
+ 
+diff --git a/feature/bluetooth/src/main/ets/controller/BondedDevice/BluetoothStrategySwitchMenuController.ets b/feature/bluetooth/src/main/ets/controller/BondedDevice/BluetoothStrategySwitchMenuController.ets
+index 249420d0..5e43735b 100644
+--- a/feature/bluetooth/src/main/ets/controller/BondedDevice/BluetoothStrategySwitchMenuController.ets
++++ b/feature/bluetooth/src/main/ets/controller/BondedDevice/BluetoothStrategySwitchMenuController.ets
+@@ -14,7 +14,7 @@
+  */
+ 
+ import constant from '@ohos.bluetooth.constant';
+-import bluetooth from '@ohos.bluetooth';
++import access from '@ohos.bluetooth.access';
+ import {
+   CompCtrlParam,
+   ComponentControl,
+@@ -100,7 +100,7 @@ export class BluetoothStrategySwitchMenuController implements ComponentControl,
+       }
+       if (this.device && profileId !== this.getProfileId()) {
+         this.setSummary($r('app.string.bt_connection_strategy_summary'));
+-        this.updateToggleStatus(bluetooth.getState(),
++        this.updateToggleStatus(access.getState(),
+           this.getConnectionProfile()?.getConnectionState(this.device!.deviceId as string));
+       }
+     }
+@@ -172,7 +172,7 @@ export class BluetoothStrategySwitchMenuController implements ComponentControl,
+     LogUtil.info(`${this.tag} onBluetoothProfileStateChange, profileId: ${profileId},state :${stateChangeParam.state}, this.getProfileId():${this.getProfileId()}`);
+     if (profileId === this.getProfileId()) {
+       this.refreshFromOther = false;
+-      this.updateToggleStatus(bluetooth.getState(), stateChangeParam.state);
++      this.updateToggleStatus(access.getState(), stateChangeParam.state);
+     }
+   }
+ 
+@@ -198,7 +198,7 @@ export class BluetoothStrategySwitchMenuController implements ComponentControl,
+   updateStatus(): void {
+     LogUtil.info(`${this.tag} updateStatus`);
+     this.getProfileData();
+-    let state: number = bluetooth.getState();
++    let state: number = access.getState();
+     if (!this.device) {
+       return;
+     }
+@@ -456,7 +456,7 @@ export class BluetoothStrategySwitchMenuController implements ComponentControl,
+     }
+     this.reportStrategySwitchChangeEvent(isOn);
+     if (!isOn) {
+-      if (BluetoothUtils.isBluetoothStateOff(bluetooth.getState()) ||
++      if (BluetoothUtils.isBluetoothStateOff(access.getState()) ||
+         this.getConnectionProfile()?.getConnectionState(this.device!.deviceId as string) ===
+           ProfileConnectionState.STATE_DISCONNECTED) {
+         LogUtil.info(`${this.tag} handleCheckedChange setCheck false , bluetooth is off or profile is not connected`);
+@@ -542,7 +542,7 @@ export class BluetoothStrategySwitchMenuController implements ComponentControl,
+     if (this.device) {
+       this.device.addConnectionStatus(this.getProfileId(),
+         isCheck ? ConnectionStrategy.CONNECTION_STRATEGY_ALLOWED : ConnectionStrategy.CONNECTION_STRATEGY_FORBIDDEN);
+-      this.updateToggleStatus(bluetooth.getState(),
++      this.updateToggleStatus(access.getState(),
+         this.getConnectionProfile()?.getConnectionState(this.device!.deviceId as string));
+     }
+   }
+diff --git a/feature/bluetooth/src/main/ets/controller/BondedDevice/UnpairButtonController.ets b/feature/bluetooth/src/main/ets/controller/BondedDevice/UnpairButtonController.ets
+index ddb06250..3d286c61 100644
+--- a/feature/bluetooth/src/main/ets/controller/BondedDevice/UnpairButtonController.ets
++++ b/feature/bluetooth/src/main/ets/controller/BondedDevice/UnpairButtonController.ets
+@@ -13,7 +13,7 @@
+  * limitations under the License.
+  */
+ 
+-import bluetooth from '@ohos.bluetooth';
++import connection from '@ohos.bluetooth.connection';
+ import {
+   CompCtrlParam,
+   ComponentControl,
+@@ -59,8 +59,11 @@ export class UnpairButtonController implements ComponentControl {
+     }
+     let disconnectResult: boolean = BluetoothAdapter.getInstance().disconnectDevice(this.deviceId as string);
+     LogUtil.info(`${this.tag} disconnectResult : ${disconnectResult}`);
+-    let cancelPairedResult: boolean = bluetooth.cancelPairedDevice(this.deviceId as string);
+-    LogUtil.info(`${this.tag} cancelPairedDevice result : ${cancelPairedResult}`);
++    connection.cancelPairedDevice(this.deviceId as string).then(() => {
++      LogUtil.info(`${this.tag} cancelPairedDevice succeeded`);
++    }).catch((err: Error) => {
++      LogUtil.error(`${this.tag} cancelPairedDevice failed: ${err?.message}`);
++    });
+     PageRouter.pop('Setting');
+   }
+ }
+\ No newline at end of file
+diff --git a/feature/bluetooth/src/main/ets/controller/OppBluetoothPageController.ets b/feature/bluetooth/src/main/ets/controller/OppBluetoothPageController.ets
+index a42da3c1..f5095b91 100644
+--- a/feature/bluetooth/src/main/ets/controller/OppBluetoothPageController.ets
++++ b/feature/bluetooth/src/main/ets/controller/OppBluetoothPageController.ets
+@@ -15,7 +15,7 @@
+ 
+ /* instrument ignore file */
+ import { UIExtensionContentSession } from '@kit.AbilityKit';
+-import bluetooth from '@ohos.bluetooth';
++import connection from '@ohos.bluetooth.connection';
+ import {
+   CompCtrlParam,
+   ComponentControl
+@@ -63,7 +63,7 @@ export class OppBluetoothPageController implements ComponentControl, BluetoothSt
+     this.isPageShow = true;
+     this.registerDataChange();
+     if (BluetoothUtils.isBluetoothStateOn(BluetoothAdapter.getInstance().currentState)) {
+-      Utils.setBluetoothScanMode(bluetooth.ScanMode.SCAN_MODE_CONNECTABLE_GENERAL_DISCOVERABLE);
++      Utils.setBluetoothScanMode(connection.ScanMode.SCAN_MODE_CONNECTABLE_GENERAL_DISCOVERABLE);
+     }
+     this.setCloseIcon();
+     this.setBackIcon();
+@@ -127,7 +127,7 @@ export class OppBluetoothPageController implements ComponentControl, BluetoothSt
+     this.isPageShow = true;
+     BluetoothAdapter.getInstance().isBluetoothPageShow = this.isPageShow;
+     if (BluetoothUtils.isBluetoothStateOn(BluetoothAdapter.getInstance().currentState)) {
+-      Utils.setBluetoothScanMode(bluetooth.ScanMode.SCAN_MODE_CONNECTABLE_GENERAL_DISCOVERABLE);
++      Utils.setBluetoothScanMode(connection.ScanMode.SCAN_MODE_CONNECTABLE_GENERAL_DISCOVERABLE);
+       EventBus.getInstance().emit(`Setting.Bluetooth.SwitchGroup.footer.update`); // 刷新设备名称
+     }
+     BluetoothAdapter.getInstance().setAutoDiscovery(true);
+@@ -137,7 +137,7 @@ export class OppBluetoothPageController implements ComponentControl, BluetoothSt
+     LogUtil.info(`${this.tag} onPageHide`);
+     this.isPageShow = false;
+     BluetoothAdapter.getInstance().isBluetoothPageShow = this.isPageShow;
+-    Utils.setBluetoothScanMode(bluetooth.ScanMode.SCAN_MODE_CONNECTABLE);
++    Utils.setBluetoothScanMode(connection.ScanMode.SCAN_MODE_CONNECTABLE);
+     BluetoothAdapter.getInstance().setAutoDiscovery(false);
+   }
+ 
+@@ -161,13 +161,13 @@ export class OppBluetoothPageController implements ComponentControl, BluetoothSt
+     LogUtil.info(`${this.tag} onBluetoothStateChange state: ${state}`);
+     if (BluetoothUtils.isBluetoothStateOn(state)) {
+       if (this.isPageShow) {
+-        Utils.setBluetoothScanMode(bluetooth.ScanMode.SCAN_MODE_CONNECTABLE_GENERAL_DISCOVERABLE);
++        Utils.setBluetoothScanMode(connection.ScanMode.SCAN_MODE_CONNECTABLE_GENERAL_DISCOVERABLE);
+       }
+       return;
+     }
+ 
+     if (BluetoothUtils.isBluetoothStateOff(state)) {
+-      Utils.setBluetoothScanMode(bluetooth.ScanMode.SCAN_MODE_CONNECTABLE);
++      Utils.setBluetoothScanMode(connection.ScanMode.SCAN_MODE_CONNECTABLE);
+     }
+   }
+ 
+diff --git a/feature/bluetooth/src/main/ets/model/BluetoothModel.ets b/feature/bluetooth/src/main/ets/model/BluetoothModel.ets
+index c831edf7..3b4c762e 100644
+--- a/feature/bluetooth/src/main/ets/model/BluetoothModel.ets
++++ b/feature/bluetooth/src/main/ets/model/BluetoothModel.ets
+@@ -14,7 +14,6 @@
+  */
+ 
+ import { BusinessError } from '@ohos.base';
+-import bluetooth from '@ohos.bluetooth';
+ import a2dp from '@ohos.bluetooth.a2dp';
+ import lazy { default as connection } from '@ohos.bluetooth.connection';
+ import constant from '@ohos.bluetooth.constant';
+@@ -388,13 +387,19 @@ export class BluetoothDevice {
+       LogUtil.info(`${TAG} the device do not support the specific profile, or the deviceType is ${this.deviceType}`);
+       return;
+     }
+-    let deviceClass = bluetooth.getRemoteDeviceClass(this.deviceId);
++    let deviceClass: connection.DeviceClass | undefined;
++    try {
++      deviceClass = connection.getRemoteDeviceClass(this.deviceId);
++    } catch (err) {
++      LogUtil.error(`${TAG} getRemoteDeviceClass failed: code=${err?.code} msg=${err?.message}`);
++      return;
++    }
+     LogUtil.info(`${TAG} the deviceClass is ${deviceClass?.majorClass}`);
+     if (!deviceClass || !deviceClass.majorClass) {
+       return;
+     }
+ 
+-    if (deviceClass.majorClass === bluetooth.MajorClass.MAJOR_UNCATEGORIZED) {
++    if (deviceClass.majorClass === constant.MajorClass.MAJOR_UNCATEGORIZED) {
+       LogUtil.info(`${TAG} the major class of the device is uncategorized, and it supports the profile`);
+       this.deviceType = DeviceType.HEADPHONE;
+     }
+@@ -512,7 +517,12 @@ export class BluetoothDevice {
+       LogUtil.error(`${TAG} getDeviceName empty param`);
+       return null;
+     }
+-    let name: string = bluetooth.getRemoteDeviceName(deviceId);
++    let name: string = '';
++    try {
++      name = connection.getRemoteDeviceName(deviceId);
++    } catch (err) {
++      LogUtil.error(`${TAG} getRemoteDeviceName failed: code=${err?.code} msg=${err?.message}`);
++    }
+     LogUtil.info(`${TAG} getDeviceName from getRemoteDeviceName. deviceId:${BluetoothUtils.getLogMAC(deviceId)} name:${LogMaskUtil.getLogNickNameString(name)}`);
+     if (!name) {
+       let device: BluetoothDevice = BluetoothAdapter.getInstance().cachedManager.findDevice(deviceId);
+@@ -536,7 +546,13 @@ export class BluetoothDevice {
+       LogUtil.error(`${TAG} getDeviceSpecificType empty param`);
+       return DeviceType.BLUETOOTH;
+     }
+-    let deviceClass = bluetooth.getRemoteDeviceClass(deviceId);
++    let deviceClass: connection.DeviceClass | undefined;
++    try {
++      deviceClass = connection.getRemoteDeviceClass(deviceId);
++    } catch (err) {
++      LogUtil.error(`${TAG} getRemoteDeviceClass failed: code=${err?.code} msg=${err?.message}`);
++      return DeviceType.BLUETOOTH;
++    }
+     if (!deviceClass || !deviceClass.majorClass) {
+       return DeviceType.BLUETOOTH;
+     }
+@@ -544,52 +560,52 @@ export class BluetoothDevice {
+       LogUtil.info(`${TAG} getDeviceSpecificType. deviceId:${BluetoothUtils.getLogMAC(deviceId)} majorClass:${deviceClass.majorClass} majorMinorClass:${deviceClass.majorMinorClass}`);
+     }
+     switch (deviceClass.majorClass) {
+-      case bluetooth.MajorClass.MAJOR_COMPUTER:
+-      case bluetooth.MajorClass.MAJOR_PERIPHERAL:
+-      case bluetooth.MajorClass.MAJOR_WEARABLE:
+-      case bluetooth.MajorClass.MAJOR_IMAGING:
++      case constant.MajorClass.MAJOR_COMPUTER:
++      case constant.MajorClass.MAJOR_PERIPHERAL:
++      case constant.MajorClass.MAJOR_WEARABLE:
++      case constant.MajorClass.MAJOR_IMAGING:
+         return BluetoothDevice.getHidClass(deviceClass);
+-      case bluetooth.MajorClass.MAJOR_AUDIO_VIDEO:
++      case constant.MajorClass.MAJOR_AUDIO_VIDEO:
+         return BluetoothDevice.getAudioMajorMinorClass(deviceClass);
+-      case bluetooth.MajorClass.MAJOR_PHONE:
++      case constant.MajorClass.MAJOR_PHONE:
+         return DeviceType.PHONE;
+       default:
+         return DeviceType.BLUETOOTH;
+     }
+   }
+ 
+-  static getAudioMajorMinorClass(deviceClass: bluetooth.DeviceClass): DeviceType {
++  static getAudioMajorMinorClass(deviceClass: connection.DeviceClass): DeviceType {
+     if (!deviceClass) {
+       return DeviceType.HEADPHONE;
+     }
+ 
+     switch (deviceClass.majorMinorClass) {
+-      case bluetooth.MajorMinorClass.AUDIO_VIDEO_LOUDSPEAKER:
++      case constant.MajorMinorClass.AUDIO_VIDEO_LOUDSPEAKER:
+         return DeviceType.SPEAKER;
+       default:
+         return DeviceType.HEADPHONE;
+     }
+   }
+ 
+-  static getHidClass(deviceClass: bluetooth.DeviceClass): number {
++  static getHidClass(deviceClass: connection.DeviceClass): number {
+     if (!deviceClass) {
+       return DeviceType.BLUETOOTH;
+     }
+     switch (deviceClass.majorMinorClass) {
+-      case bluetooth.MajorMinorClass.PERIPHERAL_KEYBOARD:
+-      case bluetooth.MajorMinorClass.PERIPHERAL_KEYBOARD_POINTING:
++      case constant.MajorMinorClass.PERIPHERAL_KEYBOARD:
++      case constant.MajorMinorClass.PERIPHERAL_KEYBOARD_POINTING:
+         return DeviceType.KEYBOARD;
+-      case bluetooth.MajorMinorClass.PERIPHERAL_POINTING_DEVICE:
++      case constant.MajorMinorClass.PERIPHERAL_POINTING_DEVICE:
+         return DeviceType.MOUSE;
+-      case bluetooth.MajorMinorClass.PERIPHERAL_DIGITAL_PEN:
++      case constant.MajorMinorClass.PERIPHERAL_DIGITAL_PEN:
+         return DeviceType.PEN;
+-      case bluetooth.MajorMinorClass.WEARABLE_WRIST_WATCH:
++      case constant.MajorMinorClass.WEARABLE_WRIST_WATCH:
+         return DeviceType.WATCH;
+-      case bluetooth.MajorMinorClass.COMPUTER_TABLET:
++      case constant.MajorMinorClass.COMPUTER_TABLET:
+         return DeviceType.TABLET;
+-      case bluetooth.MajorMinorClass.COMPUTER_LAPTOP:
++      case constant.MajorMinorClass.COMPUTER_LAPTOP:
+         return DeviceType.COMPUTER;
+-      case bluetooth.MajorMinorClass.IMAGING_PRINTER:
++      case constant.MajorMinorClass.IMAGING_PRINTER:
+         return DeviceType.PRINTER;
+       default:
+         return DeviceType.BLUETOOTH;
+diff --git a/feature/bluetooth/src/main/ets/model/PcModeBluetoothViewModel.ets b/feature/bluetooth/src/main/ets/model/PcModeBluetoothViewModel.ets
+index 06c383c5..48cd84dc 100644
+--- a/feature/bluetooth/src/main/ets/model/PcModeBluetoothViewModel.ets
++++ b/feature/bluetooth/src/main/ets/model/PcModeBluetoothViewModel.ets
+@@ -14,9 +14,12 @@
+  */
+ 
+ /* instrument ignore file */
+-import bluetooth from '@ohos.bluetooth';
+-import bluetoothManager from '@ohos.bluetoothManager';
++import access from '@ohos.bluetooth.access';
++import a2dp from '@ohos.bluetooth.a2dp';
++import baseProfile from '@ohos.bluetooth.baseProfile';
+ import connection from '@ohos.bluetooth.connection';
++import hfp from '@ohos.bluetooth.hfp';
++import hid from '@ohos.bluetooth.hid';
+ import { BluetoothUtils } from '@ohos/settings.common/src/main/ets/utils/BluetoothUtils';
+ import { LogUtil } from '@ohos/settings.common/src/main/ets/utils/LogUtil';
+ import { BlueToothState } from '../constants/BluetoothConstants';
+@@ -34,8 +37,7 @@ const PROFILE_ID_LIST: ProfileId[] = [
+   ProfileId.PROFILE_HANDS_FREE_AUDIO_GATEWAY,
+   ProfileId.PROFILE_HID_HOST
+ ];
+-type Profile = bluetoothManager.A2dpSourceProfile | bluetoothManager.HandsFreeAudioGatewayProfile |
+-bluetoothManager.HidHostProfile | bluetoothManager.PanProfile;
++type Profile = a2dp.A2dpSourceProfile | hfp.HandsFreeAudioGatewayProfile | hid.HidHostProfile;
+ 
+ class PcModeBlueToothViewModel {
+   /**
+@@ -59,16 +61,28 @@ class PcModeBlueToothViewModel {
+ 
+   constructor() {
+     // 初始化状态栏蓝牙图标
+-    let profile: Profile;
+     LogUtil.info(`${TAG} regisiter onBluetoothStateChange`);
+-    bluetooth.on('stateChange', this.onBluetoothStateChange);
++    try {
++      access.on('stateChange', this.onBluetoothStateChange);
++    } catch (err) {
++      LogUtil.error(`${TAG} access.on stateChange error, code is ${err?.code}`);
++    }
+     PROFILE_ID_LIST.forEach(profileId => {
+       try {
+-        profile = bluetoothManager.getProfileInstance(profileId);
+-        LogUtil.info(`${TAG} getProfileInstance , ProfileId : ${profileId}`);
++        let profile: Profile | undefined;
++        if (profileId === ProfileId.PROFILE_A2DP_SOURCE) {
++          profile = a2dp.createA2dpSrcProfile();
++        } else if (profileId === ProfileId.PROFILE_HANDS_FREE_AUDIO_GATEWAY) {
++          profile = hfp.createHfpAgProfile();
++        } else if (profileId === ProfileId.PROFILE_HID_HOST) {
++          profile = hid.createHidHostProfile();
++        }
++        LogUtil.info(`${TAG} createProfile , ProfileId : ${profileId}`);
+         profile?.on('connectionStateChange', this.onProfileStateChange);
+         LogUtil.info(`${TAG} create connectionStateChange`);
+-        this.profileList.push(profile);
++        if (profile) {
++          this.profileList.push(profile);
++        }
+       } catch (err) {
+         LogUtil.error(`${TAG} error, BusinessError code is ${err?.code}`);
+       }
+@@ -131,7 +145,7 @@ class PcModeBlueToothViewModel {
+     })
+   }
+ 
+-  private onProfileStateChange = (state: bluetoothManager.StateChangeParam): void => {
++  private onProfileStateChange = (state: baseProfile.StateChangeParam): void => {
+     LogUtil.info(`${TAG} onProfileStateChange.`);
+     let iconState: BlueToothState | undefined = undefined;
+     if (!BluetoothUtils.isBluetoothStateOn(BluetoothUtils.getCurrentBluetoothState())) {
+@@ -143,7 +157,7 @@ class PcModeBlueToothViewModel {
+       LogUtil.info(`${TAG} getProfileConnectionState.}`);
+       if (status === ProfileConnectionState.STATE_CONNECTED) {
+         iconState = BlueToothState.CONNECTED;
+-      } else if (BluetoothUtils.getCurrentBluetoothState() === bluetooth.BluetoothState.STATE_ON) {
++      } else if (BluetoothUtils.getCurrentBluetoothState() === access.BluetoothState.STATE_ON) {
+         iconState = BlueToothState.ON;
+       }
+     } catch (businessError) {
+diff --git a/feature/bluetooth/src/main/ets/utils/BluetoothPairOnlyUtil.ets b/feature/bluetooth/src/main/ets/utils/BluetoothPairOnlyUtil.ets
+index fbfd14b4..0b5a9968 100644
+--- a/feature/bluetooth/src/main/ets/utils/BluetoothPairOnlyUtil.ets
++++ b/feature/bluetooth/src/main/ets/utils/BluetoothPairOnlyUtil.ets
+@@ -13,7 +13,8 @@
+  * limitations under the License.
+  */
+ 
+-import bluetooth from '@ohos.bluetooth';
++import connection from '@ohos.bluetooth.connection';
++import constant from '@ohos.bluetooth.constant';
+ import { LogUtil } from '@ohos/settings.common/src/main/ets/utils/LogUtil';
+ import { BluetoothUtils } from '@ohos/settings.common/src/main/ets/utils/BluetoothUtils';
+ 
+@@ -31,16 +32,22 @@ export function isPeerTerminalDevice(deviceId: string): boolean {
+   if (!deviceId) {
+     return false;
+   }
+-  const deviceClass = bluetooth.getRemoteDeviceClass(deviceId);
++  let deviceClass: connection.DeviceClass | undefined;
++  try {
++    deviceClass = connection.getRemoteDeviceClass(deviceId);
++  } catch (err) {
++    LogUtil.error(`BluetoothPairOnlyUtil getRemoteDeviceClass failed: code=${err?.code} msg=${err?.message}`);
++    return false;
++  }
+   if (!deviceClass || !deviceClass.majorClass) {
+     return false;
+   }
+   switch (deviceClass.majorClass) {
+-    case bluetooth.MajorClass.MAJOR_PHONE:
+-    case bluetooth.MajorClass.MAJOR_COMPUTER:
++    case constant.MajorClass.MAJOR_PHONE:
++    case constant.MajorClass.MAJOR_COMPUTER:
+       return true;
+     default:
+-      if (deviceClass.majorMinorClass === bluetooth.MajorMinorClass.COMPUTER_TABLET) {
++      if (deviceClass.majorMinorClass === constant.MajorMinorClass.COMPUTER_TABLET) {
+         return true;
+       }
+       return false;
+diff --git a/product/phone/src/main/ets/Setting/Accessibility/controller/UnpairButtonController.ets b/product/phone/src/main/ets/Setting/Accessibility/controller/UnpairButtonController.ets
+index 1de69c18..c9d0180d 100644
+--- a/product/phone/src/main/ets/Setting/Accessibility/controller/UnpairButtonController.ets
++++ b/product/phone/src/main/ets/Setting/Accessibility/controller/UnpairButtonController.ets
+@@ -13,7 +13,7 @@
+  * limitations under the License.
+  */
+ 
+-import bluetooth from '@ohos.bluetooth';
++import connection from '@ohos.bluetooth.connection';
+ import {
+   CompCtrlParam,
+   ComponentControl,
+@@ -60,15 +60,21 @@ export class UnpairButtonController implements ComponentControl {
+     if (!CheckEmptyUtils.checkStrIsEmpty(this.deviceId)) {
+       let disconnectResult: boolean = BluetoothAdapter.getInstance().disconnectDevice(this.deviceId as string);
+       LogUtil.info(`${this.tag} disconnectResult : ${disconnectResult}`);
+-      let cancelPairedResult: boolean = bluetooth.cancelPairedDevice(this.deviceId as string);
+-      LogUtil.info(`${this.tag} cancelPairedDevice result : ${cancelPairedResult}`);
++      connection.cancelPairedDevice(this.deviceId as string).then(() => {
++        LogUtil.info(`${this.tag} cancelPairedDevice succeeded`);
++      }).catch((err: Error) => {
++        LogUtil.error(`${this.tag} cancelPairedDevice failed: ${err?.message}`);
++      });
+     }
+ 
+     if (!CheckEmptyUtils.checkStrIsEmpty(this.subDeviceId)) {
+       let disconnectResult: boolean = BluetoothAdapter.getInstance().disconnectDevice(this.subDeviceId as string);
+       LogUtil.info(`${this.tag} subdevice disconnectResult : ${disconnectResult}`);
+-      let cancelPairedResult: boolean = bluetooth.cancelPairedDevice(this.subDeviceId as string);
+-      LogUtil.info(`${this.tag} subdevice cancelPairedDevice result : ${cancelPairedResult}`);
++      connection.cancelPairedDevice(this.subDeviceId as string).then(() => {
++        LogUtil.info(`${this.tag} subdevice cancelPairedDevice succeeded`);
++      }).catch((err: Error) => {
++        LogUtil.error(`${this.tag} subdevice cancelPairedDevice failed: ${err?.message}`);
++      });
+     }
+     HiSysEventUtil.reportDefaultBehaviorEventByUE(HiSysAccessibilityEventGroup.ENTER_UPPAIR_HEARING_AID);
+     PageRouter.pop('Setting');
+diff --git a/product/phone/src/main/ets/Setting/Accessibility/utils/AccessibilityCommonModel.ets b/product/phone/src/main/ets/Setting/Accessibility/utils/AccessibilityCommonModel.ets
+index 83f75396..117a193e 100644
+--- a/product/phone/src/main/ets/Setting/Accessibility/utils/AccessibilityCommonModel.ets
++++ b/product/phone/src/main/ets/Setting/Accessibility/utils/AccessibilityCommonModel.ets
+@@ -14,7 +14,6 @@
+  */
+ 
+ /* instrument ignore file */
+-import bluetooth from '@ohos.bluetooth';
+ // import hearingAid from '@hms.bluetooth.hearingAid';
+ import systemParameterEnhance from '@ohos.systemParameterEnhance';
+ import config from '@ohos.accessibility.config';
 diff --git a/product/phone/src/main/ets/pages/datetime/controller/TimeZoneMenuController.ets b/product/phone/src/main/ets/pages/datetime/controller/TimeZoneMenuController.ets
 index e1e75dcd..edd904a4 100644
 --- a/product/phone/src/main/ets/pages/datetime/controller/TimeZoneMenuController.ets

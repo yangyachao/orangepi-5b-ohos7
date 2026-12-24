@@ -565,3 +565,25 @@ sudo "$FLASH" RD                          # 自动复位重启
 - `system.img`（含 1:1 `800×800` 正向旋转 `bootpic.zip`）：`64d5128eb9fdc7806d02695ea5fb91af377426f986f63add54becfc72586f02d`
 - `vendor.img`：`6ebdcb129ede4f0ef1cea0019b79e3dcefd072000311b82b49fdc85244861265`
 - `chip_prod.img`：`5eb651a6efc641b8cb2ea9830721019d1282a305a47c2265b48b67d3277015c6`
+
+---
+
+## 17. 2026-12-24 复审缺口全闭环与 `.20-lcd2` 发布镜像
+
+针对 `.19-lcd2` 复审发现的 5 项缺口及最新桌面修复（`461db09` / `6f6fd34`），已完成源码修复、重编签名、成品镜像反查与真机回归：
+
+1. **设置蓝牙清旧与关机进页容错**（`patches/04_apps_ui/applications_standard_settings.patch` + `prebuilt/hap/Settings.hap`）：
+   - `BluetoothAdapter.ets` `start()` 调整顺序与异常隔离（先完成 `stateChange`/`discoveryResult` 监听注册并按结果置 `isStart`，仅蓝牙开启时查询配对与自动扫描），`updateBondedDevices()` 捕获 `connection.getPairedDevices()` 异常；
+   - 清理设置模块全部 11 处残留 `@ohos.bluetooth` / `@ohos.bluetoothManager` 调用（非测试源码 0 残留），同步保留修复后的关于本机横幅 `video_bg.png`；实机验证关蓝牙冷启进设置再开蓝牙搜索正常、0 崩溃。
+2. **蓝牙底层服务状态与角色精确过滤**（`patches/03_drivers_hal/foundation_communication_bluetooth_service.patch`，重编 `libbluetooth_server.z.so` + `libbtservice.z.so`）：
+   - `GattConnectionManager::GetDevices()` 透传 `role_`；`GetConnectedBLEDevices()` 严格过滤 `GATT_TRANSPORT_TYPE_LE` + `BTConnectState::CONNECTED`，按 `GATT_CLIENT`/`GATT_SERVER`/`GATT` 区分角色，服务不可用返回 `BT_ERR_PROFILE_DISABLED`；`GetDeviceUuids()` 按 BLE/Classic 配对类型区分补齐 `0x1812`（HOGP）与 `0x1124`（Classic HID）。
+3. **经典 WMS `windowStatusChange` 状态去重**（`patches/02_system/foundation_window_window_manager.patch`，重编 `libwm.z.so`）：
+   - 移除 `WindowImpl::UpdateMode()` 中重复的显式触发，在 `NotifyWindowStatusChange()` 增加 `lastWindowStatus_` 去重。
+4. **图库双句柄异常隔离与签名入镜像**（`patches/04_apps_ui/applications_standard_photos.patch` + `applications_standard_hap_build.patch` + `prebuilt/hap/Photos.hap`）：
+   - `OperationImpl.copy()` `finally` 块内 `source.close` 与 `target.close` 各自独立 `try/catch`；重编签名 `Photos.hap` 并纳入 `tablet.sha256` 与 `BUILD.gn`。
+5. **飞行模式失败状态回滚**（`patches/04_apps_ui/applications_standard_systemui.patch` + `prebuilt/hap/SystemUI-{DropdownPanel,StatusBar}.hap`）：
+   - `airplaneComponent.ets` 切换 Wi-Fi 失败时回滚 `flyModelStatus`。
+6. **`.20-lcd2` 发布镜像（`opi5b.20261224.20-lcd2`）与解包反查**：
+   - `opi5b-ohos7-lcd2-20261224.20.update.img`（3.8 GB，12/12 分区反解 SHA-256 一致）：`e2cde857c667269616c2152a6c6aa1bbb32ab8e477a3d175335ca3481c0cd8ee`
+   - `system.img`（2.0 GB）：`2802ec5cdd330b870a249d0c7677dc9c14c1b6a2a18205a836f9f9cfb1ede33a`
+   - 直接从 `system.img` 提取 `Settings.hap`、`Photos.hap`、`SystemUI-*.hap`、`Launcher.hap` 及 `libbluetooth_server.z.so` / `libbtservice.z.so` / `libwm.z.so`，全部验签通过、字节码与符号核验无旧接口残留。

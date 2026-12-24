@@ -1,5 +1,5 @@
 diff --git a/common/src/main/ets/default/model/browser/photo/OperationImpl.ets b/common/src/main/ets/default/model/browser/photo/OperationImpl.ets
-index afab4ce2..a7ed7e7e 100644
+index afab4ce2..ea64bfee 100644
 --- a/common/src/main/ets/default/model/browser/photo/OperationImpl.ets
 +++ b/common/src/main/ets/default/model/browser/photo/OperationImpl.ets
 @@ -17,7 +17,7 @@ import type { BrowserOperationInterface, CreateParam } from '../../../interface/
@@ -11,7 +11,7 @@ index afab4ce2..a7ed7e7e 100644
  import lazy { AlbumDefine } from '../AlbumDefine';
  import type common from '@ohos.app.ability.common';
  import type { PhotoAsset } from '../../../access/PhotoAccessHelperAccess';
-@@ -95,24 +95,30 @@ export class OperationImpl implements BrowserOperationInterface {
+@@ -95,24 +95,38 @@ export class OperationImpl implements BrowserOperationInterface {
    public async copy(source: PhotoAsset, target: PhotoAsset): Promise<void> {
      Log.info(TAG, `copy start: src:${source.uri} target: ${target.uri}`);
  
@@ -48,17 +48,25 @@ index afab4ce2..a7ed7e7e 100644
 +    } finally {
 +      if (fd > 0) {
 +        Log.info(TAG, `[fd flag] copy close fd: ${fd}`);
-+        await source.close(fd);
++        try {
++          await source.close(fd);
++        } catch (closeErr) {
++          Log.error(TAG, `[fd flag] copy close fd failed: ${closeErr?.message}`);
++        }
 +      }
 +      if (targetFd > 0) {
 +        Log.info(TAG, `[fd flag] copy close targetFd: ${targetFd}`);
-+        await target.close(targetFd);
++        try {
++          await target.close(targetFd);
++        } catch (closeErr) {
++          Log.error(TAG, `[fd flag] copy close targetFd failed: ${closeErr?.message}`);
++        }
 +      }
 +    }
  
      Log.debug(TAG, 'copy end');
    }
-@@ -151,48 +157,33 @@ export class OperationImpl implements BrowserOperationInterface {
+@@ -151,48 +165,33 @@ export class OperationImpl implements BrowserOperationInterface {
  
    public async readAndWriteData(srcFd: number, targetFd: number): Promise<void> {
      Log.debug(TAG, 'readAndWriteData start!');

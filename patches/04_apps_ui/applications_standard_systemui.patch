@@ -46,7 +46,7 @@ index 2cb62d4..d02294e 100644
  
  export default sWindowManager;
 diff --git a/features/airplanecomponent/src/main/ets/default/pages/airplaneComponent.ets b/features/airplanecomponent/src/main/ets/default/pages/airplaneComponent.ets
-index c161894..0767ed6 100644
+index c161894..05ae3e2 100644
 --- a/features/airplanecomponent/src/main/ets/default/pages/airplaneComponent.ets
 +++ b/features/airplanecomponent/src/main/ets/default/pages/airplaneComponent.ets
 @@ -13,7 +13,7 @@
@@ -58,7 +58,7 @@ index c161894..0767ed6 100644
  import Log from '../../../../../../../common/src/main/ets/default/Log';
  import iconTitleBase from '../../../../../../../common/src/main/ets/template/iconTitleBase';
  
-@@ -34,27 +34,31 @@ struct airplaneComponent {
+@@ -34,27 +34,34 @@ struct airplaneComponent {
  
  /*  when flyModelStatus == true, so airplane is opening,
   *  use variable mWifiOriginalStatus to record WLAN current status
@@ -70,7 +70,9 @@ index c161894..0767ed6 100644
   */
    mClickEvent() {
 -    this.flyModelStatus =!this.flyModelStatus;
-+    this.flyModelStatus = !this.flyModelStatus;
++    const prevStatus = this.flyModelStatus;
++    const nextStatus = !prevStatus;
++    this.flyModelStatus = nextStatus;
      Log.showDebug(TAG, `flyModelStatus：${this.flyModelStatus}`);
 -    if (this.flyModelStatus == true) {
 -      this.mWifiOriginalStatus = wifi.isWifiActive();
@@ -81,7 +83,7 @@ index c161894..0767ed6 100644
 -        wifi.enableWifi();
 -        Log.showInfo(TAG, `airplane status closed, WLAN Original Status：${this.mWifiOriginalStatus},get system interface, set WLAN status enableWifi`);
 +    try {
-+      if (this.flyModelStatus == true) {
++      if (nextStatus == true) {
 +        this.mWifiOriginalStatus = wifiManager.isWifiActive();
 +        Log.showInfo(TAG, `airplane status is opening, WLAN Original Status ：${this.mWifiOriginalStatus}`);
 +        wifiManager.disableWifi();
@@ -99,12 +101,13 @@ index c161894..0767ed6 100644
 +        }
 +      }
 +    } catch (err) {
-+      Log.showError(TAG, `airplane toggle wifi failed: ${JSON.stringify(err)}`);
++      this.flyModelStatus = prevStatus;
++      Log.showError(TAG, `airplane toggle wifi failed, restored status=${prevStatus}: ${JSON.stringify(err)}`);
 +    }
    }
  
    aboutToAppear(){
-@@ -77,4 +81,4 @@ struct airplaneComponent {
+@@ -77,4 +84,4 @@ struct airplaneComponent {
      }.width('100%')
      .height('100%')
    }

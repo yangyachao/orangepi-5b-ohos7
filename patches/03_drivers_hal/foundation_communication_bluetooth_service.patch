@@ -25,21 +25,22 @@ index eb98a32f..7757aa88 100644
                  for (auto iter = pimpl_->scanCallbackInfo_.begin(); iter != pimpl_->scanCallbackInfo_.end(); ++iter) {
                      if (iter->isStart) {
 diff --git a/services/bluetooth/server/src/bluetooth_host_server.cpp b/services/bluetooth/server/src/bluetooth_host_server.cpp
-index 0bcc0748..c05a3cb4 100644
+index 0bcc0748..130ba34b 100644
 --- a/services/bluetooth/server/src/bluetooth_host_server.cpp
 +++ b/services/bluetooth/server/src/bluetooth_host_server.cpp
-@@ -42,6 +42,10 @@
+@@ -42,6 +42,11 @@
  
  #include "interface_adapter_ble.h"
  #include "interface_adapter_classic.h"
 +#include <algorithm>
 +#include <unordered_set>
 +#include "interface_profile_gatt_client.h"
++#include "interface_profile_gatt_server.h"
 +#include "interface_profile_hid_host.h"
  #include "interface_profile_manager.h"
  #include "ipc_skeleton.h"
  #include "raw_address.h"
-@@ -1550,30 +1554,93 @@ int32_t BluetoothHostServer::GetDeviceClass(const std::string &address, int32_t
+@@ -1550,30 +1555,129 @@ int32_t BluetoothHostServer::GetDeviceClass(const std::string &address, int32_t
  
  int32_t BluetoothHostServer::GetDeviceUuids(const std::string &address, std::vector<std::string> &uuids)
  {
@@ -78,20 +79,31 @@ index 0bcc0748..c05a3cb4 100644
 +        appendUuids(bleService->GetDeviceUuids(addr));
 +    }
 +
-+    // If the device is already known/connected to HID Host (including HOGP over BLE), expose HID UUID (0x1812).
++    // Expose HID UUID only according to actual transport (HOGP 0x1812 for BLE, Classic HID 0x1124 for BR/EDR).
 +    if (auto *hidService = static_cast<IProfileHidHost *>(
 +            IProfileManager::GetInstance()->GetProfileService(PROFILE_NAME_HID_HOST))) {
-+        std::vector<int> states = {
-+            static_cast<int>(BTConnectState::CONNECTING),
-+            static_cast<int>(BTConnectState::CONNECTED),
-+        };
-+        for (const auto &dev : hidService->GetDevicesByStates(states)) {
-+            if (dev.GetAddress() == address) {
-+                static const std::string kHidUuid = "00001812-0000-1000-8000-00805f9b34fb";
-+                if (seen.insert(kHidUuid).second) {
-+                    uuids.push_back(kHidUuid);
++        int hidState = hidService->GetDeviceState(addr);
++        if (hidState == static_cast<int>(BTConnectState::CONNECTED) ||
++            hidState == static_cast<int>(BTConnectState::CONNECTING)) {
++            auto hasPaired = [&](IAdapter *adapter) -> bool {
++                if (adapter == nullptr) {
++                    return false;
 +                }
-+                break;
++                auto paired = adapter->GetPairedDevices();
++                return std::find(paired.begin(), paired.end(), addr) != paired.end();
++            };
++            bool isBlePaired = bleEnabled && hasPaired(bleService.get());
++            bool isClassicPaired = btEnabled && hasPaired(classicService.get());
++            if (isBlePaired) {
++                static const std::string kHogpUuid = "00001812-0000-1000-8000-00805f9b34fb";
++                if (seen.insert(kHogpUuid).second) {
++                    uuids.push_back(kHogpUuid);
++                }
++            } else if (isClassicPaired && hidState == static_cast<int>(BTConnectState::CONNECTED)) {
++                static const std::string kClassicHidUuid = "00001124-0000-1000-8000-00805f9b34fb";
++                if (seen.insert(kClassicHidUuid).second) {
++                    uuids.push_back(kClassicHidUuid);
++                }
 +            }
 +        }
      }
@@ -113,13 +125,38 @@ index 0bcc0748..c05a3cb4 100644
 +
 +    auto *gattClient = static_cast<IProfileGattClient *>(
 +        IProfileManager::GetInstance()->GetProfileService(PROFILE_NAME_GATT_CLIENT));
++    auto *gattServer = static_cast<IProfileGattServer *>(
++        IProfileManager::GetInstance()->GetProfileService(PROFILE_NAME_GATT_SERVER));
++
++    if (bleProfile == static_cast<int32_t>(BleProfile::GATT_CLIENT) && gattClient == nullptr) {
++        HILOGE("GATT client profile service is unavailable");
++        return BT_ERR_PROFILE_DISABLED;
++    }
++    if (bleProfile == static_cast<int32_t>(BleProfile::GATT_SERVER) && gattServer == nullptr) {
++        HILOGE("GATT server profile service is unavailable");
++        return BT_ERR_PROFILE_DISABLED;
++    }
 +    if (gattClient == nullptr) {
-+        return NO_ERROR;
++        HILOGE("GATT connection registry (client service) is unavailable");
++        return BT_ERR_PROFILE_DISABLED;
 +    }
 +
 +    std::unordered_set<std::string> seen;
 +    for (const auto &dev : gattClient->GetAllDevice()) {
 +        if (dev.transport_ != GATT_TRANSPORT_TYPE_LE) {
++            continue;
++        }
++        if (dev.connectState_ != static_cast<int>(BTConnectState::CONNECTED)) {
++            continue;
++        }
++        if (bleProfile == static_cast<int32_t>(BleProfile::GATT_CLIENT) && dev.role_ != GATT_ROLE_MASTER) {
++            continue;
++        }
++        if (bleProfile == static_cast<int32_t>(BleProfile::GATT_SERVER) && dev.role_ != GATT_ROLE_SLAVE) {
++            continue;
++        }
++        if (bleProfile == static_cast<int32_t>(BleProfile::GATT) &&
++            dev.role_ != GATT_ROLE_MASTER && dev.role_ != GATT_ROLE_SLAVE) {
 +            continue;
 +        }
 +        std::string addr = dev.addr_.GetAddress();
@@ -138,5 +175,23 @@ index 0bcc0748..c05a3cb4 100644
 +    }
 +    IProfileManager::GetInstance()->GetProfileServicesSupportedUuids(uuids);
      return NO_ERROR;
+ }
+ 
+diff --git a/services/bluetooth/service/src/gatt/gatt_connection_manager.cpp b/services/bluetooth/service/src/gatt/gatt_connection_manager.cpp
+index c38b8fe6..2c3fc0cb 100644
+--- a/services/bluetooth/service/src/gatt/gatt_connection_manager.cpp
++++ b/services/bluetooth/service/src/gatt/gatt_connection_manager.cpp
+@@ -223,10 +223,12 @@ void GattConnectionManager::GetDevices(std::vector<GattDevice> &devices) const
+     std::lock_guard<std::mutex> lck(pimpl->devicelistRWMutex_);
+     std::transform(
+         pimpl->devices_.begin(), pimpl->devices_.end(), std::back_inserter(devices), [&](auto &item) -> GattDevice {
+-            return GattDevice(item->Info().addr_,
++            GattDevice dev(item->Info().addr_,
+                 item->Info().addressType_,
+                 item->Info().transport_,
+                 pimpl->ConvertConnectionState(item->SM().GetState()->Name()));
++            dev.role_ = item->Info().role_;
++            return dev;
+         });
  }
  

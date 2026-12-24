@@ -27,7 +27,7 @@ index 52a8b85326..206f8ab406 100644
  }
  
 diff --git a/wm/include/window_impl.h b/wm/include/window_impl.h
-index 273940db61..44b319a193 100644
+index 273940db61..53e5ee474e 100644
 --- a/wm/include/window_impl.h
 +++ b/wm/include/window_impl.h
 @@ -110,6 +110,9 @@ public:
@@ -59,16 +59,17 @@ index 273940db61..44b319a193 100644
      void NotifyDragEvent(const PointInfo& point, DragEvent event);
      void ResetInputWindow(uint32_t winId);
      void DestroyDialogWindow();
-@@ -538,6 +545,7 @@ private:
+@@ -538,6 +545,8 @@ private:
      static std::map<uint32_t, std::vector<sptr<IDialogTargetTouchListener>>> dialogTargetTouchListeners_;
      static std::map<uint32_t, std::vector<sptr<IWindowLifeCycle>>> lifecycleListeners_;
      static std::map<uint32_t, std::vector<sptr<IWindowChangeListener>>> windowChangeListeners_;
 +    static std::map<uint32_t, std::vector<sptr<IWindowStatusChangeListener>>> windowStatusChangeListeners_;
++    WindowStatus lastWindowStatus_ = WindowStatus::WINDOW_STATUS_UNDEFINED;
      static std::map<uint32_t, std::vector<sptr<IAvoidAreaChangedListener>>> avoidAreaChangeListeners_;
      std::vector<sptr<IWindowDragListener>> windowDragListeners_;
      std::vector<sptr<IDisplayMoveListener>> displayMoveListeners_;
 diff --git a/wm/src/window_impl.cpp b/wm/src/window_impl.cpp
-index 90eba7ed79..609fcd55e9 100644
+index 90eba7ed79..c1db324511 100644
 --- a/wm/src/window_impl.cpp
 +++ b/wm/src/window_impl.cpp
 @@ -124,6 +124,7 @@ std::map<uint32_t, std::vector<sptr<ITouchOutsideListener>>> WindowImpl::touchOu
@@ -141,21 +142,7 @@ index 90eba7ed79..609fcd55e9 100644
  template <typename T>
  EnableIfSame<T, IAvoidAreaChangedListener, std::vector<sptr<IAvoidAreaChangedListener>>> WindowImpl::GetListeners()
  {
-@@ -3252,9 +3301,13 @@ void WindowImpl::ScheduleUpdateRectTask(const Rect& rectToAce, const Rect& lastO
- void WindowImpl::UpdateMode(WindowMode mode)
- {
-     WLOGI("UpdateMode %{public}u", mode);
-+    WindowMode prevMode = property_->GetWindowMode();
-     property_->SetWindowMode(mode);
-     UpdateTitleButtonVisibility();
-     UpdateDecorEnable(true);
-+    if (mode != prevMode) {
-+        NotifyWindowStatusChange(mode);
-+    }
- }
- 
- void WindowImpl::UpdateWindowModeSupportType(uint32_t windowModeSupportType)
-@@ -4358,6 +4411,7 @@ void WindowImpl::ClearListenersById(uint32_t winId)
+@@ -4358,6 +4407,7 @@ void WindowImpl::ClearListenersById(uint32_t winId)
      ClearUselessListeners(dialogTargetTouchListeners_, winId);
      ClearUselessListeners(lifecycleListeners_, winId);
      ClearUselessListeners(windowChangeListeners_, winId);
@@ -163,13 +150,20 @@ index 90eba7ed79..609fcd55e9 100644
      ClearUselessListeners(avoidAreaChangeListeners_, winId);
      ClearUselessListeners(occupiedAreaChangeListeners_, winId);
      ClearUselessListeners(dialogDeathRecipientListener_, winId);
-@@ -4566,6 +4620,17 @@ void WindowImpl::NotifyDisplayMoveChange(DisplayId from, DisplayId to)
+@@ -4566,6 +4616,24 @@ void WindowImpl::NotifyDisplayMoveChange(DisplayId from, DisplayId to)
      }
  }
  
 +void WindowImpl::NotifyWindowStatusChange(WindowMode mode)
 +{
 +    WindowStatus status = ConvertModeToWindowStatus(mode);
++    {
++        std::lock_guard<std::recursive_mutex> lock(mutex_);
++        if (status == lastWindowStatus_) {
++            return;
++        }
++        lastWindowStatus_ = status;
++    }
 +    auto listeners = GetListeners<IWindowStatusChangeListener>();
 +    for (auto& listener : listeners) {
 +        if (listener != nullptr) {
@@ -181,7 +175,7 @@ index 90eba7ed79..609fcd55e9 100644
  void WindowImpl::NotifyModeChange(WindowMode mode, bool hasDeco)
  {
      auto windowChangeListeners = GetListeners<IWindowChangeListener>();
-@@ -4574,6 +4639,7 @@ void WindowImpl::NotifyModeChange(WindowMode mode, bool hasDeco)
+@@ -4574,6 +4642,7 @@ void WindowImpl::NotifyModeChange(WindowMode mode, bool hasDeco)
              listener->OnModeChange(mode, hasDeco);
          }
      }
