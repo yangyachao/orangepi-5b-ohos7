@@ -11,6 +11,50 @@ index eb86c77..420a695 100644
  
    /**
     * Ability name of AppCenter.
+diff --git a/common/src/main/ets/default/manager/LauncherAbilityManager.ts b/common/src/main/ets/default/manager/LauncherAbilityManager.ts
+index 9a58ca1..41b804b 100644
+--- a/common/src/main/ets/default/manager/LauncherAbilityManager.ts
++++ b/common/src/main/ets/default/manager/LauncherAbilityManager.ts
+@@ -45,6 +45,7 @@ class LauncherAbilityManager {
+   private readonly mAppMap = new Map<string, AppItemInfo>();
+   private mUserId: number = 100;
+   private mIsNeedRegisterBundleCallback = false;
++  private mIsBundleMonitorRegistered = false;
+   private readonly mBundleStatusCallback: BundleStatusCallback = {
+     add: (bundleName, userId) => {
+       Log.showDebug(TAG, `PACKAGE_ADDED bundleName: ${bundleName}, userId: ${userId}, mUserId ${this.mUserId}`);
+@@ -96,6 +97,10 @@ class LauncherAbilityManager {
+ 
+   bundleMonitorOn(): void  {
+     this.mIsNeedRegisterBundleCallback = false;
++    if (this.mIsBundleMonitorRegistered) {
++      return;
++    }
++    this.mIsBundleMonitorRegistered = true;
+     bundleMonitor.on('add', (bundleChangeInfo) => {
+       Log.showInfo(TAG, `add bundleName: ${bundleChangeInfo.bundleName} userId: ${bundleChangeInfo.userId}`);
+       this.mBundleStatusCallback.add(bundleChangeInfo.bundleName, bundleChangeInfo.userId);
+@@ -118,17 +123,11 @@ class LauncherAbilityManager {
+    */
+   async registerLauncherAbilityChangeListener(listener: any):Promise<void> {
+     if (listener != null) {
+-      if (this.mLauncherAbilityChangeListeners.length == 0) {
++      if (!this.mIsBundleMonitorRegistered) {
+         try {
+-          let isBmsHasInit = await PreferencesHelper.getInstance().get('isBmsHasInit', false);
+-          Log.showInfo(TAG, `registerCallback success, isBmsHasInit:${isBmsHasInit}`);
+-          if (isBmsHasInit) {
+-            this.bundleMonitorOn();
+-          } else {
+-            PreferencesHelper.getInstance().put('isBmsHasInit', true);
+-            this.mIsNeedRegisterBundleCallback = true;
+-          }
++          this.bundleMonitorOn();
+         } catch (errData) {
++          this.mIsBundleMonitorRegistered = false;
+           let message = (errData as BusinessError).message;
+           let errCode = (errData as BusinessError).code;
+           Log.showError(TAG, `registerCallback fail errCode:${errCode}, message:${message}`);
 diff --git a/common/src/main/ets/default/uicomponents/AppIcon.ets b/common/src/main/ets/default/uicomponents/AppIcon.ets
 index 223e5d8..d8da1c4 100644
 --- a/common/src/main/ets/default/uicomponents/AppIcon.ets
