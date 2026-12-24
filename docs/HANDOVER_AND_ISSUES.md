@@ -559,9 +559,9 @@ sudo "$FLASH" RD                          # 自动复位重启
 
 ### 16.4 独立 LCD2 完整全量包（`opi5b.20261223.19-lcd2`）
 
-- `opi5b-ohos7-lcd2-20261223.19.update.img`（3.8 GB，12/12 分区反解 SHA-256 校验一致）：`65e5f37a86136eb3397973f440e61a18faae3cf9efe46626e7d85fa9281c82ac`
+- `opi5b-ohos7-lcd2-20261223.19.update.img`（3.8 GB，12/12 分区反解 SHA-256 校验一致）：`4b33d8625fc389960a925554545fb846a68775df70357e5053016d0dc07e4edd`
 - `resource.img`：`775632bbae981d91bb695e31a7fb12dbef95d329e3ad8d00a5abe16dbd1503f5`
 - `boot_linux.img`：`1605e778b5b84976eb988dc25e6962050234f1d2b204f143d895074a22edd2a9`
-- `system.img`：`f7dde62254f06da52252c068fa02be2cfe2edd3b5136fe9745ddad31ad482923`
+- `system.img`（含 1:1 `800×800` 正向旋转 `bootpic.zip`）：`64d5128eb9fdc7806d02695ea5fb91af377426f986f63add54becfc72586f02d`
 - `vendor.img`：`6ebdcb129ede4f0ef1cea0019b79e3dcefd072000311b82b49fdc85244861265`
 - `chip_prod.img`：`5eb651a6efc641b8cb2ea9830721019d1282a305a47c2265b48b67d3277015c6`
