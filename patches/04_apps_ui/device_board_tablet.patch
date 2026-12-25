@@ -2,17 +2,19 @@ diff --git a/orangepi_5b/cfg/etc/param/arm/ohos.para b/orangepi_5b/cfg/etc/param
 index a63fd6e..8be3bba 100644
 --- a/orangepi_5b/cfg/etc/param/arm/ohos.para
 +++ b/orangepi_5b/cfg/etc/param/arm/ohos.para
-@@ -8,7 +8,8 @@ const.build.characteristics=default
+@@ -8,7 +8,10 @@ const.build.characteristics=default
  const.product.model="OrangePi 5B"
  const.product.name="OrangePi 5B"
  const.sandbox=enable
 -const.product.devicetype=default
 +const.product.devicetype=tablet
 +const.bms.supportAppTypes=default,phone,tablet
++const.filemanager.full_mount.enable=true
++const.startup.appspawn_support_nosharefs.enable=true
  const.software.model=default
  const.product.manufacturer=OrangePi
  const.product.brand=default
-@@ -17,7 +18,7 @@ const.product.hardwareversion=default
+@@ -17,7 +20,7 @@ const.product.hardwareversion=default
  const.product.bootloader.version=bootloader
  const.product.cpu.abilist=default
  const.product.software.version=OpenHarmony 7.0.0.38
@@ -25,17 +27,19 @@ diff --git a/orangepi_5b/cfg/etc/param/arm64/ohos.para b/orangepi_5b/cfg/etc/par
 index 3d4b368..9b1b2ba 100644
 --- a/orangepi_5b/cfg/etc/param/arm64/ohos.para
 +++ b/orangepi_5b/cfg/etc/param/arm64/ohos.para
-@@ -8,7 +8,8 @@ const.build.characteristics=default
+@@ -8,7 +8,10 @@ const.build.characteristics=default
  const.product.model="OrangePi 5B"
  const.product.name="OrangePi 5B"
  const.sandbox=enable
 -const.product.devicetype=default
 +const.product.devicetype=tablet
 +const.bms.supportAppTypes=default,phone,tablet
++const.filemanager.full_mount.enable=true
++const.startup.appspawn_support_nosharefs.enable=true
  const.software.model=default
  const.product.manufacturer=OrangePi
  const.product.brand=default
-@@ -17,7 +18,7 @@ const.product.hardwareversion=default
+@@ -17,7 +20,7 @@ const.product.hardwareversion=default
  const.product.bootloader.version=bootloader
  const.product.cpu.abilist=arm64-v8a
  const.product.software.version=OpenHarmony 7.0.0.38

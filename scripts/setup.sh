@@ -144,6 +144,7 @@ apply_patch "drivers/peripheral"                           "$REPO_ROOT/patches/0
 apply_patch "foundation/communication/wifi"                "$REPO_ROOT/patches/03_drivers_hal/foundation_communication_wifi.patch"
 apply_patch "foundation/communication/bluetooth"           "$REPO_ROOT/patches/03_drivers_hal/foundation_communication_bluetooth.patch"
 apply_patch "foundation/communication/bluetooth_service"           "$REPO_ROOT/patches/03_drivers_hal/foundation_communication_bluetooth_service.patch"
+apply_patch "vendor/orangepi"                                      "$REPO_ROOT/patches/03_drivers_hal/vendor_orangepi_media_codec_rgba.patch"
 
 apply_patch "device/board/orangepi" "$REPO_ROOT/patches/02_system/device_board_boot_ring.patch"
 apply_patch "device/board/orangepi" "$REPO_ROOT/patches/04_apps_ui/device_board_tablet.patch"

@@ -698,3 +698,23 @@ sudo "$FLASH" RD                          # 自动复位重启
      - LCD2 `bootpic.zip`：`e2fc1073f5a9d40cecb9a35f8de49b0211533123cdfb28efa7f76b79aa03f18e`
      - HDMI `bootpic.zip`：`9e0ad3277ec48bf103afa09e0b71a1bb41fafdc5a37365e1329b42e3925163f0`
 4. **实机验收**：`/proc/cmdline` 生效 `vt.global_cursor_default=0`，`early_boot_ring`（`pre-init`）至 `bootanimation` 切换延迟仅 **0.39 ms** 并干净退出，实机目视全程无光标闪烁、方向正确、无缝衔接进桌面，`/data/log/faultlog/faultlogger/` **0 崩溃**。
+
+---
+
+## 23. 2026-12-25 浏览器视频硬解播放、持久化下载与文件管理器「打开方式」弹窗全链路修复
+
+针对系统浏览器（`com.ohos.browser` / ArkWeb）播放视频黑屏、下载视频报“推送至文件管理失败”、以及文件管理器点击 MP4 无反应三项连环问题，逐层定位根因并全部修复与实机闭环验收：
+
+1. **硬件解码视频帧黑屏（`EGL_BAD_ALLOC`）修复**（`patches/03_drivers_hal/vendor_orangepi_media_codec_rgba.patch`）：
+   - **根因**：实机探测证实 `libmali-g610-ohos.so` 调用 `eglCreateImageKHR(EGL_NATIVE_BUFFER_OHOS)` 对 `PIXEL_FMT_YCBCR_420_SP (24 / NV12)` 无论 `usage` 均返回 `EGL_BAD_ALLOC (0x3003)`，而 `PIXEL_FMT_RGBA_8888 (12)` 返回 `EGL_SUCCESS`；ArkWeb `MediaCodecDecoderAdapterImpl::ConfigureDecoder` 未指定像素格式，`HCodec` 默认选取 `media_codec_capabilities.hcs` 中 `supportPixelFmts` 首项 `24 (NV12)` 导致所有硬解视频帧无法绑定 GL 纹理。
+   - **修复**：将 `vendor/orangepi/orangepi_5b/hdf_config/uhdf/media_codec/media_codec_capabilities.hcs` 中全部 9 路 `VideoHwDecoders`（AVC/HEVC/VP9/VP8/MPEG2/H263/M4V/FLV/MJPEG）的 `supportPixelFmts` 调整为 `[12, 24, 20]`（默认输出 `PIXEL_FMT_RGBA_8888`，由 RK3588 OMX IL 调用硬件 RGA `imcrop` 完成 NV12→RGBA8888 转换，同时保留 `24 (NV12)` 兼容显式请求方，`VideoHwEncoders` 保持不动），重编 `hdf_default.hcb`（SHA-256 `a536b983edcd1972287c64cac39c587565b21fdaba25ca2ab4a6179b821f04f2`）。
+2. **浏览器持久化下载“推送至文件管理失败”修复**（`patches/04_apps_ui/device_board_tablet.patch`、`patches/02_system/base_startup_appspawn.patch`、`overlays/vendor/orangepi/orangepi_5b/preinstall-config/install_list_permissions.json`）：
+   - **根因**：三层叠加导致公共下载目录不可用——（1）未配置 `const.filemanager.full_mount.enable=true`，`Environment.getUserDownloadDir()` 抛 `801`；（2）未配置 `const.startup.appspawn_support_nosharefs.enable=true`，AppSpawn 将 `/storage/Users/currentUser` 挂载为未开启写入支持的只读 `sharefs`；（3）Linux 5.10 `fs/hmdfs/inode_local.c:hmdfs_permission()` 仅校验属主/属组 `file_manager (1006)`，而 `appdata-sandbox.json` 中 `READ_WRITE_DOWNLOAD_DIRECTORY` 未附加 `gids: [1006]` 且 `com.ohos.browser` 未在预装权限清单预授该权限。
+   - **修复**：在板级 `ohos.para` 开启 `const.filemanager.full_mount.enable=true` 与 `const.startup.appspawn_support_nosharefs.enable=true`；在 `base/startup/appspawn/appdata-sandbox.json` 为 `READ_WRITE_{DOWNLOAD,DESKTOP,DOCUMENTS}_DIRECTORY` 补充 `"gids": [1006]`；在 `install_list_permissions.json` 按真实签名指纹为 `com.ohos.browser` 预授 `ohos.permission.READ_WRITE_DOWNLOAD_DIRECTORY` 与 `ohos.permission.WRITE_IMAGEVIDEO`。
+3. **文件管理器打开文件系统“打开方式”弹窗报 `801` 修复**（`patches/02_system/foundation_window_window_manager.patch`）：
+   - **根因**：在 `deviceType=tablet`（非 `default`）下，`com.ohos.amsdialog`（`SelectorDialog_Service` 等系统弹窗）建窗时调用 `await win.hideNonSystemFloatingWindows(true)`；非 SceneBoard 窗口实现 `WindowImpl` 未重写该方法，沿用基类 `WMError::WM_ERROR_DEVICE_NOT_SUPPORT (801)` 导致弹窗在 `loadContent`/`show` 前中止。
+   - **修复**：在 `foundation/window/window_manager/wm/include/window_impl.h` 中重写 `HideNonSystemFloatingWindows(bool shouldHide) override { return WMError::WM_OK; }`，重编 `libwm.z.so`（SHA-256 `043f1a343a64d8e09b733aa763dc276e633a7deac2b3a95799803bd16ba1de5d`）。
+4. **实机全链路验收**：
+   - 浏览器打开直链 MP4 与网页内嵌 `<video>` 均硬件解码流畅渲染、色彩准确，`hilog` 零 `EGL_BAD_ALLOC`；
+   - 浏览器下载 MP4 直写公共持久化目录 `/storage/Users/currentUser/Download/com.ohos.browser/`（对应 `/storage/media/100/local/files/Docs/Download/com.ohos.browser/`，字节数 `1,077,057` 完全一致），重启保留且文件管理器可见；
+   - 文件管理器点击 MP4 正常弹出“使用以下方式打开（图库 / 媒体播放器）”，选择媒体播放器全屏硬解播放正常，`/data/log/faultlog/faultlogger/` **0 崩溃**。

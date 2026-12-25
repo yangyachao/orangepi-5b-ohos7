@@ -413,5 +413,22 @@
                 "userCancellable": false
             }
         ]
+    },
+    {
+        "bundleName": "com.ohos.browser",
+        "app_signature": [
+            "0CECFA7A75E1F7FE9B5382E0EF3E8D178510AF8A6D76EE624A9CCADB9FBC65B0",
+            "com.ohos.browser_BJNEfwt7lo2XDtMUaRwXOjyP9YaQujCmQ5ZkP6W+GwoM0qIsWmCXrXCFZUNnm5NqMRvXeCXdSPjVIua+zyQ25mVAwJX82eBZdwssILGG3MuZfBT/H/ePC6hNclLiLgyAtg=="
+        ],
+        "permissions": [
+            {
+                "name": "ohos.permission.READ_WRITE_DOWNLOAD_DIRECTORY",
+                "userCancellable": false
+            },
+            {
+                "name": "ohos.permission.WRITE_IMAGEVIDEO",
+                "userCancellable": true
+            }
+        ]
     }
 ]
