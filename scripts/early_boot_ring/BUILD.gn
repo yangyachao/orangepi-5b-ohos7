@@ -26,5 +26,4 @@ ohos_executable("early_boot_ring") {
   install_images = [ "vendor" ]
   module_install_dir = "bin"
   part_name = "rockchip_products"
-  subsystem_name = "rockchip_products"
 }

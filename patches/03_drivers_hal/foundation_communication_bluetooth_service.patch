@@ -1,5 +1,5 @@
 diff --git a/services/bluetooth/server/src/bluetooth_ble_central_manager_server.cpp b/services/bluetooth/server/src/bluetooth_ble_central_manager_server.cpp
-index eb98a32f..7757aa88 100644
+index eb98a32..7757aa8 100644
 --- a/services/bluetooth/server/src/bluetooth_ble_central_manager_server.cpp
 +++ b/services/bluetooth/server/src/bluetooth_ble_central_manager_server.cpp
 @@ -205,7 +205,11 @@ public:
@@ -25,7 +25,7 @@ index eb98a32f..7757aa88 100644
                  for (auto iter = pimpl_->scanCallbackInfo_.begin(); iter != pimpl_->scanCallbackInfo_.end(); ++iter) {
                      if (iter->isStart) {
 diff --git a/services/bluetooth/server/src/bluetooth_host_server.cpp b/services/bluetooth/server/src/bluetooth_host_server.cpp
-index 0bcc0748..130ba34b 100644
+index 0bcc074..130ba34 100644
 --- a/services/bluetooth/server/src/bluetooth_host_server.cpp
 +++ b/services/bluetooth/server/src/bluetooth_host_server.cpp
 @@ -42,6 +42,11 @@
@@ -177,8 +177,20 @@ index 0bcc0748..130ba34b 100644
      return NO_ERROR;
  }
  
+diff --git a/services/bluetooth/service/include/interface_profile_hid_host.h b/services/bluetooth/service/include/interface_profile_hid_host.h
+index 9eabcdc..7e19fb9 100644
+--- a/services/bluetooth/service/include/interface_profile_hid_host.h
++++ b/services/bluetooth/service/include/interface_profile_hid_host.h
+@@ -108,6 +108,7 @@ public:
+      *
+      */
+     virtual int HidHostGetReport(std::string device, uint8_t id, uint16_t size, const uint8_t type) = 0;
++    virtual void ForgetBleDevice(const RawAddress &device) { (void)Disconnect(device); }
+ };
+ }  // namespace bluetooth
+ }  // namespace OHOS
 diff --git a/services/bluetooth/service/src/ble/ble_adapter.cpp b/services/bluetooth/service/src/ble/ble_adapter.cpp
-index a5f0476d..296583fd 100644
+index a5f0476..6a5d29b 100644
 --- a/services/bluetooth/service/src/ble/ble_adapter.cpp
 +++ b/services/bluetooth/service/src/ble/ble_adapter.cpp
 @@ -30,6 +30,7 @@
@@ -222,7 +234,7 @@ index a5f0476d..296583fd 100644
 +    auto hidHostService = static_cast<IProfileHidHost *>(
 +        IProfileManager::GetInstance()->GetProfileService(PROFILE_NAME_HID_HOST));
 +    if (hidHostService != nullptr) {
-+        hidHostService->Disconnect(device);
++        hidHostService->ForgetBleDevice(device);
 +    }
      BleConfig::GetInstance().Save();
  
@@ -246,7 +258,7 @@ index a5f0476d..296583fd 100644
          BtmLePairedDevice pairedDevice;
          (void)memset_s(&pairedDevice, sizeof(pairedDevice), 0x00, sizeof(pairedDevice));
 diff --git a/services/bluetooth/service/src/ble/ble_config.cpp b/services/bluetooth/service/src/ble/ble_config.cpp
-index 84d56733..1f27024d 100644
+index 84d5673..1f27024 100644
 --- a/services/bluetooth/service/src/ble/ble_config.cpp
 +++ b/services/bluetooth/service/src/ble/ble_config.cpp
 @@ -724,7 +724,10 @@ int BleConfig::GetPeerAddressType(const std::string &subSection) const
@@ -262,7 +274,7 @@ index 84d56733..1f27024d 100644
          LOG_DEBUG("[BleConfig] %{public}s:%{public}s", __func__, "Get peer address type failed!");
      }
 diff --git a/services/bluetooth/service/src/gatt/gatt_client_service.cpp b/services/bluetooth/service/src/gatt/gatt_client_service.cpp
-index fe16abb3..d02dcbb5 100644
+index fe16abb..d02dcbb 100644
 --- a/services/bluetooth/service/src/gatt/gatt_client_service.cpp
 +++ b/services/bluetooth/service/src/gatt/gatt_client_service.cpp
 @@ -611,7 +611,12 @@ void GattClientService::impl::Connect(int appId, bool autoConnect)
@@ -301,7 +313,7 @@ index fe16abb3..d02dcbb5 100644
  
          if (!needDisconnect) {
 diff --git a/services/bluetooth/service/src/gatt/gatt_connection_manager.cpp b/services/bluetooth/service/src/gatt/gatt_connection_manager.cpp
-index c38b8fe6..2c3fc0cb 100644
+index c38b8fe..2c3fc0c 100644
 --- a/services/bluetooth/service/src/gatt/gatt_connection_manager.cpp
 +++ b/services/bluetooth/service/src/gatt/gatt_connection_manager.cpp
 @@ -223,10 +223,12 @@ void GattConnectionManager::GetDevices(std::vector<GattDevice> &devices) const
@@ -319,7 +331,7 @@ index c38b8fe6..2c3fc0cb 100644
  }
  
 diff --git a/services/bluetooth/service/src/hid_host/hid_host_defines.h b/services/bluetooth/service/src/hid_host/hid_host_defines.h
-index 72b90125..fc0245b1 100644
+index 72b9012..fc0245b 100644
 --- a/services/bluetooth/service/src/hid_host/hid_host_defines.h
 +++ b/services/bluetooth/service/src/hid_host/hid_host_defines.h
 @@ -67,6 +67,7 @@ static constexpr int HID_HOST_REMOVE_STATE_MACHINE_EVT = 13;
@@ -331,7 +343,7 @@ index 72b90125..fc0245b1 100644
  static constexpr int HID_HOST_L2CAP_START_EVT = 100;
  static constexpr int HID_HOST_L2CAP_CONNECT_REQ_EVT = 101;
 diff --git a/services/bluetooth/service/src/hid_host/hid_host_hogp.cpp b/services/bluetooth/service/src/hid_host/hid_host_hogp.cpp
-index f04a24f2..abde8a01 100644
+index f04a24f..abde8a0 100644
 --- a/services/bluetooth/service/src/hid_host/hid_host_hogp.cpp
 +++ b/services/bluetooth/service/src/hid_host/hid_host_hogp.cpp
 @@ -62,9 +62,10 @@ int HidHostHogp::DeregisterGattClientApplication()
@@ -437,7 +449,7 @@ index f04a24f2..abde8a01 100644
          std::unique_lock<std::mutex> lock(mutexWaitGattCallback_);
          iter->second->config->length_ = HID_HOST_CLIENT_CHAR_CONFIG_SIZE;
 diff --git a/services/bluetooth/service/src/hid_host/hid_host_hogp.h b/services/bluetooth/service/src/hid_host/hid_host_hogp.h
-index ae375afe..83ac3fd5 100644
+index ae375af..83ac3fd 100644
 --- a/services/bluetooth/service/src/hid_host/hid_host_hogp.h
 +++ b/services/bluetooth/service/src/hid_host/hid_host_hogp.h
 @@ -44,7 +44,9 @@ public:
@@ -452,7 +464,7 @@ index ae375afe..83ac3fd5 100644
      int SendData(const HidHostMessage &msg);
      PnpInformation& GetRemotePnpInfo();
 diff --git a/services/bluetooth/service/src/hid_host/hid_host_service.cpp b/services/bluetooth/service/src/hid_host/hid_host_service.cpp
-index cf8ddcfd..9ec122e1 100644
+index cf8ddcf..fc86863 100644
 --- a/services/bluetooth/service/src/hid_host/hid_host_service.cpp
 +++ b/services/bluetooth/service/src/hid_host/hid_host_service.cpp
 @@ -15,6 +15,9 @@
@@ -476,16 +488,17 @@ index cf8ddcfd..9ec122e1 100644
      LOG_DEBUG("[HIDH Service]%{public}s:%{public}s Destroy", PROFILE_NAME_MAP_MSE.c_str(), Name().c_str());
  }
  
-@@ -97,6 +104,8 @@ void HidHostService::StartUp()
+@@ -97,6 +104,9 @@ void HidHostService::StartUp()
      GetContext()->OnEnable(PROFILE_NAME_HID_HOST, ret ? false : true);
      if (ret == 0) {
          isStarted_ = true;
 +        bleAutoReconnectRetry_ = 0;
++        suppressedBleDevices_.clear();
 +        ScheduleBleAutoReconnect(1500);
          LOG_DEBUG("[HIDH Service]%{public}s():HidHostService started", __FUNCTION__);
      }
  }
-@@ -104,6 +113,9 @@ void HidHostService::StartUp()
+@@ -104,6 +114,9 @@ void HidHostService::StartUp()
  void HidHostService::ShutDown()
  {
      LOG_DEBUG("[HIDH Service]%{public}s():==========<start>==========", __FUNCTION__);
@@ -495,7 +508,7 @@ index cf8ddcfd..9ec122e1 100644
      if (!isStarted_) {
          GetContext()->OnDisable(PROFILE_NAME_HID_HOST, true);
          LOG_WARN("[HIDH Service]%{public}s():HidHostService has already been shutdown before.", __FUNCTION__);
-@@ -113,7 +125,9 @@ void HidHostService::ShutDown()
+@@ -113,7 +126,9 @@ void HidHostService::ShutDown()
      isShuttingDown_ = true;
      bool isDisconnected = false;
      for (auto it = stateMachines_.begin(); it != stateMachines_.end(); ++it) {
@@ -506,7 +519,7 @@ index cf8ddcfd..9ec122e1 100644
              Disconnect(RawAddress(it->first));
              isDisconnected = true;
          }
-@@ -129,7 +143,9 @@ void HidHostService::ShutDownDone(bool isAllDisconnected)
+@@ -129,7 +144,9 @@ void HidHostService::ShutDownDone(bool isAllDisconnected)
      LOG_DEBUG("[HIDH Service]%{public}s():==========<start>==========", __FUNCTION__);
      if (!isAllDisconnected) {
          for (auto it = stateMachines_.begin(); it != stateMachines_.end(); ++it) {
@@ -517,17 +530,17 @@ index cf8ddcfd..9ec122e1 100644
                  return;
              }
          }
-@@ -175,6 +191,9 @@ int HidHostService::Disconnect(const RawAddress &device)
+@@ -175,6 +192,9 @@ int HidHostService::Disconnect(const RawAddress &device)
  
      std::lock_guard<std::recursive_mutex> lk(mutex_);
      std::string address = device.GetAddress();
-+    if (!isShuttingDown_ && !IsBleDevicePaired(address)) {
-+        RemoveAutoReconnectBleDevice(address);
++    if (!isShuttingDown_ && LoadAutoReconnectBleDevices().count(address) != 0) {
++        suppressedBleDevices_.insert(address);
 +    }
      auto it = stateMachines_.find(address);
      if (it == stateMachines_.end() || it->second == nullptr) {
          LOG_DEBUG("[HIDH Service]%{public}s():The state machine is not available!", __FUNCTION__);
-@@ -182,7 +201,8 @@ int HidHostService::Disconnect(const RawAddress &device)
+@@ -182,7 +202,8 @@ int HidHostService::Disconnect(const RawAddress &device)
      }
  
      int slcState = it->second->GetDeviceStateInt();
@@ -537,7 +550,7 @@ index cf8ddcfd..9ec122e1 100644
          LOG_DEBUG("[HIDH Service]%{public}s():slcState:%{public}d", __FUNCTION__, slcState);
          return Bluetooth::BT_ERR_INTERNAL_ERROR;
      }
-@@ -399,6 +419,9 @@ void HidHostService::ProcessEvent(const HidHostMessage &event)
+@@ -399,6 +420,9 @@ void HidHostService::ProcessEvent(const HidHostMessage &event)
          case HID_HOST_REMOVE_STATE_MACHINE_EVT:
              ProcessRemoveStateMachine(event.dev_);
              break;
@@ -547,7 +560,7 @@ index cf8ddcfd..9ec122e1 100644
          default:
              ProcessDefaultEvent(event);
              break;
-@@ -469,6 +492,141 @@ void HidHostService::ProcessDefaultEvent(const HidHostMessage &event) const
+@@ -469,6 +493,148 @@ void HidHostService::ProcessDefaultEvent(const HidHostMessage &event) const
          HILOGE("[HIDH Service] ProcessDefaultEvent:invalid address[%{public}s]", GetEncryptAddr(event.dev_).c_str());
      }
  }
@@ -603,6 +616,7 @@ index cf8ddcfd..9ec122e1 100644
 +        return;
 +    }
 +    auto devices = LoadAutoReconnectBleDevices();
++    suppressedBleDevices_.erase(address);
 +    if (devices.insert(address).second) {
 +        WriteAutoReconnectBleDevices(devices);
 +        HILOGI("[HIDH Service] SaveAutoReconnectBleDevice: %{public}s", GetEncryptAddr(address).c_str());
@@ -632,57 +646,63 @@ index cf8ddcfd..9ec122e1 100644
 +    bleAutoReconnectTimer_->Start(delayMs, false);
 +}
 +
++void HidHostService::ForgetBleDevice(const RawAddress &device)
++{
++    std::lock_guard<std::recursive_mutex> lk(mutex_);
++    suppressedBleDevices_.insert(device.GetAddress());
++    RemoveAutoReconnectBleDevice(device.GetAddress());
++    Disconnect(device);
++}
++
++void HidHostService::RetryBleAutoReconnect()
++{
++    constexpr int MAX_RETRIES = 10;
++    if (isStarted_ && !isShuttingDown_ && bleAutoReconnectRetry_ < MAX_RETRIES) {
++        ++bleAutoReconnectRetry_;
++        ScheduleBleAutoReconnect(1000 * std::min(bleAutoReconnectRetry_, 4));
++    }
++}
++
 +void HidHostService::ProcessAutoReconnectBleDevices()
 +{
 +    if (!isStarted_ || isShuttingDown_) {
 +        return;
 +    }
-+    static constexpr int MAX_AUTO_RECONNECT_RETRIES = 10;
 +    auto adapterManager = IAdapterManager::GetInstance();
 +    auto profileManager = IProfileManager::GetInstance();
 +    if (adapterManager == nullptr || profileManager == nullptr ||
 +        adapterManager->GetState(ADAPTER_BLE) != BTStateID::STATE_TURN_ON ||
 +        profileManager->GetProfileService(PROFILE_NAME_GATT_CLIENT) == nullptr) {
-+        if (bleAutoReconnectRetry_ < MAX_AUTO_RECONNECT_RETRIES) {
-+            bleAutoReconnectRetry_++;
-+            ScheduleBleAutoReconnect(1000);
-+        }
++        RetryBleAutoReconnect();
 +        return;
 +    }
 +
-+    auto savedDevices = LoadAutoReconnectBleDevices();
-+    if (savedDevices.empty()) {
-+        return;
-+    }
-+
-+    std::set<std::string> activePaired;
-+    bool pruned = false;
-+    for (const auto &addr : savedDevices) {
-+        if (IsBleDevicePaired(addr)) {
-+            activePaired.insert(addr);
-+        } else {
-+            pruned = true;
-+        }
-+    }
-+    if (pruned) {
-+        WriteAutoReconnectBleDevices(activePaired);
-+    }
-+
-+    for (const auto &addr : activePaired) {
-+        if (GetConnectionsDeviceNum() >= maxConnectionsNum_) {
-+            break;
++    // A partial pairing snapshot at startup is not an unpair notification.
++    bool retry = false;
++    for (const auto &addr : LoadAutoReconnectBleDevices()) {
++        if (suppressedBleDevices_.count(addr) != 0) {
++            continue;
 +        }
 +        auto it = stateMachines_.find(addr);
 +        if (it != stateMachines_.end() && it->second != nullptr) {
 +            continue;
 +        }
++        if (!IsBleDevicePaired(addr) || GetConnectionsDeviceNum() >= maxConnectionsNum_) {
++            retry = true;
++            continue;
++        }
 +        auto sm = std::make_unique<HidHostStateMachine>(addr);
 +        sm->Init();
-+        if (sm->GetDeviceType() == HID_HOST_DEVICE_TYPE_BLE) {
-+            HILOGI("[HIDH Service] Arm passive BLE HID auto-reconnect for %{public}s", GetEncryptAddr(addr).c_str());
-+            stateMachines_[addr] = std::move(sm);
-+            stateMachines_[addr]->StartBlePassiveReconnect();
++        if (!sm->StartBlePassiveReconnect()) {
++            retry = true;
++            continue;
 +        }
++        stateMachines_[addr] = std::move(sm);
++    }
++    if (retry) {
++        RetryBleAutoReconnect();
++    } else {
++        bleAutoReconnectRetry_ = 0;
 +    }
 +}
 +
@@ -690,7 +710,7 @@ index cf8ddcfd..9ec122e1 100644
  }  // namespace bluetooth
  }  // namespace OHOS
 diff --git a/services/bluetooth/service/src/hid_host/hid_host_service.h b/services/bluetooth/service/src/hid_host/hid_host_service.h
-index de90d28e..0d5a0531 100644
+index de90d28..c5bd6cc 100644
 --- a/services/bluetooth/service/src/hid_host/hid_host_service.h
 +++ b/services/bluetooth/service/src/hid_host/hid_host_service.h
 @@ -18,6 +18,7 @@
@@ -701,17 +721,19 @@ index de90d28e..0d5a0531 100644
  #include <vector>
  #include <memory.h>
  #include <cmath>
-@@ -83,6 +84,9 @@ public:
+@@ -83,6 +84,11 @@ public:
       */
      void PostEvent(const HidHostMessage &event);
      void RemoveStateMachine(const std::string &device);
 +    bool IsShuttingDown() const;
 +    void SaveAutoReconnectBleDevice(const std::string &address);
++    void ForgetBleDevice(const RawAddress &device) override;
++    void RetryBleAutoReconnect();
 +    void RemoveAutoReconnectBleDevice(const std::string &address);
  
      std::string HidHostFindDeviceByLcid(uint16_t lcid, bool *isControlLcid);
      int HidHostVCUnplug(std::string device, uint8_t id, uint16_t size, uint8_t type) override;
-@@ -113,6 +117,11 @@ private:
+@@ -113,6 +119,11 @@ private:
      void ProcessConnectEvent(const HidHostMessage &event);
      void ProcessDefaultEvent(const HidHostMessage &event) const;
      void ProcessRemoveStateMachine(const std::string &address);
@@ -723,33 +745,39 @@ index de90d28e..0d5a0531 100644
      //  service status
      bool isStarted_ {false};
      //  service status
-@@ -125,6 +134,8 @@ private:
+@@ -125,6 +136,9 @@ private:
      // the maximum number of connection devices.
      int maxConnectionsNum_ {HID_HOST_MAX_DEFAULT_CONNECTIONS_NUMR};
      BaseObserverList<IHidHostObserver> hidHostObservers_ {};
 +    std::unique_ptr<utility::Timer> bleAutoReconnectTimer_ {nullptr};
++    std::set<std::string> suppressedBleDevices_;
 +    int bleAutoReconnectRetry_ {0};
      // the map of the device and sate machine
      std::map<const std::string, std::unique_ptr<HidHostStateMachine>> stateMachines_ {};
      // const state map
 diff --git a/services/bluetooth/service/src/hid_host/hid_host_statemachine.cpp b/services/bluetooth/service/src/hid_host/hid_host_statemachine.cpp
-index cf32b776..a6b6153c 100644
+index cf32b77..7c84bfe 100644
 --- a/services/bluetooth/service/src/hid_host/hid_host_statemachine.cpp
 +++ b/services/bluetooth/service/src/hid_host/hid_host_statemachine.cpp
-@@ -138,6 +138,12 @@ void HidHostDisconnectedState::Entry()
+@@ -138,6 +138,17 @@ void HidHostDisconnectedState::Entry()
      stateMachine_.ProcessDeferredMessage();
  
      if (isReentry_) {
 +        if (stateMachine_.ShouldKeepForAutoReconnect()) {
 +            LOG_INFO("[HIDH Machine]%{public}s():Keep BLE HID state machine for passive auto-reconnect", __FUNCTION__);
-+            stateMachine_.StartBlePassiveReconnect();
-+            stateMachine_.NotifyStateTransitions();
-+            return;
++            if (stateMachine_.StartBlePassiveReconnect()) {
++                stateMachine_.NotifyStateTransitions();
++                return;
++            }
++            auto *host = HidHostService::GetService();
++            if (host != nullptr) {
++                host->RetryBleAutoReconnect();
++            }
 +        }
          stateMachine_.SetRemoving(true);
          HidHostService *service = HidHostService::GetService();
          if (service != nullptr) {
-@@ -210,6 +216,7 @@ bool HidHostDisconnectedState::DispatchBle(const utility::Message &msg)
+@@ -210,6 +221,7 @@ bool HidHostDisconnectedState::DispatchBle(const utility::Message &msg)
              Transition(HidHostStateMachine::CONNECTING);
              break;
          case HID_HOST_API_CLOSE_EVT:
@@ -757,7 +785,7 @@ index cf32b776..a6b6153c 100644
              break;
          case HID_HOST_INT_OPEN_EVT:
              break;
-@@ -323,6 +330,9 @@ bool HidHostConnectingState::DispatchBle(const utility::Message &msg)
+@@ -323,6 +335,9 @@ bool HidHostConnectingState::DispatchBle(const utility::Message &msg)
              Transition(HidHostStateMachine::CONNECTED);
              break;
          case HID_HOST_CONNECTION_TIMEOUT_EVT:
@@ -767,7 +795,7 @@ index cf32b776..a6b6153c 100644
              Transition(HidHostStateMachine::DISCONNECTED);
              break;
          default:
-@@ -629,11 +639,14 @@ void HidHostStateMachine::ProcessBleOpenDeviceReq(const HidHostMessage &msg)
+@@ -629,11 +644,14 @@ void HidHostStateMachine::ProcessBleOpenDeviceReq(const HidHostMessage &msg)
          LOG_ERROR("[HIDH Machine]%{public}s(): HOGP IS NULL", __FUNCTION__);
          return;
      }
@@ -783,7 +811,7 @@ index cf32b776..a6b6153c 100644
      if (hogp_ == nullptr) {
          LOG_ERROR("[HIDH Machine]%{public}s(): HOGP IS NULL", __FUNCTION__);
          return;
-@@ -687,6 +700,80 @@ void HidHostStateMachine::ProcessBleOpenComplete(const HidHostMessage &msg)
+@@ -687,6 +705,81 @@ void HidHostStateMachine::ProcessBleOpenComplete(const HidHostMessage &msg)
      LOG_INFO("[HIDH Machine]%{public}s():version[%{public}d],ctryCode[%{public}d],descLength[%{public}d]",
          __FUNCTION__, pnpInf.version, hidInf.ctryCode, hidInf.descLength);
      uhid_.SendHidInfo(cachedName, pnpInf, hidInf);
@@ -829,15 +857,16 @@ index cf32b776..a6b6153c 100644
 +    return IsBleDevicePaired();
 +}
 +
-+void HidHostStateMachine::StartBlePassiveReconnect()
++bool HidHostStateMachine::StartBlePassiveReconnect()
 +{
-+    if (deviceType_ != HID_HOST_DEVICE_TYPE_BLE || hogp_ == nullptr) {
-+        return;
++    isPassiveReconnecting_ = false;
++    if (deviceType_ != HID_HOST_DEVICE_TYPE_BLE || hogp_ == nullptr || hogp_->Connect(true) != BT_SUCCESS) {
++        autoReconnect_ = false;
++        return false;
 +    }
 +    autoReconnect_ = true;
 +    isPassiveReconnecting_ = true;
-+    int ret = hogp_->Connect(true);
-+    LOG_INFO("[HIDH Machine]%{public}s():armed passive BLE HID auto-reconnect ret=%{public}d", __FUNCTION__, ret);
++    return true;
 +}
 +
 +void HidHostStateMachine::CancelBleConnect()
@@ -864,7 +893,7 @@ index cf32b776..a6b6153c 100644
  }
  
  int HidHostStateMachine::GetDeviceStateInt() const
-@@ -765,6 +852,8 @@ std::string HidHostStateMachine::GetEventName(int what)
+@@ -765,6 +858,8 @@ std::string HidHostStateMachine::GetEventName(int what)
              return "HID_HOST_CONNECTION_TIMEOUT_EVT";
          case HID_HOST_DISCONNECTION_TIMEOUT_EVT:
              return "HID_HOST_DISCONNECTION_TIMEOUT_EVT";
@@ -874,7 +903,7 @@ index cf32b776..a6b6153c 100644
              return "Unknown";
      }
 diff --git a/services/bluetooth/service/src/hid_host/hid_host_statemachine.h b/services/bluetooth/service/src/hid_host/hid_host_statemachine.h
-index c38365e9..3c543fb7 100644
+index c38365e..b8b5fcb 100644
 --- a/services/bluetooth/service/src/hid_host/hid_host_statemachine.h
 +++ b/services/bluetooth/service/src/hid_host/hid_host_statemachine.h
 @@ -116,6 +116,13 @@ public:
@@ -885,7 +914,7 @@ index c38365e9..3c543fb7 100644
 +    bool IsPassiveReconnecting() const;
 +    bool ShouldKeepForAutoReconnect() const;
 +    bool IsBleDevicePaired() const;
-+    void StartBlePassiveReconnect();
++    bool StartBlePassiveReconnect();
 +    void CancelBleConnect();
 +    void ProcessBleCancelAutoReconnect();
  

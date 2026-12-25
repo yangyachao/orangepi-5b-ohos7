@@ -1,0 +1,31 @@
+diff --git a/services/dialog_ui/ams_system_dialog/entry/src/main/ets/ServiceExtAbility/SelectorServiceExtAbility.ts b/services/dialog_ui/ams_system_dialog/entry/src/main/ets/ServiceExtAbility/SelectorServiceExtAbility.ts
+index 9ff02e8..b3320e5 100644
+--- a/services/dialog_ui/ams_system_dialog/entry/src/main/ets/ServiceExtAbility/SelectorServiceExtAbility.ts
++++ b/services/dialog_ui/ams_system_dialog/entry/src/main/ets/ServiceExtAbility/SelectorServiceExtAbility.ts
+@@ -267,13 +267,23 @@ export default class SelectorServiceExtensionAbility extends extension {
+           }
+         });
+       }
++      const needsConfirmation = systemparameter.getSync('persist.sys.abilityms.isdialogconfirmpermission', 'false') === 'false' &&
++        globalThis.preferences.getSync('isdialogconfirmpermission', 'false') === 'false';
+       if (deviceTypeInfo !== 'default') {
+-        await win.hideNonSystemFloatingWindows(true);
++        try {
++          await win.hideNonSystemFloatingWindows(true);
++        } catch (error) {
++          // Classic WMS lacks this API. Never downgrade a permission prompt.
++          if (needsConfirmation || Number(error?.code) !== 801) {
++            win.destroyWindow();
++            throw error;
++          }
++          console.warn(TAG, 'Floating window suppression unavailable for app chooser');
++        }
+       }
+       await win.moveTo(rect.left, rect.top);
+       await win.resetSize(rect.width, rect.height);
+-      if (systemparameter.getSync('persist.sys.abilityms.isdialogconfirmpermission', 'false') === 'false' &&
+-        globalThis.preferences.getSync('isdialogconfirmpermission', 'false') === 'false') {
++      if (needsConfirmation) {
+         if (globalThis.params.isDefaultSelector) {
+           globalThis.currentURL = 'pages/selectorPhoneDialog';
+         } else {

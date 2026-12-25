@@ -1,5 +1,5 @@
 diff --git a/dmserver/src/display_manager_service.cpp b/dmserver/src/display_manager_service.cpp
-index 52a8b85326..206f8ab406 100644
+index 52a8b85..206f8ab 100644
 --- a/dmserver/src/display_manager_service.cpp
 +++ b/dmserver/src/display_manager_service.cpp
 @@ -299,6 +299,23 @@ DMError DisplayManagerService::SetOrientation(ScreenId screenId, Orientation ori
@@ -27,7 +27,7 @@ index 52a8b85326..206f8ab406 100644
  }
  
 diff --git a/interfaces/kits/napi/environmental/package.json b/interfaces/kits/napi/environmental/package.json
-index 036e374c03..96cc1430d9 100644
+index 036e374..96cc143 100644
 --- a/interfaces/kits/napi/environmental/package.json
 +++ b/interfaces/kits/napi/environmental/package.json
 @@ -11,4 +11,3 @@
@@ -37,7 +37,7 @@ index 036e374c03..96cc1430d9 100644
 -  
 \ No newline at end of file
 diff --git a/wm/include/window_impl.h b/wm/include/window_impl.h
-index 273940db61..cdf2231972 100644
+index 273940d..53e5ee4 100644
 --- a/wm/include/window_impl.h
 +++ b/wm/include/window_impl.h
 @@ -110,6 +110,9 @@ public:
@@ -50,15 +50,7 @@ index 273940db61..cdf2231972 100644
      virtual WindowMode GetWindowModeCompat() const override;
      virtual float GetAlpha() const override;
      virtual WindowState GetWindowState() const override;
-@@ -148,6 +151,7 @@ public:
-     WMError GetWindowStateSnapshot(std::string& winStateSnapshotJsonStr) override;
-     WMError SetFloatNavigationAvoidAreaEnabled(bool enable) override { return WMError::WM_ERROR_DEVICE_NOT_SUPPORT; }
-     WMError GetFloatNavigationAvoidAreaEnabled(bool& enable) const override { return WMError::WM_OK; }
-+    WMError HideNonSystemFloatingWindows(bool shouldHide) override { return WMError::WM_OK; }
-     WMError GetAvoidAreaByType(AvoidAreaType type, AvoidArea& avoidArea, const Rect& rect = Rect::EMPTY_RECT,
-         int32_t apiVersion = API_VERSION_INVALID) override;
-     WMError SetAvoidAreaOption(uint32_t avoidAreaOption) override
-@@ -396,6 +400,8 @@ private:
+@@ -396,6 +399,8 @@ private:
      template<typename T>
      EnableIfSame<T, IWindowChangeListener, std::vector<sptr<IWindowChangeListener>>> GetListeners();
      template<typename T>
@@ -67,7 +59,7 @@ index 273940db61..cdf2231972 100644
      EnableIfSame<T, IAvoidAreaChangedListener, std::vector<sptr<IAvoidAreaChangedListener>>> GetListeners();
      template<typename T> EnableIfSame<T, IDisplayMoveListener, std::vector<sptr<IDisplayMoveListener>>> GetListeners();
      template<typename T> EnableIfSame<T, IScreenshotListener, std::vector<sptr<IScreenshotListener>>> GetListeners();
-@@ -436,7 +442,9 @@ private:
+@@ -436,7 +441,9 @@ private:
      void NotifyDisplayMoveChange(DisplayId from, DisplayId to);
      void NotifyOccupiedAreaChange(const sptr<OccupiedAreaChangeInfo>& info,
          const std::shared_ptr<RSTransaction>& rsTransaction = nullptr);
@@ -77,7 +69,7 @@ index 273940db61..cdf2231972 100644
      void NotifyDragEvent(const PointInfo& point, DragEvent event);
      void ResetInputWindow(uint32_t winId);
      void DestroyDialogWindow();
-@@ -538,6 +546,8 @@ private:
+@@ -538,6 +545,8 @@ private:
      static std::map<uint32_t, std::vector<sptr<IDialogTargetTouchListener>>> dialogTargetTouchListeners_;
      static std::map<uint32_t, std::vector<sptr<IWindowLifeCycle>>> lifecycleListeners_;
      static std::map<uint32_t, std::vector<sptr<IWindowChangeListener>>> windowChangeListeners_;
@@ -87,7 +79,7 @@ index 273940db61..cdf2231972 100644
      std::vector<sptr<IWindowDragListener>> windowDragListeners_;
      std::vector<sptr<IDisplayMoveListener>> displayMoveListeners_;
 diff --git a/wm/src/window_impl.cpp b/wm/src/window_impl.cpp
-index 90eba7ed79..c1db324511 100644
+index 90eba7e..c1db324 100644
 --- a/wm/src/window_impl.cpp
 +++ b/wm/src/window_impl.cpp
 @@ -124,6 +124,7 @@ std::map<uint32_t, std::vector<sptr<ITouchOutsideListener>>> WindowImpl::touchOu
@@ -202,7 +194,7 @@ index 90eba7ed79..c1db324511 100644
  
  void WindowImpl::NotifyOccupiedAreaChange(const sptr<OccupiedAreaChangeInfo>& info,
 diff --git a/wmserver/src/starting_window.cpp b/wmserver/src/starting_window.cpp
-index a1a02ef7a6..abbe9b9e81 100644
+index a1a02ef..abbe9b9 100644
 --- a/wmserver/src/starting_window.cpp
 +++ b/wmserver/src/starting_window.cpp
 @@ -233,9 +233,19 @@ sptr<WindowProperty> StartingWindow::InitializeWindowProperty(const sptr<WindowT
@@ -248,7 +240,7 @@ index a1a02ef7a6..abbe9b9e81 100644
          // add or remove window without animation
          updateRSTreeFunc();
 diff --git a/wmserver/src/window_controller.cpp b/wmserver/src/window_controller.cpp
-index 1c8fff3cc4..0f1efa58cd 100644
+index 1c8fff3..0f1efa5 100644
 --- a/wmserver/src/window_controller.cpp
 +++ b/wmserver/src/window_controller.cpp
 @@ -1540,7 +1540,7 @@ WMError WindowController::UpdateProperty(sptr<WindowProperty>& property, Propert
@@ -261,7 +253,7 @@ index 1c8fff3cc4..0f1efa58cd 100644
              break;
          }
 diff --git a/wmserver/src/window_node.cpp b/wmserver/src/window_node.cpp
-index f98bcf01e0..949b033f72 100644
+index f98bcf0..949b033 100644
 --- a/wmserver/src/window_node.cpp
 +++ b/wmserver/src/window_node.cpp
 @@ -19,6 +19,7 @@
@@ -316,7 +308,7 @@ index f98bcf01e0..949b033f72 100644
  
  std::vector<DisplayId> WindowNode::GetShowingDisplays() const
 diff --git a/wmserver/src/window_node_container.cpp b/wmserver/src/window_node_container.cpp
-index a6d1c331b1..51b792c28b 100644
+index a6d1c33..51b792c 100644
 --- a/wmserver/src/window_node_container.cpp
 +++ b/wmserver/src/window_node_container.cpp
 @@ -719,11 +719,22 @@ bool WindowNodeContainer::AddAppSurfaceNodeOnRSTree(sptr<WindowNode>& node)

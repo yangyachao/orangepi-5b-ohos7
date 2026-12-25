@@ -1,8 +1,8 @@
 diff --git a/orangepi_5b/BUILD.gn b/orangepi_5b/BUILD.gn
-index a730e3c..e2f7f3a 100755
+index 78ddad9..a0aa21b 100755
 --- a/orangepi_5b/BUILD.gn
 +++ b/orangepi_5b/BUILD.gn
-@@ -40,6 +40,9 @@ group("orangepi_group") {
+@@ -41,6 +41,9 @@ group("orangepi_group") {
    }
  
    if (is_standard_system) {
@@ -13,6 +13,38 @@ index a730e3c..e2f7f3a 100755
 +    ]
    }
  }
+diff --git a/orangepi_5b/cfg/etc/param/arm/ohos.para b/orangepi_5b/cfg/etc/param/arm/ohos.para
+index a63fd6e..a1a0b8c 100644
+--- a/orangepi_5b/cfg/etc/param/arm/ohos.para
++++ b/orangepi_5b/cfg/etc/param/arm/ohos.para
+@@ -8,7 +8,10 @@ const.build.characteristics=default
+ const.product.model="OrangePi 5B"
+ const.product.name="OrangePi 5B"
+ const.sandbox=enable
+-const.product.devicetype=default
++const.product.devicetype=tablet
++const.bms.supportAppTypes=default,phone,tablet
++const.filemanager.full_mount.enable=true
++const.startup.appspawn_support_nosharefs.enable=true
+ const.software.model=default
+ const.product.manufacturer=OrangePi
+ const.product.brand=default
+diff --git a/orangepi_5b/cfg/etc/param/arm64/ohos.para b/orangepi_5b/cfg/etc/param/arm64/ohos.para
+index 3d4b368..2b9dd18 100755
+--- a/orangepi_5b/cfg/etc/param/arm64/ohos.para
++++ b/orangepi_5b/cfg/etc/param/arm64/ohos.para
+@@ -8,7 +8,10 @@ const.build.characteristics=default
+ const.product.model="OrangePi 5B"
+ const.product.name="OrangePi 5B"
+ const.sandbox=enable
+-const.product.devicetype=default
++const.product.devicetype=tablet
++const.bms.supportAppTypes=default,phone,tablet
++const.filemanager.full_mount.enable=true
++const.startup.appspawn_support_nosharefs.enable=true
+ const.software.model=default
+ const.product.manufacturer=OrangePi
+ const.product.brand=default
 diff --git a/orangepi_5b/cfg/init.rk3588.cfg b/orangepi_5b/cfg/init.rk3588.cfg
 index b1f4ca0..99ee0e2 100755
 --- a/orangepi_5b/cfg/init.rk3588.cfg
@@ -53,46 +85,111 @@ index b1f4ca0..99ee0e2 100755
      ]
  }
 diff --git a/orangepi_5b/kernel/make-ohos.sh b/orangepi_5b/kernel/make-ohos.sh
-index 3002515..e0b5671 100755
+index 93619a9..e0b5671 100755
 --- a/orangepi_5b/kernel/make-ohos.sh
 +++ b/orangepi_5b/kernel/make-ohos.sh
-@@ -40,7 +40,7 @@ model_list=(
- 	"TB-RK3568X0   arm64 0xfe660000 rk3568-toybrick-x0-linux  Image rockchip_linux_defconfig"
- 	"TB-RK3568X10  arm64 0xfe660000 rk3568-toybrick-x10-linux Image rockchip_linux_defconfig"
- 	"EDGE_BOX      arm64 0xfe660000 rk3588-erk101-lp4-v10-linux Image rockchip_linux_defconfig"
--	"ORANGEPI-5B   arm64 0xfe660000 rk3588s-orangepi-5b Image rockchip_linux_defconfig"
-+	"ORANGEPI-5B   arm64 0xfeb50000 rk3588s-orangepi-5b Image rockchip_linux_defconfig"
- )
- 
- 
 @@ -63,7 +63,7 @@ function make_extlinux_conf()
  	echo "label rockchip-kernel-5.10" > ${EXTLINUX_CONF}
  	echo "	kernel /extlinux/${image}" >> ${EXTLINUX_CONF}
  	echo "	fdt /extlinux/${ORANGEPI_5B_DTB}" >> ${EXTLINUX_CONF}
--	cmdline="append earlycon=uart8250,mmio32,${uart} root=PARTUUID=614e0000-0000-4b53-8000-1d28000054a9 rw rootwait rootfstype=ext4"
+-	cmdline="append earlycon=uart8250,mmio32,${uart} console=ttyFIQ0 fbcon=logo-count:1,logo-pos:center irqchip.gicv3_pseudo_nmi=0 root=PARTUUID=614e0000-0000 hardware=rk3588 default_boot_device=fe2e0000.mmc rw rootwait bootslots=0 ohos.boot.bootslots=0 ohos.required_mount.system=/dev/block/platform/fe2e0000.mmc/by-name/system@/usr@ext4@ro,barrier=1@wait,required ohos.required_mount.vendor=/dev/block/platform/fe2e0000.mmc/by-name/vendor@/vendor@ext4@ro,barrier=1@wait,required ohos.required_mount.misc=/dev/block/platform/fe2e0000.mmc/by-name/misc@none@none@none@wait,required"
 +	cmdline="append earlycon=uart8250,mmio32,${uart} console=ttyFIQ0 fbcon=logo-count:1,logo-pos:center vt.global_cursor_default=0 irqchip.gicv3_pseudo_nmi=0 root=PARTUUID=614e0000-0000 hardware=rk3588 default_boot_device=fe2e0000.mmc rw rootwait bootslots=0 ohos.boot.bootslots=0 ohos.required_mount.system=/dev/block/platform/fe2e0000.mmc/by-name/system@/usr@ext4@ro,barrier=1@wait,required ohos.required_mount.vendor=/dev/block/platform/fe2e0000.mmc/by-name/vendor@/vendor@ext4@ro,barrier=1@wait,required ohos.required_mount.misc=/dev/block/platform/fe2e0000.mmc/by-name/misc@none@none@none@wait,required"
  	echo "  ${cmdline}" >> ${EXTLINUX_CONF}
  }
  
 diff --git a/orangepi_5b/kernel/remake-ohos.sh b/orangepi_5b/kernel/remake-ohos.sh
-index 3002515..e0b5671 100755
+index 93619a9..e0b5671 100755
 --- a/orangepi_5b/kernel/remake-ohos.sh
 +++ b/orangepi_5b/kernel/remake-ohos.sh
-@@ -40,7 +40,7 @@ model_list=(
- 	"TB-RK3568X0   arm64 0xfe660000 rk3568-toybrick-x0-linux  Image rockchip_linux_defconfig"
- 	"TB-RK3568X10  arm64 0xfe660000 rk3568-toybrick-x10-linux Image rockchip_linux_defconfig"
- 	"EDGE_BOX      arm64 0xfe660000 rk3588-erk101-lp4-v10-linux Image rockchip_linux_defconfig"
--	"ORANGEPI-5B   arm64 0xfe660000 rk3588s-orangepi-5b Image rockchip_linux_defconfig"
-+	"ORANGEPI-5B   arm64 0xfeb50000 rk3588s-orangepi-5b Image rockchip_linux_defconfig"
- )
- 
- 
 @@ -63,7 +63,7 @@ function make_extlinux_conf()
  	echo "label rockchip-kernel-5.10" > ${EXTLINUX_CONF}
  	echo "	kernel /extlinux/${image}" >> ${EXTLINUX_CONF}
  	echo "	fdt /extlinux/${ORANGEPI_5B_DTB}" >> ${EXTLINUX_CONF}
--	cmdline="append earlycon=uart8250,mmio32,${uart} root=PARTUUID=614e0000-0000-4b53-8000-1d28000054a9 rw rootwait rootfstype=ext4"
+-	cmdline="append earlycon=uart8250,mmio32,${uart} console=ttyFIQ0 fbcon=logo-count:1,logo-pos:center irqchip.gicv3_pseudo_nmi=0 root=PARTUUID=614e0000-0000 hardware=rk3588 default_boot_device=fe2e0000.mmc rw rootwait bootslots=0 ohos.boot.bootslots=0 ohos.required_mount.system=/dev/block/platform/fe2e0000.mmc/by-name/system@/usr@ext4@ro,barrier=1@wait,required ohos.required_mount.vendor=/dev/block/platform/fe2e0000.mmc/by-name/vendor@/vendor@ext4@ro,barrier=1@wait,required ohos.required_mount.misc=/dev/block/platform/fe2e0000.mmc/by-name/misc@none@none@none@wait,required"
 +	cmdline="append earlycon=uart8250,mmio32,${uart} console=ttyFIQ0 fbcon=logo-count:1,logo-pos:center vt.global_cursor_default=0 irqchip.gicv3_pseudo_nmi=0 root=PARTUUID=614e0000-0000 hardware=rk3588 default_boot_device=fe2e0000.mmc rw rootwait bootslots=0 ohos.boot.bootslots=0 ohos.required_mount.system=/dev/block/platform/fe2e0000.mmc/by-name/system@/usr@ext4@ro,barrier=1@wait,required ohos.required_mount.vendor=/dev/block/platform/fe2e0000.mmc/by-name/vendor@/vendor@ext4@ro,barrier=1@wait,required ohos.required_mount.misc=/dev/block/platform/fe2e0000.mmc/by-name/misc@none@none@none@wait,required"
  	echo "  ${cmdline}" >> ${EXTLINUX_CONF}
  }
  
+diff --git a/orangepi_5b/resources/BUILD.gn b/orangepi_5b/resources/BUILD.gn
+index cce7ed0..a31c156 100755
+--- a/orangepi_5b/resources/BUILD.gn
++++ b/orangepi_5b/resources/BUILD.gn
+@@ -54,7 +54,7 @@ ohos_prebuilt_etc("browser_hap") {
+ }
+ 
+ ohos_prebuilt_etc("filemanager_hap") {
+-  source = "//applications/standard/hap/sceneboard/FileManager.hap"
++  source = "hap/tablet/FileManager.hap"
+   module_install_dir = "app/com.ohos.filemanager"
+   part_name = "rockchip_products"
+   subsystem_name = "applications"
+@@ -88,6 +88,55 @@ ohos_prebuilt_etc("music_hap") {
+   subsystem_name = "applications"
+ }
+ 
++ohos_prebuilt_etc("tablet_browser_hap") {
++  source = "hap/tablet/Browser.hap"
++  module_install_dir = "app/com.ohos.browser"
++  part_name = "rockchip_products"
++  subsystem_name = "applications"
++}
++
++ohos_prebuilt_etc("tablet_calendar_hap") {
++  source = "//applications/standard/hap/sceneboard/Calendar.hap"
++  module_install_dir = "app/com.ohos.calendar"
++  part_name = "rockchip_products"
++  subsystem_name = "applications"
++}
++
++ohos_prebuilt_etc("tablet_soundrecorder_hap") {
++  source = "//applications/standard/hap/sceneboard/SoundRecorder.hap"
++  module_install_dir = "app/com.ohos.soundrecorder"
++  part_name = "rockchip_products"
++  subsystem_name = "applications"
++}
++
++ohos_prebuilt_etc("tablet_calculator_hap") {
++  source = "hap/tablet/Calc_Demo.hap"
++  module_install_dir = "app/com.ohos.calculator"
++  part_name = "rockchip_products"
++  subsystem_name = "applications"
++}
++
++ohos_prebuilt_etc("tablet_clock_hap") {
++  source = "hap/tablet/Clock_Demo.hap"
++  module_install_dir = "app/com.ohos.clock"
++  part_name = "rockchip_products"
++  subsystem_name = "applications"
++}
++
++ohos_prebuilt_etc("tablet_floatingnavigation_hap") {
++  source = "hap/tablet/Floatingnavigation.hap"
++  module_install_dir = "app/com.ohos.floatingnavigation"
++  part_name = "rockchip_products"
++  subsystem_name = "applications"
++}
++
++ohos_prebuilt_etc("tablet_screenrecorder_hap") {
++  source = "hap/tablet/ScreenRecorder.hap"
++  module_install_dir = "app/com.ohos.screenrecorder"
++  part_name = "rockchip_products"
++  subsystem_name = "applications"
++}
++
+ group("resources") {
+   deps = [
+     ":modetest",
+@@ -95,6 +144,13 @@ group("resources") {
+     ":media-ctl",
+     ":v4l2-ctl",
+     ":browser_hap",
++    ":tablet_clock_hap",
++    ":tablet_floatingnavigation_hap",
++    ":tablet_screenrecorder_hap",
++    ":tablet_calculator_hap",
++    ":tablet_soundrecorder_hap",
++    ":tablet_calendar_hap",
++    ":tablet_browser_hap",
+     ":filemanager_hap",
+     #":launcher_hap",
+     #":launcher_settings_hap",

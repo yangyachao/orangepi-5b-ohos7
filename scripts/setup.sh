@@ -136,6 +136,7 @@ apply_patch "base/time/time_service"                       "$REPO_ROOT/patches/0
 apply_patch "foundation/filemanagement/storage_service"    "$REPO_ROOT/patches/02_system/foundation_filemanagement_storage_service.patch"
 apply_patch "foundation/bundlemanager/bundle_framework"    "$REPO_ROOT/patches/02_system/foundation_bundlemanager_bundle_framework.patch"
 apply_patch "foundation/multimodalinput/input"             "$REPO_ROOT/patches/02_system/foundation_multimodalinput_input.patch"
+apply_patch "foundation/ability/ability_runtime" "$REPO_ROOT/patches/02_system/ability_selector.patch"
 apply_patch "foundation/window/window_manager"             "$REPO_ROOT/patches/02_system/foundation_window_window_manager.patch"
 apply_patch "drivers/peripheral" "$REPO_ROOT/patches/02_system/drivers_peripheral_battery.patch"
 apply_patch "base/tee/tee_client" "$REPO_ROOT/patches/02_system/base_tee_tee_client.patch"
@@ -201,10 +202,15 @@ if [ "$DISPLAY_PROFILE" = "lcd2" ]; then
   cp -f "$REPO_ROOT/overlays/lcd2/logo_kernel.bmp" "$OHOS_ROOT/device/board/orangepi/orangepi_5b/kernel/logo_kernel.bmp"
   cp -f "$REPO_ROOT/overlays/lcd2/bootpic.zip"     "$OHOS_ROOT/foundation/graphic/graphic_2d/frameworks/bootanimation/data/bootpic.zip"
   cp -f "$REPO_ROOT/overlays/lcd2/bootvideo.mp4"   "$OHOS_ROOT/foundation/graphic/graphic_2d/frameworks/bootanimation/data/bootvideo.mp4"
-  sed -i 's/^const\.product\.incremental\.version=.*/const.product.incremental.version=opi5b.20261225.24-lcd2/' \
-    "$OHOS_ROOT/device/board/orangepi/orangepi_5b/cfg/etc/param/arm/ohos.para" \
-    "$OHOS_ROOT/device/board/orangepi/orangepi_5b/cfg/etc/param/arm64/ohos.para"
 fi
+
+# Keep version stamping outside the reversible tablet patch.
+for arch in arm arm64; do
+  para="$OHOS_ROOT/device/board/orangepi/orangepi_5b/cfg/etc/param/$arch/ohos.para"
+  version="opi5b.20261225.24-$DISPLAY_PROFILE"
+  sed -i "s/^const\.product\.incremental\.version=.*/const.product.incremental.version=$version/" "$para"
+  grep -Fxq "const.product.incremental.version=$version" "$para"
+done
 
 echo ""
 echo "============================================================"

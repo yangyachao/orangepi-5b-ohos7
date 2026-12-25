@@ -14,15 +14,6 @@ index a63fd6e..8be3bba 100644
  const.software.model=default
  const.product.manufacturer=OrangePi
  const.product.brand=default
-@@ -17,7 +20,7 @@ const.product.hardwareversion=default
- const.product.bootloader.version=bootloader
- const.product.cpu.abilist=default
- const.product.software.version=OpenHarmony 7.0.0.38
--const.product.incremental.version=opi5b.20261218.02
-+const.product.incremental.version=opi5b.20261225.24-hdmi
- const.product.firstapiversion=1
- const.product.build.type=default
- const.product.build.user=default
 diff --git a/orangepi_5b/cfg/etc/param/arm64/ohos.para b/orangepi_5b/cfg/etc/param/arm64/ohos.para
 index 3d4b368..9b1b2ba 100644
 --- a/orangepi_5b/cfg/etc/param/arm64/ohos.para
@@ -39,15 +30,6 @@ index 3d4b368..9b1b2ba 100644
  const.software.model=default
  const.product.manufacturer=OrangePi
  const.product.brand=default
-@@ -17,7 +20,7 @@ const.product.hardwareversion=default
- const.product.bootloader.version=bootloader
- const.product.cpu.abilist=arm64-v8a
- const.product.software.version=OpenHarmony 7.0.0.38
--const.product.incremental.version=opi5b.20261218.02
-+const.product.incremental.version=opi5b.20261225.24-hdmi
- const.product.firstapiversion=1
- const.product.build.type=default
- const.product.build.user=default
 diff --git a/orangepi_5b/resources/BUILD.gn b/orangepi_5b/resources/BUILD.gn
 index cce7ed0..a31c156 100644
 --- a/orangepi_5b/resources/BUILD.gn
