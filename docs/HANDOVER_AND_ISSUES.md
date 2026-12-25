@@ -681,3 +681,20 @@ sudo "$FLASH" RD                          # 自动复位重启
    - **连续 2 次休眠断线 → 唤醒自动回连**：断线后 1~2 ms 自动加入白名单并下发 `LE_Extended_Create_Connection`，无需进入设置，晃动鼠标 <0.5s 完成加密并重建 `/dev/input/event5`；
    - **冷启动自动回连**：整机重启开机后 1.5s 自动下发 Resolving List (`idType=1`) + White List (`addrType=1`) + `LE_Extended_Create_Connection`，未进设置直接晃动鼠标 0.42s 完成加密并恢复光标；
    - `/data/log/faultlog/faultlogger/` **0 崩溃**。
+
+---
+
+## 22. 2026-12-25 启动阶段去除虚拟终端光标 & 无缝加载圆环动画
+
+针对开机早期出现方向旋转 90° 的虚拟终端闪烁光标、内核至 `bootanimation` 之间约 6 秒黑屏等待、以及开机动画缺少加载指示器的问题，完成端到端优化并实机验收通过：
+
+1. **隐藏内核虚拟终端闪烁光标**（`patches/02_system/device_board_boot_ring.patch`）：
+   - 在 `device/board/orangepi/orangepi_5b/kernel/{make-ohos.sh,remake-ohos.sh}` 及 `boot_linux.img` 的 `/extlinux/extlinux.conf` 中为 `bootargs` 追加 `vt.global_cursor_default=0`。
+2. **早期 `/dev/graphics/fb0` 原生真彩色 Logo + 旋转加载圆环**（`scripts/early_boot_ring/{early_boot_ring.c,early_boot_logo.h}`、`prebuilt/graphic/early_boot_ring`、`patches/02_system/device_board_boot_ring.patch`）：
+   - 编译 56 KB 零外部依赖原生程序 `/vendor/bin/early_boot_ring`（SHA-256 `40d14f38263bcbe2292e683a6bdc30ad8f7f500414d9975d32f7a0b71e6f23bd`），通过 `init.rk3588.cfg` 在 `pre-init` 最早阶段启动；
+   - 运行时读取 `FBIOGET_VSCREENINFO` 自动识别 LCD2（`800×1280` 竖屏 → 90° 逆时针预旋）与 HDMI（`1920×1080` 横屏 → 0° 正向），与 `BootPicturePlayer` 保持同像素坐标绘制真彩色「凯泉 | OpenHarmony」Logo 及同色系旋转加载圆环，不抢占 DRM master，在 `bootevent.bootanimation.started=true` 时由 `init` 毫秒级停止（内置 15s 超时兜底）。
+3. **10 秒无缝衔接开机动画**（`overlays/lcd2/{bootpic.zip,bootvideo.mp4}`、`prebuilt/graphic/{bootpic.zip,bootvideo.mp4}`）：
+   - 升级为 300 帧 / 10 秒 @ 30fps（与 `early_boot_ring` 像素零跳变对齐），完整覆盖 `bootanimation` 至进桌面的全部启动时长：
+     - LCD2 `bootpic.zip`：`e2fc1073f5a9d40cecb9a35f8de49b0211533123cdfb28efa7f76b79aa03f18e`
+     - HDMI `bootpic.zip`：`9e0ad3277ec48bf103afa09e0b71a1bb41fafdc5a37365e1329b42e3925163f0`
+4. **实机验收**：`/proc/cmdline` 生效 `vt.global_cursor_default=0`，`early_boot_ring`（`pre-init`）至 `bootanimation` 切换延迟仅 **0.39 ms** 并干净退出，实机目视全程无光标闪烁、方向正确、无缝衔接进桌面，`/data/log/faultlog/faultlogger/` **0 崩溃**。
