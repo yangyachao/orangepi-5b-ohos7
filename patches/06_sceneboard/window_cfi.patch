@@ -1,0 +1,64 @@
+diff --git a/dm_lite/test/unittest/BUILD.gn b/dm_lite/test/unittest/BUILD.gn
+index 32c1c67314..f163ad40c6 100644
+--- a/dm_lite/test/unittest/BUILD.gn
++++ b/dm_lite/test/unittest/BUILD.gn
+@@ -167,6 +167,11 @@ config("dm_unittest_common_public_config") {
+ }
+ 
+ ohos_static_library("dm_unittest_common_lite") {
++  sanitize = {
++    cfi = true
++    cfi_cross_dso = true
++    debug = false
++  }
+   visibility = [ ":*" ]
+   testonly = true
+ 
+diff --git a/window_scene/interfaces/kits/napi/screen_session_manager/BUILD.gn b/window_scene/interfaces/kits/napi/screen_session_manager/BUILD.gn
+index 55ce4afc38..6c4815db8d 100644
+--- a/window_scene/interfaces/kits/napi/screen_session_manager/BUILD.gn
++++ b/window_scene/interfaces/kits/napi/screen_session_manager/BUILD.gn
+@@ -23,6 +23,11 @@ config("screen_session_manager_napi_public_config") {
+ }
+ 
+ ohos_shared_library("screensessionmanager_napi") {
++  sanitize = {
++    cfi = true
++    cfi_cross_dso = true
++    debug = false
++  }
+   sources = [
+     "js_device_screen_config.cpp",
+     "js_screen_session.cpp",
+diff --git a/window_scene/test/dms_unittest/BUILD.gn b/window_scene/test/dms_unittest/BUILD.gn
+index 138dc1b921..1d873270cd 100644
+--- a/window_scene/test/dms_unittest/BUILD.gn
++++ b/window_scene/test/dms_unittest/BUILD.gn
+@@ -1714,6 +1714,11 @@ config("ws_unittest_common_public_config") {
+ }
+ 
+ ohos_static_library("ws_unittest_common") {
++  sanitize = {
++    cfi = true
++    cfi_cross_dso = true
++    debug = false
++  }
+   visibility = [ ":*" ]
+   testonly = true
+ 
+diff --git a/window_scene/test/unittest/BUILD.gn b/window_scene/test/unittest/BUILD.gn
+index 00da7baf84..10629362ab 100755
+--- a/window_scene/test/unittest/BUILD.gn
++++ b/window_scene/test/unittest/BUILD.gn
+@@ -1614,6 +1614,11 @@ config("ws_unittest_common_public_config") {
+ }
+ 
+ ohos_static_library("ws_unittest_common") {
++  sanitize = {
++    cfi = true
++    cfi_cross_dso = true
++    debug = false
++  }
+   visibility = [
+     ":*",
+     "animation:*",

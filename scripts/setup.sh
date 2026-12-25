@@ -5,13 +5,15 @@ set -euo pipefail
 # patches, and prebuilt HAP/bootanimation assets onto a fresh OpenHarmony-v7.0-Release tree.
 #
 # Usage:
-#   bash scripts/setup.sh [/path/to/ohos7] [--display hdmi|lcd2]
+#   bash scripts/setup.sh [/path/to/ohos7] [--display hdmi|lcd2] [--sceneboard]
 
 OHOS_ROOT=""
 DISPLAY_PROFILE="hdmi"
+SCENEBOARD=false
 
 while [ $# -gt 0 ]; do
   case "$1" in
+    --sceneboard) SCENEBOARD=true; shift ;;
     --display)
       DISPLAY_PROFILE="${2:-}"
       shift 2
@@ -21,7 +23,7 @@ while [ $# -gt 0 ]; do
       shift
       ;;
     -h|--help)
-      echo "Usage: bash $0 [/path/to/ohos7] [--display hdmi|lcd2]"
+      echo "Usage: bash $0 [/path/to/ohos7] [--display hdmi|lcd2] [--sceneboard]"
       exit 0
       ;;
     *)
@@ -36,7 +38,20 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+if $SCENEBOARD && { [ "$DISPLAY_PROFILE" != lcd2 ] || [ -z "$OHOS_ROOT" ]; }; then
+  echo "SceneBoard requires an explicit isolated source directory and --display lcd2." >&2
+  exit 1
+fi
 OHOS_ROOT="${OHOS_ROOT:-$HOME/ohos7}"
+if $SCENEBOARD && [ "$OHOS_ROOT" -ef "$HOME/ohos7" ]; then
+  echo "Use a separate tree for SceneBoard, not the default build." >&2
+  exit 1
+fi
+if ! $SCENEBOARD && grep -Eq 'window_manager_use_sceneboard[[:space:]]*=[[:space:]]*true' \
+    "$OHOS_ROOT/vendor/orangepi/orangepi_5b/config.json" 2>/dev/null; then
+  echo "SceneBoard tree detected. Use --sceneboard or a separate classic tree." >&2
+  exit 1
+fi
 if [ "$DISPLAY_PROFILE" != "hdmi" ] && [ "$DISPLAY_PROFILE" != "lcd2" ]; then
   echo "[ERROR] Unsupported --display '$DISPLAY_PROFILE' (expected: hdmi or lcd2)."
   exit 1
@@ -47,7 +62,7 @@ GH_BASE="https://github.com/yangyachao"
 
 if [ ! -d "$OHOS_ROOT/build" ]; then
   echo "[ERROR] '$OHOS_ROOT' does not look like an OpenHarmony root directory (missing build/)."
-  echo "Usage: bash $0 [/path/to/ohos7] [--display hdmi|lcd2]"
+  echo "Usage: bash $0 [/path/to/ohos7] [--display hdmi|lcd2] [--sceneboard]"
   exit 1
 fi
 
@@ -214,6 +229,10 @@ done
 
 echo ""
 echo "============================================================"
+if $SCENEBOARD; then
+  apply_patch "foundation/window/window_manager" "$REPO_ROOT/patches/06_sceneboard/window_cfi.patch"
+  python3 "$REPO_ROOT/scripts/sceneboard/configure.py" "$OHOS_ROOT"
+fi
 echo "  Setup complete! Ready to build:"
 echo "    cd $OHOS_ROOT"
 echo "    ./build.sh --product-name ohos-sdk --ccache"

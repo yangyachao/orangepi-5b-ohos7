@@ -99,17 +99,28 @@ index cce7ed0..a31c156 100644
  group("resources") {
    deps = [
      ":modetest",
-@@ -95,6 +144,13 @@ group("resources") {
+@@ -95,10 +144,21 @@ group("resources") {
      ":media-ctl",
      ":v4l2-ctl",
-     ":browser_hap",
-+    ":tablet_clock_hap",
-+    ":tablet_floatingnavigation_hap",
-+    ":tablet_screenrecorder_hap",
-+    ":tablet_calculator_hap",
-+    ":tablet_soundrecorder_hap",
-+    ":tablet_calendar_hap",
+-    ":browser_hap",
+-    ":filemanager_hap",
 +    ":tablet_browser_hap",
-     ":filemanager_hap",
++    ":tablet_screenrecorder_hap",
      #":launcher_hap",
      #":launcher_settings_hap",
+     #":settings_hap",
+-    ":music_hap",
+   ]
++  if (!window_manager_use_sceneboard) {
++    deps += [
++      ":browser_hap",
++      ":tablet_clock_hap",
++      ":tablet_floatingnavigation_hap",
++      ":tablet_calculator_hap",
++      ":tablet_soundrecorder_hap",
++      ":tablet_calendar_hap",
++      ":filemanager_hap",
++      ":music_hap",
++    ]
++  }
+ }
