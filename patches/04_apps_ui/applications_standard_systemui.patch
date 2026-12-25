@@ -45,6 +45,123 @@ index 2cb62d4..d02294e 100644
 +if (sharedManager.mWindowInfos) { sWindowManager.mWindowInfos = sharedManager.mWindowInfos; }
  
  export default sWindowManager;
+diff --git a/features/airplanecomponent/src/main/ets/default/common/Constants.ts b/features/airplanecomponent/src/main/ets/default/common/Constants.ts
+index a223420..54e8658 100644
+--- a/features/airplanecomponent/src/main/ets/default/common/Constants.ts
++++ b/features/airplanecomponent/src/main/ets/default/common/Constants.ts
+@@ -14,6 +14,7 @@
+  */
+
+ export interface AirplaneServiceListener {
++  refreshState: () => void;
+   updateState: (state: boolean) => void;
+ }
+
+diff --git a/features/airplanecomponent/src/main/ets/default/model/AirplaneService.ts b/features/airplanecomponent/src/main/ets/default/model/AirplaneService.ts
+index 7e8ddd5..41627d6 100644
+--- a/features/airplanecomponent/src/main/ets/default/model/AirplaneService.ts
++++ b/features/airplanecomponent/src/main/ets/default/model/AirplaneService.ts
+@@ -13,7 +13,7 @@
+  * limitations under the License.
+  */
+
+-import CommonEvent from '@ohos.commonEvent'
++import CommonEvent from '@ohos.commonEventManager'
+ import connection from '@ohos.net.connection'
+ import { CommonEventSubscriber } from 'commonEvent/commonEventSubscriber';
+ import { CommonEventData } from 'commonEvent/commonEventData';
+@@ -34,44 +34,60 @@ class AirplaneService {
+   mListener: AirplaneServiceListener;
+   mSubscriber: CommonEventSubscriber;
+
+-  startService() {
+-    if (this.mIsStart) return;
+-    this.mIsStart = true;
+-
+-    this.subscribe();
++  private generation = 0;
++  private pending = false;
++  private retryTimer = -1;
++
++  async startService(attempt = 0) {
++    if (this.mIsStart || this.pending) return;
++    clearTimeout(this.retryTimer);
++    const generation = ++this.generation;
++    this.pending = true;
++    try {
++      const subscriber = await CommonEvent.createSubscriber(AIRPLANE_SUBSCRIBE_INFO);
++      if (generation !== this.generation) return;
++      await CommonEvent.subscribeToEvent(subscriber, (data: CommonEventData) => {
++        if (generation === this.generation && data.event === CommonEvent.Support.COMMON_EVENT_AIRPLANE_MODE_CHANGED) {
++          this.mListener?.updateState(String(data.code) === AIRPLANE_MODE_STATUS.ON);
++        }
++      });
++      if (generation !== this.generation) {
++        this.release(subscriber);
++        return;
++      }
++      this.mSubscriber = subscriber;
++      this.mIsStart = true;
++    } catch (err) {
++      Log.showError(TAG, 'Airplane subscription failed: ' + JSON.stringify(err));
++      if (generation === this.generation && attempt < 5) {
++        this.retryTimer = setTimeout(() => {
++          if (generation === this.generation) this.startService(attempt + 1);
++        }, 300 * (attempt + 1));
++      }
++    } finally {
++      if (generation === this.generation) {
++        this.pending = false;
++        this.mListener?.refreshState();
++      }
++    }
+   }
+
+   stopService() {
+-    if (!this.mIsStart) return;
++    ++this.generation;
++    clearTimeout(this.retryTimer);
++    this.pending = false;
+     this.mIsStart = false;
+-
+-    this.mListener = null;
+-    this.unsubscribe();
+     this.unregisterListener();
++    if (this.mSubscriber) this.release(this.mSubscriber);
++    this.mSubscriber = null;
+   }
+
+-  async subscribe() {
+-    this.unsubscribe();
+-
+-    this.mSubscriber = await CommonEvent.createSubscriber(AIRPLANE_SUBSCRIBE_INFO);
+-    CommonEvent.subscribe(this.mSubscriber, (err, data: CommonEventData) => {
+-      Log.showInfo(TAG, `subscribe cb -> err：${JSON.stringify(err || {})}  data：${JSON.stringify(data || {})}`);
+-      if (err && err.code !== 0) {
+-        Log.showInfo(TAG, `subscribe error ${JSON.stringify(err)}`);
+-        return;
+-      }
+-      if (data && data.event === CommonEvent.Support.COMMON_EVENT_AIRPLANE_MODE_CHANGED) {
+-        const status = String(data.code) === AIRPLANE_MODE_STATUS.ON;
+-        this.mListener?.updateState(status);
+-      }
+-    })
+-  }
+-
+-  unsubscribe() {
+-    if (!this.mSubscriber) return;
+-
+-    CommonEvent.unsubscribe(this.mSubscriber);
+-    this.mSubscriber = null;
++  private release(subscriber: CommonEventSubscriber) {
++    try {
++      CommonEvent.unsubscribe(subscriber);
++    } catch (err) {
++      Log.showError(TAG, 'Airplane unsubscribe failed: ' + JSON.stringify(err));
++    }
+   }
+
+   registerListener(listener: AirplaneServiceListener) {
 diff --git a/features/airplanecomponent/src/main/ets/default/pages/airplaneComponent.ets b/features/airplanecomponent/src/main/ets/default/pages/airplaneComponent.ets
 index c161894..b60cca3 100644
 --- a/features/airplanecomponent/src/main/ets/default/pages/airplaneComponent.ets
@@ -109,12 +226,40 @@ index c161894..b60cca3 100644
 \ No newline at end of file
 +}
 diff --git a/features/airplanecomponent/src/main/ets/default/viewmodel/AirplaneVM.ts b/features/airplanecomponent/src/main/ets/default/viewmodel/AirplaneVM.ts
-index 887be5d..f24b725 100644
+index 887be5d..7ea9511 100644
 --- a/features/airplanecomponent/src/main/ets/default/viewmodel/AirplaneVM.ts
 +++ b/features/airplanecomponent/src/main/ets/default/viewmodel/AirplaneVM.ts
-@@ -88,9 +88,14 @@ class AirplaneVM implements AirplaneServiceListener {
+@@ -37,6 +37,11 @@ class AirplaneVM implements AirplaneServiceListener {
+   context: Context;
+
+   constructor() {
++    AppStorage.SetOrCreate('Airplane_Status', false);
++    this.refreshState();
++  }
++
++  refreshState() {
+     this.context = AbilityManager.getContext(AbilityManager.getContextName(AbilityManager.ABILITY_NAME_CONTROL_PANEL));
+     if (this.context == undefined || this.context == null) {
+       Log.showInfo(TAG, `constructor, this.context is null`);
+@@ -48,11 +53,11 @@ class AirplaneVM implements AirplaneServiceListener {
+     } catch (err) {
+       Log.showError(TAG, `AirplaneVM: ${this.context}, ${JSON.stringify(err)}`);
+     }
+-    AppStorage.SetOrCreate('Airplane_Status', this.mAirplaneStatus);
++    AppStorage.Set('Airplane_Status', this.mAirplaneStatus);
+   }
+
+   startVM() {
+-    if (this.mIsStart) return;
++    this.refreshState();
+     this.mIsStart = true;
+
+     AirplaneService.registerListener(this);
+@@ -87,10 +92,17 @@ class AirplaneVM implements AirplaneServiceListener {
+
      if (this.mIsToggling) return
      this.mIsToggling = true
++    AirplaneService.startService();
  
 -    await AirplaneService[this.mAirplaneStatus ? "disableAirplaneMode" : "enableAirplaneMode"]();
 -    Log.showInfo(TAG, 'await over')
@@ -125,6 +270,7 @@ index 887be5d..f24b725 100644
 +    } catch (err) {
 +      Log.showError(TAG, `toggle airplane mode failed: ${JSON.stringify(err)}`)
 +    } finally {
++      if (this.mIsStart) this.refreshState();
 +      this.mIsToggling = false
 +    }
    }

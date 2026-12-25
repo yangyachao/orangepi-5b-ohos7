@@ -129,7 +129,7 @@ int32_t DrmConnector::SetBrightness(uint32_t level)
         brFd = open("/sys/class/backlight/backlight/brightness", O_RDWR);
         if (brFd < 0) {
             DISPLAY_LOGE("open brightness file failed, errno=%{public}d", errno);
-            return DISPLAY_NOT_SUPPORT;
+            return mType == DISP_INTF_HDMI ? DISPLAY_NOT_SUPPORT : DISPLAY_FAILURE;
         }
     }
     errno_t ret = memset_s(buffer, sizeof(buffer), 0, sizeof(buffer));
