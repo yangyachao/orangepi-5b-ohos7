@@ -1,0 +1,104 @@
+# Orange Pi 5B 平板迁移到 SceneBoard
+
+## 2026-12-25 · 六项修复和 SceneBoard 第一阶段
+
+- 本地 main 已提交 97149b0、91c8d41、83e5666，迁移分支 feature/sceneboard-lcd2 从 83e5666 建立，迁移代码 08974c1。没有推送、烧录或改变当前板端。原 .24 发布镜像不包含本轮新修复。
+- 经典 WindowImpl 恢复真实返回值。仅普通应用选择器在收到 801 时继续，权限确认页保留保护要求。经典设备若未确认权限且不支持隐藏悬浮窗，首次选择可能被阻止。窗口库已链接，选择器已生成未签名测试包，首次与再次打开仍需实测。
+- 蓝牙仅在明确解绑时删除回连记录。配对快照缺失或连接同步失败时保留记录并退避重试，最多十次。主动断开在本次服务周期内抑制自动重连。蓝牙服务已链接，scripts/tests/ble_reconnect.py 的模拟测试通过。尚未验证实体鼠标睡眠和冷启动。
+- 启动补丁对齐板级仓库 e0f525f，保护 _GNU_SOURCE 定义，版本写入与补丁分离。HDMI 和 LCD2 的板级补丁及版本步骤均通过首次与重复执行。早期动画通过 OHOS 编译链接，未实测开机衔接。
+- yyc-pc 使用独立树 ~/ohos7-scb24 和日志目录 ~/opi-fix/scb24。基于现有源码与构建目录的写时复制，非全新完整编译。新实验标识 opi5b.20261225.24-lcd2-scb-dev。主树 ~/ohos7 与回退包保留。
+- 产品配置已启用 window_manager_use_sceneboard，保留控制流完整性检查。去重后在 gncheck 独立输出验证四个预置 HAP 和配置共 35 步。SceneBoard、NotificationManagement、ThemeComponent、ThemeService 全部支持 tablet，版本 20000048，签名与证书链一致，目标目录 system/app/SceneBoard。配置值 ENABLED。已检查构建依赖、安装元数据及复制内容。
+- 窗口会话管理器等目标已在远端启动构建，检查 targets.log 的最后结果。此轮主构建在应用去重前生成，整包前需按最终分支重新生成构建文件。尚未制作可刷镜像，仍需验证预装清单、Home 和系统栏唯一接管、LCD2 触控、输入法、通知与用户数据兼容。
+
+## 从迁移分支复现
+
+仅在独立 LCD2 构建树使用下列命令，首次构建需按 README 准备 SDK。现场已应用补丁的开发树不要直接全量重跑 setup。默认不传 --sceneboard 时保留经典架构。
+
+```sh
+port="$PWD"
+bash scripts/setup.sh ~/ohos7-scb24 --display lcd2 --sceneboard
+cd ~/ohos7-scb24
+./build.sh --product-name orangepi_5b --ccache --build-only-gn
+prebuilts/build-tools/linux-x86/bin/ninja -C out/orangepi_5b -w dupbuild=warn -j8 \
+  sceneboard.config sceneboard_hap sceneboard_notificationManagement_hap themeservice_hap themecomponent_hap
+python3 "$port/scripts/sceneboard/verify.py" "$PWD"
+```
+
+在 yyc-pc 复核已有独立输出可执行 `cd ~/opi-fix/scb24 && python3 verify.py ~/ohos7-scb24 gncheck`。该检查覆盖构建图和组件，不能代替镜像、运行时或触控验收。
+
+## 迁移前基线
+
+| 对象 | 已核对的事实 | 迁移影响 |
+|---|---|---|
+| 实机 | 版本 opi5b.20261225.23-lcd2，Launcher 和 SystemUI 正在运行，缺少 /etc/sceneboard.config 和 /system/app/SceneBoard | 以经典模式做对照。版本号不能证明板上文件与发布镜像完全一致 |
+| 产品 | vendor/orangepi/orangepi_5b/config.json 继承 productdefine/common/inherit/rich.json 和 chipset_common.json，前者 window_manager 的 features 为空，现有 build.log 输出 window_manager_use_sceneboard = false | 不要只改同目录的 inherit_rich_opi5b.json，也不要全局修改公共 rich.json |
+| 窗口服务 | foundation/window/window_manager/etc/BUILD.gn 控制配置安装。window_scene/interfaces/innerkits/src/scene_board_judgement.cpp 首次读取 /etc/sceneboard.config，首行必须为 ENABLED，结果缓存在进程内 | 编译开关、系统服务、配置和桌面包必须一致。单独热装 HAP 或手工写配置存在黑屏风险 |
+| 桌面与应用 | applications/standard/hap/sceneboard/SceneBoard.hap 约 92 MiB。BUILD.gn 启用时新增桌面、主题和通知等依赖，基础依赖仍列有经典桌面与系统栏 | 同时检查包的来源、预装和启动条件。存在文件不代表接管桌面，也不能据此直接删旧包 |
+
+参考本地窗口管理 README_zh.md 第 2.3 节及[上游 SceneBoard 说明](https://github.com/openharmony/window_scene_board/blob/master/README_en.md)。上游主干只用于理解架构。首次验证使用当前源码树配套版本，不混用其他发行线的 HAP。自由窗口、分屏、手势和动画分别验收，不承诺开关自动带来商业平板的交互。
+
+## 1. 隔离和恢复准备
+
+保留主仓库和原构建树。Mac 独立工作区为 `~/kaiquan/yyc/orangepi-5b-ohos7-scb`。切勿将实验输出覆盖 ~/opi-fix/releases 下的回退镜像。
+
+- 留存板端分区表、实际改动文件、应用版本和签名、桌面布局与用户数据备份。验证串口能读启动日志，烧录口能进入 Maskrom 并可识别。无线 HDC 断联时必须有独立恢复通道。
+- yyc-pc 上的 LCD2 回退包已通过以下校验，尚未演练恢复。它是完整升级包，不能当作 system 分区镜像写入。
+
+```sh
+cd ~/opi-fix/releases/lcd2-20261225.23
+sha256sum -c SHA256SUMS
+# opi5b-ohos7-lcd2-20261225.23.update.img
+# 004843ee88ce3a0d84acef7b2ad7bf4a65325b4ca5d9eebdcf4a463cdae3912a
+```
+
+## 2. 合并前复查清单
+
+1. 在独立树的产品配置中为 window 子系统的 window_manager 组件合入特性字符串 `window_manager_use_sceneboard = true`，保留已有 features。先核对继承合并结果，避免重复组件。将产品差异纳入移植仓库的板级补丁和 setup 流程。LCD2 与 HDMI 共用 orangepi_5b 产品名，单靠产品名不能隔离两者。合并前提供默认关闭的显式构建选择。
+2. 审查 patches/04_apps_ui/applications_standard_hap_build.patch。现有 orangepi_5b 分支会直接指定 tablet/Settings.hap 等包，绕开 hap_src_dir。逐目标记录最终 source、包名、模块、版本、签名和安装位置。优先使用同版 SceneBoard 配套包，按需移植蓝牙扫描、平板布局等已有修复。保留能工作的输入法和 IWS。
+3. 检查 SceneBoard、通知管理、ThemeService、ThemeComponent、启动向导、SettingsData 和文件管理的依赖与预装权限，检查默认 Home、锁屏、系统栏、最近任务的启动入口。每项只允许一个实际接管者。先查运行时分流，再调整重复启动项，避免批量删除 SystemUI。
+4. 对照 patches/02_system 下窗口和输入补丁。经典 WindowImpl 的 801 兼容处理只在原路径保留。核查 DIRECTION90 是否在输入和窗口服务各旋转一次。保留已有 LCD 背光、触摸、蓝牙 HID、网络和开机画面修复，首轮不同时换内核或重做主题。
+
+## 3. 构建与离线放行
+
+在独立源码树和原构建环境内运行，先按 README 准备匹配的 SDK。以下为计划命令。
+
+```sh
+cd ~/ohos7-scb
+set -o pipefail
+./build.sh --product-name orangepi_5b --ccache 2>&1 | tee build-scb.log
+grep -F 'window_manager_use_sceneboard = ' build-scb.log
+find out/orangepi_5b/packages/phone -iname '*sceneboard*'
+```
+
+- 编译日志必须显示 true，核对生成配置及 window_scene 相关依赖。若仍为 false，回查产品合并和缓存，停止打包。
+- 检查 packages/phone/images 下最终镜像内的文件，不能只看暂存目录。确认配置首行、SceneBoard 主包、主题与通知包、服务库、签名权限和预装清单一致。检查同名包升级兼容性、分区容量、文件系统完整性与 SHA-256。
+- 与 .23 LCD2 逐分区比较，列出变化、依赖和对应恢复文件。根据差异决定刷写范围，不预设只刷 system。若缺少配套回退分区、签名冲突或容量不足，停止上板。测试包单独命名并存放，禁止覆盖正式包。
+
+## 4. 实机验收
+
+优先使用备用板或克隆介质。正式板写入前确认本次范围和备份。首次启动全程保存串口，按实际 HDC 地址连接。以下只读检查用于初步判断。
+
+```sh
+hdc list targets
+hdc -t "$TARGET" shell 'param get const.product.incremental.version; cat /etc/sceneboard.config'
+hdc -t "$TARGET" shell 'bm dump -a | grep -Ei "sceneboard|systemui|launcher"; ps -A | grep -Ei "sceneboard|systemui|launcher"'
+hdc -t "$TARGET" shell 'hidumper -s WindowManagerService -a "-a"'
+```
+
+将 TARGET 设为当前设备标识。结合窗口归属、前台任务、焦点及崩溃日志判断实际接管情况。仅看到进程或 ENABLED 不算通过。
+
+| 优先级 | 操作 | 通过标准 |
+|---|---|---|
+| P0 启动 | 冷启动三次，锁屏唤醒，解锁回桌面 | 无卡 Logo、黑屏、连续重启或双桌面，串口和 HDC 可恢复 |
+| P0 输入 | 点四角、拖动、输入密码、切换键盘、操作 MX Anywhere 3S | 触摸与光标同向，点击准确，输入框不被遮挡，鼠标滚轮、休眠唤醒及重启回连正常 |
+| P0 系统操作 | 返回、主页、最近任务、通知、控制中心、亮度、音量 | 不丢焦点，无重复面板，亮度实际变化，Wi-Fi 和 IWS 可用 |
+| P1 平板界面 | 深浅背景切换、打开应用、切换导航模式 | 顶底栏透明紧凑，图标黑白可读且无方底，Dock 居中不铺满，与导航热区分离。记录手势与三键的配置入口及重启保持情况 |
+| P1 应用 | 图库预览、文件管理冷热启动、浏览器下载与重开、视频、打开方式弹窗、蓝牙扫描 | 功能可用，无 801 导致的退出、重复扫描或后台持续搜索，原数据可见 |
+| P1 多任务 | 两应用分屏、调比例、自由窗口、退出和恢复 | 核对产品策略是否开放，记录窗口状态回调、焦点、输入法和恢复结果。未开放项单列，不计为通过 |
+
+## 5. 故障处理与合并条件
+
+- 卡启动画面时先保存串口和 hilog，依次检查配置与服务是否一致、包扫描与签名、Home 启动、渲染服务和首帧。能进桌面但双栏或输入错位时，优先检查窗口归属、避让区和旋转变换。
+- 启动循环、无法解锁、触摸失效或数据异常时停止测试。按实际分区表恢复本轮改动的整组原分区，确认仍为 LCD2。若只能整包恢复，先明确数据影响并另行确认。禁止擦除 userdata、混刷 HDMI 或仅删除配置文件尝试恢复。
+- 恢复后复核版本、桌面、触摸、Wi-Fi、IWS、图库和鼠标。留存镜像哈希、串口日志、窗口列表、截图及逐项结果。
+- P0 全部通过、P1 回归有结论且无未处理的关键退化、回退演练成功、经典构建仍可复现后，才考虑合并。默认切换单独决策。建议按产品开关、包与启动、平板交互、验收记录分四次提交，便于定位和回退。
