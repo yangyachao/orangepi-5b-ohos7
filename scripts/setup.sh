@@ -189,6 +189,11 @@ done < "$REPO_ROOT/prebuilt/hap/tablet.sha256"
 cp -a "$REPO_ROOT/prebuilt/hap/kikaInput.hap"          "$OHOS_ROOT/applications/standard/hap/kikaInput.hap"
 cp -a "$REPO_ROOT/prebuilt/graphic/bootpic.zip"        "$OHOS_ROOT/foundation/graphic/graphic_2d/frameworks/bootanimation/data/bootpic.zip"
 cp -a "$REPO_ROOT/prebuilt/graphic/bootvideo.mp4"      "$OHOS_ROOT/foundation/graphic/graphic_2d/frameworks/bootanimation/data/bootvideo.mp4"
+mkdir -p "$OHOS_ROOT/device/board/orangepi/orangepi_5b/startup/early_boot_ring"
+cp -f "$REPO_ROOT/scripts/early_boot_ring/early_boot_ring.c" \
+      "$REPO_ROOT/scripts/early_boot_ring/early_boot_logo.h" \
+      "$REPO_ROOT/scripts/early_boot_ring/BUILD.gn" \
+      "$OHOS_ROOT/device/board/orangepi/orangepi_5b/startup/early_boot_ring/"
 
 if [ "$DISPLAY_PROFILE" = "lcd2" ]; then
   echo "[LCD2] Installing 90° CCW upright landscape boot logos & bootanimation..."
@@ -196,6 +201,9 @@ if [ "$DISPLAY_PROFILE" = "lcd2" ]; then
   cp -f "$REPO_ROOT/overlays/lcd2/logo_kernel.bmp" "$OHOS_ROOT/device/board/orangepi/orangepi_5b/kernel/logo_kernel.bmp"
   cp -f "$REPO_ROOT/overlays/lcd2/bootpic.zip"     "$OHOS_ROOT/foundation/graphic/graphic_2d/frameworks/bootanimation/data/bootpic.zip"
   cp -f "$REPO_ROOT/overlays/lcd2/bootvideo.mp4"   "$OHOS_ROOT/foundation/graphic/graphic_2d/frameworks/bootanimation/data/bootvideo.mp4"
+  sed -i 's/^const\.product\.incremental\.version=.*/const.product.incremental.version=opi5b.20261225.24-lcd2/' \
+    "$OHOS_ROOT/device/board/orangepi/orangepi_5b/cfg/etc/param/arm/ohos.para" \
+    "$OHOS_ROOT/device/board/orangepi/orangepi_5b/cfg/etc/param/arm64/ohos.para"
 fi
 
 echo ""

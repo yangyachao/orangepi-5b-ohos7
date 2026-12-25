@@ -1,3 +1,18 @@
+diff --git a/orangepi_5b/BUILD.gn b/orangepi_5b/BUILD.gn
+index a730e3c..e2f7f3a 100755
+--- a/orangepi_5b/BUILD.gn
++++ b/orangepi_5b/BUILD.gn
+@@ -40,6 +40,9 @@ group("orangepi_group") {
+   }
+ 
+   if (is_standard_system) {
+-    deps += [ "startup/reboot_loader:rebootloader" ]
++    deps += [
++      "startup/early_boot_ring:early_boot_ring",
++      "startup/reboot_loader:rebootloader",
++    ]
+   }
+ }
 diff --git a/orangepi_5b/cfg/init.rk3588.cfg b/orangepi_5b/cfg/init.rk3588.cfg
 index b1f4ca0..99ee0e2 100755
 --- a/orangepi_5b/cfg/init.rk3588.cfg
