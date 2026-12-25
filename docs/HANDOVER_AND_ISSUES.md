@@ -644,3 +644,17 @@ sudo "$FLASH" RD                          # 自动复位重启
 - 实机在 192.168.8.143:5555 完成四文件更新和重启，确认系统启动完成、系统栏及驱动映射、两个分区只读。最终版设置包 SHA-256 为 822003584029338d65b44841546f365b3336aeac7be8ac9086aba949ef9e0858。最后一次仅替换设置包并重启设置进程，未再次整机重启。板端 restorecon 不可用，SELinux 为 Permissive，已核对文件属主和权限。
 - 13:15:39、13:15:53、13:16:07 三轮扫描启动，收到附近设备回调。13:16:19 切至 WLAN 后停止，至 13:16:54 未重启，13:17:01 重进后约 0.33 秒启动，13:17:04 返回桌面后停止。未再观察到 2900099。亮度临时覆盖后背光读数从 197 变为 156，恢复至 197。
 - 待验证 MX Anywhere 3S 实际指针、滚轮与冷启动回连，飞行模式真实开关以及 HDMI 实机。无线 HDC 下未切换飞行模式。
+
+### 20.1 `652687c` 复审确认与 `.23-lcd2` / `.23-hdmi` 全量打包及空 `userdata` 实机验收
+
+- **复审确认**：`652687c` 经逐行代码审查与 `scripts/tests/tablet-events.cjs`（Node 18）验证通过，预装包与构建产物 SHA-256 逐字节一致。
+- **`.23` 双版本全量镜像（12/12 分区反解 + `debugfs` 全通过）**：
+  - `opi5b.20261225.23-lcd2`：
+    - `opi5b-ohos7-lcd2-20261225.23.update.img`：`004843ee88ce3a0d84acef7b2ad7bf4a65325b4ca5d9eebdcf4a463cdae3912a`
+    - `system.img`：`f2b8e7486c68478f1c426dc4ab892b7a2dff8bcc965da72a8b2eb6a8dbbde088`
+    - `vendor.img`：`288e5ae761fbae945a0f4c4d981ca0acf3bf73d15e7a925be1c101a3faa1e39c`
+  - `opi5b.20261225.23-hdmi`：
+    - `opi5b-ohos7-hdmi-20261225.23.update.img`：`96cef8765f85cbed02568873b7bdb297ea2bc449b2f26bef8827041581c7dc84`
+    - `system.img`：`c87a551569890347b16b670e8cc6a4796ba43c77036221016c9205dfa4e51e66`
+    - `vendor.img`：`87eccbb54a0227b42757a47e6152f1e547cab3a656b04491e1c7308b055301b8`
+- **空 `userdata` Maskrom 全量烧录实机验收**：版本确认 `OpenHarmony-7.0.0.38` / `opi5b.20261225.23-lcd2` / `tablet`，空库首次启动正确保留单点触控唤醒配置，息屏背光归 `0` / 单点触控恢复 `150`（`AWAKE`），核心服务与 `Settings` / `Photos` / `SystemUI` / `Launcher` 全部正常，`/data/log/faultlog/faultlogger/` 0 崩溃。
