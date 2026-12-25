@@ -697,7 +697,7 @@ index 4cb60bd..d629771 100644
      // ControlCenter
      StyleManager.setControlCenterComponentStyle();
 diff --git a/product/phone/dropdownpanel/src/main/ets/pages/control.ets b/product/phone/dropdownpanel/src/main/ets/pages/control.ets
-index 5ae3691..57b148d 100644
+index 5ae3691..8e1f658 100644
 --- a/product/phone/dropdownpanel/src/main/ets/pages/control.ets
 +++ b/product/phone/dropdownpanel/src/main/ets/pages/control.ets
 @@ -13,6 +13,8 @@
@@ -766,7 +766,7 @@ index 5ae3691..57b148d 100644
        }
        .width('100%')
        .height(this.style.statusBarHeight)
-@@ -68,21 +104,48 @@ export default struct Control {
+@@ -68,21 +104,51 @@ export default struct Control {
  
        Scroll(new Scroller()) {
          Column() {
@@ -791,6 +791,9 @@ index 5ae3691..57b148d 100644
          }
 -        .width('100%')
 +        .width(StyleManager.panelWidth)
++        .onClick(() => {
++          // Consume clicks inside the panel cards/slider so they do not dismiss Control Center.
++        })
        }
        .width('100%')
 +      .align(Alignment.Top)
@@ -806,9 +809,9 @@ index 5ae3691..57b148d 100644
      .height('100%')
      .onTouch(this.controlTouch.bind(this))
 +    .parallelGesture(
-+      PanGesture({ direction: PanDirection.Up, distance: 35 })
-+        .onActionEnd(() => {
-+          if (this.touchMoveCallback) {
++      PanGesture({ direction: PanDirection.Up, distance: 45 })
++        .onActionEnd((event: GestureEvent) => {
++          if (event && event.offsetY < -45 && Math.abs(event.offsetY) > Math.abs(event.offsetX) * 1.5 && this.touchMoveCallback) {
 +            this.touchMoveCallback({ 'direction': 'top', 'touchComponent': 'control' })
 +          }
 +        })
@@ -816,6 +819,26 @@ index 5ae3691..57b148d 100644
    }
  
    controlTouch(event: TouchEvent) {
+@@ -90,15 +156,18 @@ export default struct Control {
+     if (event.type == Constants.TOUCHTYPE_DOWN) {
+       this.startX = event.touches[0].screenX
+       this.startY = event.touches[0].screenY
++      this.moveX = 0
++      this.moveY = 0
+       Log.showInfo(TAG, `controlTouch=======startX: ${this.startX}, startY: ${this.startY}`)
+     } else if (event.type == Constants.TOUCHTYPE_MOVE) {
+       this.moveX = event.touches[0].screenX - this.startX
+       this.moveY = event.touches[0].screenY - this.startY
+     } else if (event.type == Constants.TOUCHTYPE_UP) {
+       Log.showInfo(TAG, `controlTouch, moveX: ${this.moveX}, moveY: ${this.moveY}`)
+-      if (this.moveY < -30) {
++      if (this.moveY < -45 && Math.abs(this.moveY) > Math.abs(this.moveX) * 1.5) {
+         if (this.touchMoveCallback) {
+           this.touchMoveCallback({ 'direction': 'top', 'touchComponent': 'control' })
++          this.moveX = 0
+           this.moveY = 0
+         }
+       }
 diff --git a/product/phone/dropdownpanel/src/main/ets/pages/index.ets b/product/phone/dropdownpanel/src/main/ets/pages/index.ets
 index e8c4886..bddd56e 100644
 --- a/product/phone/dropdownpanel/src/main/ets/pages/index.ets

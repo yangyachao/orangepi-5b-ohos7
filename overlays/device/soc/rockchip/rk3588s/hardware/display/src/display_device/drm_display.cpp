@@ -105,7 +105,8 @@ int32_t DrmDisplay::GetDisplayPowerStatus(DispPowerStatus *status)
 
 int32_t DrmDisplay::SetDisplayPowerStatus(DispPowerStatus status)
 {
-    static int32_t fb_fd  = -1;
+    static int32_t fb_fd = -1;
+    static uint32_t savedBacklight = 200;
     int32_t err = -1;
     const uint32_t FBIOBLANK = 0x4611; /* arg: 0 or vesa level + 1 */
     const uint32_t FB_BLANK_UNBLANK = 0;  /* screen: unblanked, hsync: on,  vsync: on */
@@ -114,30 +115,40 @@ int32_t DrmDisplay::SetDisplayPowerStatus(DispPowerStatus status)
     DISPLAY_LOGD("SetDisplayPowerStatus power state %{public}u", status);
     if (fb_fd < 0) {
         fb_fd = open("/dev/graphics/fb0", O_RDWR);
-        if (fb_fd < 0) {
-            DISPLAY_LOGE("oepn fb0 file failed\n");
-            return DISPLAY_NOT_SUPPORT;
-        }
     }
     switch (status) {
         case POWER_STATUS_OFF:
         case POWER_STATUS_STANDBY:
-        case POWER_STATUS_SUSPEND:
-            err = ioctl(fb_fd, FBIOBLANK, FB_BLANK_POWERDOWN);
-            break;
-        case POWER_STATUS_ON:
-            err = ioctl(fb_fd, FBIOBLANK, FB_BLANK_UNBLANK);
-            break;
+        case POWER_STATUS_SUSPEND: {
+            uint32_t cur = 0;
+            if (mConnector->GetBrightness(cur) == DISPLAY_SUCCESS && cur > 0) {
+                savedBacklight = cur;
+            }
+            mConnector->SetBrightness(0);
+            if (fb_fd >= 0) {
+                err = ioctl(fb_fd, FBIOBLANK, FB_BLANK_POWERDOWN);
+                if (err < 0) {
+                    DISPLAY_LOGW("ioctl fb0 blank failed, backlight already turned off");
+                }
+            }
+            return DISPLAY_SUCCESS;
+        }
+        case POWER_STATUS_ON: {
+            if (fb_fd >= 0) {
+                err = ioctl(fb_fd, FBIOBLANK, FB_BLANK_UNBLANK);
+                if (err < 0) {
+                    DISPLAY_LOGW("ioctl fb0 unblank failed");
+                }
+            }
+            uint32_t cur = 0;
+            if (mConnector->GetBrightness(cur) != DISPLAY_SUCCESS || cur == 0) {
+                mConnector->SetBrightness(savedBacklight > 0 ? savedBacklight : 200);
+            }
+            return DISPLAY_SUCCESS;
+        }
         default:
-            err = DISPLAY_FAILURE;
-            break;
+            return DISPLAY_FAILURE;
     }
-    if (err < 0) {
-        DISPLAY_LOGE("ioctl fb0 failed\n");
-        return DISPLAY_FAILURE;
-    }
-
-    return DISPLAY_SUCCESS;
 }
 
 int32_t DrmDisplay::ConvertToHdiPowerState(uint32_t drmPowerState, DispPowerStatus &hdiPowerState)

@@ -587,3 +587,15 @@ sudo "$FLASH" RD                          # 自动复位重启
    - `opi5b-ohos7-lcd2-20261224.20.update.img`（3.8 GB，12/12 分区反解 SHA-256 一致）：`e2cde857c667269616c2152a6c6aa1bbb32ab8e477a3d175335ca3481c0cd8ee`
    - `system.img`（2.0 GB）：`2802ec5cdd330b870a249d0c7677dc9c14c1b6a2a18205a836f9f9cfb1ede33a`
    - 直接从 `system.img` 提取 `Settings.hap`、`Photos.hap`、`SystemUI-*.hap`、`Launcher.hap` 及 `libbluetooth_server.z.so` / `libbtservice.z.so` / `libwm.z.so`，全部验签通过、字节码与符号核验无旧接口残留。
+
+---
+
+## 18. 2026-12-25 息屏后亮度不可调与触控唤醒失效修复（`.21-lcd2`）
+
+1. **修复单点触控唤醒被双击开关误覆盖**（`patches/02_system/base_powermgr_power_manager.patch`，重编 `libpowermgrservice.z.so`）：`WakeupController::WakeupParseJsonConfig()` 在 `touchscreen.click != WakeupSources::DOUBLC_CLICK` 时跳过覆写，防止开机将 `"touchscreen": { "enable": true, "click": 1 }` 改写为 `false` 导致息屏后无法唤醒并永久拦截调光（`Cannot set brightness, ignore the change`）。
+2. **修复息屏背光开关**（`overlays/device/soc/rockchip/rk3588s/hardware/display/src/display_device/drm_display.cpp`，重编 `libdisplay_composer_vendor.z.so`）：`SetDisplayPowerStatus(OFF/STANDBY/SUSPEND)` 保存当前背光并调用 `mConnector->SetBrightness(0)` 熄灭背光，`POWER_STATUS_ON` 时恢复背光。
+3. **修复控制中心滑块点击/横向拖动误收起**（`patches/04_apps_ui/applications_standard_systemui.patch` + `prebuilt/hap/SystemUI-DropdownPanel.hap`）：内层卡片阻断点击冒泡，上滑收起校验纵向位移占比。
+4. **`.21-lcd2` 发布镜像（`opi5b.20261225.21-lcd2`）**：
+   - `opi5b-ohos7-lcd2-20261225.21.update.img`（3.8 GB，12/12 分区反解一致）：`9f4a0d4282cfb55c59bbe670cc69192c09a4fe3f7d6bbc20b1ad86caf02717f0`
+   - `system.img`：`250eeac4e2de2239454f14fd66d51d797b5f8401e383a9ec9fff78c2f633e0c7`
+   - `vendor.img`：`bfcca5f4b9b89c26add73f36e218e801d7d0e9f45a4490c49d220d69f1e09cff`

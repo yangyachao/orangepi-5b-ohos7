@@ -131,6 +131,7 @@ apply_patch "third_party/toybox"                           "$REPO_ROOT/patches/0
 apply_patch "base/security/selinux_adapter"                "$REPO_ROOT/patches/02_system/base_security_selinux_adapter.patch"
 apply_patch "third_party/selinux"                          "$REPO_ROOT/patches/02_system/third_party_selinux.patch"
 apply_patch "base/startup/appspawn"                        "$REPO_ROOT/patches/02_system/base_startup_appspawn.patch"
+apply_patch "base/powermgr/power_manager"                  "$REPO_ROOT/patches/02_system/base_powermgr_power_manager.patch"
 apply_patch "base/time/time_service"                       "$REPO_ROOT/patches/02_system/base_time_time_service.patch"
 apply_patch "foundation/filemanagement/storage_service"    "$REPO_ROOT/patches/02_system/foundation_filemanagement_storage_service.patch"
 apply_patch "foundation/bundlemanager/bundle_framework"    "$REPO_ROOT/patches/02_system/foundation_bundlemanager_bundle_framework.patch"

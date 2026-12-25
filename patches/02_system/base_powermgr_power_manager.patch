@@ -1,0 +1,19 @@
+diff --git a/services/native/src/wakeup/wakeup_controller.cpp b/services/native/src/wakeup/wakeup_controller.cpp
+index f829af01..6c51111a 100644
+--- a/services/native/src/wakeup/wakeup_controller.cpp
++++ b/services/native/src/wakeup/wakeup_controller.cpp
+@@ -266,6 +266,14 @@ void WakeupController::WakeupParseJsonConfig(bool updateEnable, std::string& jso
+         cJSON_Delete(root);
+         return;
+     }
++    cJSON* clickNode = cJSON_GetObjectItemCaseSensitive(touchscreenNode, "click");
++    if (PowerMgrJsonUtils::IsValidJsonNumber(clickNode) &&
++        static_cast<uint32_t>(clickNode->valueint) != WakeupSources::DOUBLC_CLICK) {
++        POWER_HILOGI(COMP_SVC, "touchscreen click=%{public}d is not double-click, preserve enable",
++            clickNode->valueint);
++        cJSON_Delete(root);
++        return;
++    }
+     cJSON* enableNode = cJSON_GetObjectItemCaseSensitive(touchscreenNode, "enable");
+     if (!PowerMgrJsonUtils::IsValidJsonBool(enableNode)) {
+         POWER_HILOGE(COMP_SVC, "the touchscreenNode enable value is invalid");
