@@ -718,3 +718,28 @@ sudo "$FLASH" RD                          # 自动复位重启
    - 浏览器打开直链 MP4 与网页内嵌 `<video>` 均硬件解码流畅渲染、色彩准确，`hilog` 零 `EGL_BAD_ALLOC`；
    - 浏览器下载 MP4 直写公共持久化目录 `/storage/Users/currentUser/Download/com.ohos.browser/`（对应 `/storage/media/100/local/files/Docs/Download/com.ohos.browser/`，字节数 `1,077,057` 完全一致），重启保留且文件管理器可见；
    - 文件管理器点击 MP4 正常弹出“使用以下方式打开（图库 / 媒体播放器）”，选择媒体播放器全屏硬解播放正常，`/data/log/faultlog/faultlogger/` **0 崩溃**。
+
+---
+
+## 24. 2026-12-25 `.24` 双版本全量镜像封装与校验
+
+综合 `02eacb9`（BLE HID 休眠唤醒与冷启动自动回连）、`645955b`（去除启动虚拟终端光标 + 早期无缝加载圆环动画）与 `9f286e4`（硬解 `RGBA_8888` EGLImage + 浏览器持久化下载 + `amsdialog` 弹窗兼容），完成 `.24` LCD2 / HDMI 双版本全量 `update.img` 封装与校验（屏幕录制问题按计划暂搁置）：
+
+- **打包前关键校正**：`system/etc/sandbox/appdata-sandbox.json` 必须基于 OH 7.0 构建系统合并产物（保留 `app-base.sandbox-root`、GPU/render 挂载与符号链接）补入 `gids: [1006]`，不可直接以原始源码 JSON 覆盖；修正后文件 69,329 字节，SHA-256 `8a566c448fcb569910bcacd9d91674b85ba9656cdfdf679f059a5ea1bbd03a86`。
+- **双版本全量镜像差异核对**：`lcd2` 与 `hdmi` 的 `system/`、`vendor/` 仅在 5 个预期配置项不同（`bootpic.zip`、`bootvideo.mp4`、`ohos.para`、`display_manager_config.xml`、`alsa_adapter.json`）。
+- **校验结果**：4 份 ext4 镜像均通过 `e2fsck -fn`，2 份 `update.img` 均通过 `rkImageMaker` + `afptool` 反向解包 **12/12 分区 SHA-256 全量匹配**，并通过 `debugfs` 逐文件反查 `libbtservice.z.so`、`libwm.z.so`、`appdata-sandbox.json`、`install_list_permissions.json`、`ohos.para`、`bootpic.zip`、`bootvideo.mp4`、`early_boot_ring`（`0755` / `0:2000`）、`init.rk3588.cfg`、`hdf_default.hcb` 及 `boot_linux.img` 中的 `vt.global_cursor_default=0` 全部一致。
+
+| 版本 | 产物 | SHA-256 |
+| :--- | :--- | :--- |
+| `opi5b.20261225.24-lcd2` | `opi5b-ohos7-lcd2-20261225.24.update.img`（3.8 GB） | `3fb50ca74257703cbc69374d2c1e03239948f08a226e275dcccd57be03d947c7` |
+| | `system.img` | `f4e1b9f8d2ba18ac9d28f8defad7f0ef61055c233a16047358d15f9e07836c66` |
+| | `vendor.img` | `b9ea03f3e3efccd972f1c0445e5c7e4e8c98fac6ca9b5dbd05fcb960c9af2221` |
+| | `boot_linux.img` | `2e1a3ee8df9f31d762c1127ec067e871217e83d6d3fb367c0bdf73475ed13b7f` |
+| | `resource.img` | `775632bbae981d91bb695e31a7fb12dbef95d329e3ad8d00a5abe16dbd1503f5` |
+| `opi5b.20261225.24-hdmi` | `opi5b-ohos7-hdmi-20261225.24.update.img`（3.8 GB） | `d089155dd5b1fbb787f5f1e1dd81322d63984be1753ac2d0ae39b5bc5b4c2fe6` |
+| | `system.img` | `dc354079ff130d870a8875f1edc32b38aebf4fd8ff621c5fc628703a2d91195a` |
+| | `vendor.img` | `8c00b3a34e0d9bc25455671361fe1c2a15d13dc57b2d3a58b38c02f2620c58f1` |
+| | `boot_linux.img` | `bddd2714f2711e0b7ac779d2285cb759b09dee7b2380025c912568e367e2dff0` |
+| | `resource.img` | `d350c912ffcc8c61deca5be4bae927358af02c1fe6f183b5a0f380136444e379` |
+
+- **已知待办**：屏幕录制功能暂搁置，待后续单独排查。
