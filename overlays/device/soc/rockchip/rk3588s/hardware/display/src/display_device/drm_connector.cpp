@@ -116,7 +116,7 @@ int32_t DrmConnector::GetBrightness(uint32_t& level)
 
 int32_t DrmConnector::SetBrightness(uint32_t level)
 {
-    static int32_t brFd = 0;
+    static int32_t brFd = -1;
     const int32_t buffer_size = 10; /* buffer size */
     char buffer[buffer_size];
 
@@ -125,10 +125,10 @@ int32_t DrmConnector::SetBrightness(uint32_t level)
         DISPLAY_LOGE("the prop id of brightness is invalid");
         return DISPLAY_NOT_SUPPORT;
     }
-    if (brFd <= 0) {
+    if (brFd < 0) {
         brFd = open("/sys/class/backlight/backlight/brightness", O_RDWR);
         if (brFd < 0) {
-            DISPLAY_LOGE("open brightness file failed\n");
+            DISPLAY_LOGE("open brightness file failed, errno=%{public}d", errno);
             return DISPLAY_NOT_SUPPORT;
         }
     }
@@ -137,12 +137,19 @@ int32_t DrmConnector::SetBrightness(uint32_t level)
         DISPLAY_LOGE("memset_s failed\n");
         return DISPLAY_FAILURE;
     }
-    int bytes = sprintf_s(buffer, sizeof(buffer), "%d\n", level);
+    int bytes = sprintf_s(buffer, sizeof(buffer), "%u\n", level);
     if (bytes < 0) {
         DISPLAY_LOGE("change failed\n");
         return DISPLAY_FAILURE;
     }
-    write(brFd, buffer, bytes);
+    ssize_t written = write(brFd, buffer, static_cast<size_t>(bytes));
+    if (written != bytes) {
+        DISPLAY_LOGE("write brightness failed, written=%{public}zd expected=%{public}d errno=%{public}d",
+            written, bytes, errno);
+        close(brFd);
+        brFd = -1;
+        return DISPLAY_FAILURE;
+    }
     mBrightnessLevel = level;
     return DISPLAY_SUCCESS;
 }

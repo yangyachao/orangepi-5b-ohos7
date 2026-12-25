@@ -107,7 +107,6 @@ int32_t DrmDisplay::SetDisplayPowerStatus(DispPowerStatus status)
 {
     static int32_t fb_fd = -1;
     static uint32_t savedBacklight = 200;
-    int32_t err = -1;
     const uint32_t FBIOBLANK = 0x4611; /* arg: 0 or vesa level + 1 */
     const uint32_t FB_BLANK_UNBLANK = 0;  /* screen: unblanked, hsync: on,  vsync: on */
     const uint32_t FB_BLANK_POWERDOWN = 4; /* screen: blanked,   hsync: off, vsync: off */
@@ -124,27 +123,50 @@ int32_t DrmDisplay::SetDisplayPowerStatus(DispPowerStatus status)
             if (mConnector->GetBrightness(cur) == DISPLAY_SUCCESS && cur > 0) {
                 savedBacklight = cur;
             }
-            mConnector->SetBrightness(0);
+            int32_t brRet = mConnector->SetBrightness(0);
+            bool fbOk = false;
             if (fb_fd >= 0) {
-                err = ioctl(fb_fd, FBIOBLANK, FB_BLANK_POWERDOWN);
-                if (err < 0) {
-                    DISPLAY_LOGW("ioctl fb0 blank failed, backlight already turned off");
+                if (ioctl(fb_fd, FBIOBLANK, FB_BLANK_POWERDOWN) == 0) {
+                    fbOk = true;
+                } else {
+                    DISPLAY_LOGW("ioctl fb0 blank failed, brRet=%{public}d", brRet);
                 }
             }
-            return DISPLAY_SUCCESS;
+            if (brRet == DISPLAY_SUCCESS || fbOk) {
+                return DISPLAY_SUCCESS;
+            }
+            if (brRet == DISPLAY_NOT_SUPPORT) {
+                DISPLAY_LOGW("connector has no controllable backlight and fb0 unavailable");
+                return DISPLAY_SUCCESS;
+            }
+            DISPLAY_LOGE("SetDisplayPowerStatus OFF failed: brRet=%{public}d fb_fd=%{public}d", brRet, fb_fd);
+            return DISPLAY_FAILURE;
         }
         case POWER_STATUS_ON: {
+            bool fbOk = false;
             if (fb_fd >= 0) {
-                err = ioctl(fb_fd, FBIOBLANK, FB_BLANK_UNBLANK);
-                if (err < 0) {
+                if (ioctl(fb_fd, FBIOBLANK, FB_BLANK_UNBLANK) == 0) {
+                    fbOk = true;
+                } else {
                     DISPLAY_LOGW("ioctl fb0 unblank failed");
                 }
             }
             uint32_t cur = 0;
-            if (mConnector->GetBrightness(cur) != DISPLAY_SUCCESS || cur == 0) {
-                mConnector->SetBrightness(savedBacklight > 0 ? savedBacklight : 200);
+            int32_t brRet = DISPLAY_SUCCESS;
+            int32_t getRet = mConnector->GetBrightness(cur);
+            if (getRet == DISPLAY_NOT_SUPPORT) {
+                brRet = DISPLAY_NOT_SUPPORT;
+            } else if (getRet != DISPLAY_SUCCESS || cur == 0) {
+                brRet = mConnector->SetBrightness(savedBacklight > 0 ? savedBacklight : 200);
             }
-            return DISPLAY_SUCCESS;
+            if (brRet == DISPLAY_SUCCESS || fbOk) {
+                return DISPLAY_SUCCESS;
+            }
+            if (brRet == DISPLAY_NOT_SUPPORT) {
+                return DISPLAY_SUCCESS;
+            }
+            DISPLAY_LOGE("SetDisplayPowerStatus ON failed: brRet=%{public}d fb_fd=%{public}d", brRet, fb_fd);
+            return DISPLAY_FAILURE;
         }
         default:
             return DISPLAY_FAILURE;

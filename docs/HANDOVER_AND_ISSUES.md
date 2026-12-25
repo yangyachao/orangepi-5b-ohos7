@@ -606,3 +606,28 @@ sudo "$FLASH" RD                          # 自动复位重启
      - `opi5b-ohos7-hdmi-20261225.21.update.img`（3.8 GB，12/12 分区反解一致）：`8fe74ab9a9047488e6e809112f89bb75a68c52fe10a06e3b6dab17cece4fe4e5`
      - `system.img`：`32eccd761aebb686b1f0b33fe6331ba4d9429691f7ccf667d758f244d0e58fb6`
      - `vendor.img`：`f0aea8b19e94bddf3b4341117145821290a306c4d6f72642acaf725d5406866d`
+
+---
+
+## 19. 2026-12-25 `.21` 二次复审异常路径加固（`.22-lcd2` / `.22-hdmi`）
+
+1. **修复蓝牙协议初始化误回退与连接失败误报**（`patches/04_apps_ui/applications_standard_settings.patch` + `prebuilt/hap/Settings.hap`）：
+   - `BluetoothProfile` 基类移除默认 `a2dp.createA2dpSrcProfile()` 回退，`start()`/`stop()` 改为调用子类 `initConnectionProfile()` 并维护 `isStarted` 状态；`connect()`/`disconnect()` 在空对象时返回 `false`；
+   - `BluetoothProfileManager.connectToDeviceId()` 仅在至少一个协议受理请求时返回 `true`，全失败时立即 `finishConnect()` 清理定时器，避免长时间等待超时。
+2. **补全蓝牙监听注册状态与失败重试/清理**（`Settings` `BluetoothAdapter.ets` + `SystemUI` `BluetoothService.ts`）：
+   - `BluetoothAdapter` 逐项追踪 `stateChange` / `bondStateChange` / `discoveryResult` / 公共事件注册状态，重试只补缺失项、`stop()` 对部分成功状态执行完整反注册；
+   - `SystemUI` `BluetoothService.startService()` 在 `access.on('stateChange')` 成功后再置 `mIsStart = true`，`registerListener()` 自动重试未启动服务。
+3. **修复背光写入校验与电源状态错误处理**（`overlays/device/soc/rockchip/rk3588s/hardware/display/src/display_device/{drm_connector.cpp,drm_display.cpp}`）：
+   - `DrmConnector::SetBrightness()` 校验 `write() == bytes`，失败时关闭重置 fd 且不更新缓存亮度；
+   - `DrmDisplay::SetDisplayPowerStatus()` 在背光真实 I/O 失败且 `fb0` 不可用时返回 `DISPLAY_FAILURE`，同时保留无背光接口（HDMI `DISPLAY_NOT_SUPPORT`）兼容。
+4. **控制中心飞行模式联动系统状态**（`patches/04_apps_ui/applications_standard_systemui.patch` + `prebuilt/hap/SystemUI-{DropdownPanel,StatusBar}.hap`）：
+   - `airplaneComponent.ets` 统一接入 `AirplaneVM` 与 `@StorageLink('Airplane_Status')`，`AirplaneVM.handleClick()` 增加 `try/catch/finally` 防止异常锁死开关。
+5. **`.22` 双版本镜像校验与真机冒烟**：
+   - `opi5b.20261225.22-lcd2`（12/12 分区反解 + `debugfs` 全通过）：
+     - `opi5b-ohos7-lcd2-20261225.22.update.img`：`d16bd6d434f92c76c56a053bb8b8802289e6894e30d40dc359909b136f5ffc37`
+     - `system.img`：`09dcc244ebb1f0bf2adb7c045938d3bc9b01d903d95681b9f712ef9b06bd95aa`
+     - `vendor.img`：`c15847766bf84e04bb95d9175c66de3727fae719c96e1ea5d3cda55f58a0b1f3`
+   - `opi5b.20261225.22-hdmi`（12/12 分区反解 + `debugfs` 全通过）：
+     - `opi5b-ohos7-hdmi-20261225.22.update.img`：`77ac3522fad0ebb6a88aca14f03b226cd3348a2400d7715797161924e91df4cc`
+     - `system.img`：`308f70826dac07b4cae8634852c1a76a7f9dbe3f3f23da4105eb1620779216c9`
+     - `vendor.img`：`cb31c09f2365f2b90e54d03eb51dfc158a3bcdefc523a2909bb50f739b74a35b`

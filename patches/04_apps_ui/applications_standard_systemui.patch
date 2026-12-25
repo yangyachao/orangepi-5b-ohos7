@@ -46,34 +46,39 @@ index 2cb62d4..d02294e 100644
  
  export default sWindowManager;
 diff --git a/features/airplanecomponent/src/main/ets/default/pages/airplaneComponent.ets b/features/airplanecomponent/src/main/ets/default/pages/airplaneComponent.ets
-index c161894..05ae3e2 100644
+index c161894..b60cca3 100644
 --- a/features/airplanecomponent/src/main/ets/default/pages/airplaneComponent.ets
 +++ b/features/airplanecomponent/src/main/ets/default/pages/airplaneComponent.ets
-@@ -13,7 +13,7 @@
+@@ -13,9 +13,9 @@
   * limitations under the License.
   */
  
 -import wifi from '@ohos.wifi';
-+import wifiManager from '@ohos.wifiManager';
  import Log from '../../../../../../../common/src/main/ets/default/Log';
  import iconTitleBase from '../../../../../../../common/src/main/ets/template/iconTitleBase';
++import ViewModel from '../viewmodel/AirplaneVM';
  
-@@ -34,27 +34,34 @@ struct airplaneComponent {
+ const TAG = 'Control-airPlaneComponent';
  
- /*  when flyModelStatus == true, so airplane is opening,
-  *  use variable mWifiOriginalStatus to record WLAN current status
+@@ -28,36 +28,15 @@ struct airplaneComponent {
+     $r('app.media.airplane'),
+   ];
+   @State flyModelTitle: Resource = $r("app.string.airplane_mode");
+-  @StorageLink('flyModelStatus') flyModelStatus: boolean = false;
+-  private mWifiOriginalStatus: boolean = false;
++  @StorageLink('Airplane_Status') flyModelStatus: boolean = false;
+ 
+-
+-/*  when flyModelStatus == true, so airplane is opening,
+- *  use variable mWifiOriginalStatus to record WLAN current status
 - *  use system interface to WLAN current status: WifiInfo.isWifiActive()
-+ *  use system interface to WLAN current status: wifiManager.isWifiActive()
-  *  when flyModelStatus == false ,so airplane is closed
-  *      get variable mWifiOriginalStatus
-  *           if variable mWifiOriginalStatus == true, set WLAN status enableWifi()，conversely disableWifi().
-  */
+- *  when flyModelStatus == false ,so airplane is closed
+- *      get variable mWifiOriginalStatus
+- *           if variable mWifiOriginalStatus == true, set WLAN status enableWifi()，conversely disableWifi().
+- */
    mClickEvent() {
 -    this.flyModelStatus =!this.flyModelStatus;
-+    const prevStatus = this.flyModelStatus;
-+    const nextStatus = !prevStatus;
-+    this.flyModelStatus = nextStatus;
-     Log.showDebug(TAG, `flyModelStatus：${this.flyModelStatus}`);
+-    Log.showDebug(TAG, `flyModelStatus：${this.flyModelStatus}`);
 -    if (this.flyModelStatus == true) {
 -      this.mWifiOriginalStatus = wifi.isWifiActive();
 -      Log.showInfo(TAG, `airplane status is opening, WLAN Original Status ：${this.mWifiOriginalStatus}`);
@@ -82,40 +87,51 @@ index c161894..05ae3e2 100644
 -      if(this.mWifiOriginalStatus == true) {
 -        wifi.enableWifi();
 -        Log.showInfo(TAG, `airplane status closed, WLAN Original Status：${this.mWifiOriginalStatus},get system interface, set WLAN status enableWifi`);
-+    try {
-+      if (nextStatus == true) {
-+        this.mWifiOriginalStatus = wifiManager.isWifiActive();
-+        Log.showInfo(TAG, `airplane status is opening, WLAN Original Status ：${this.mWifiOriginalStatus}`);
-+        wifiManager.disableWifi();
-       } else {
+-      } else {
 -        wifi.disableWifi();
 -        Log.showInfo(TAG, `airplane status closed, WLAN Original Status：${this.mWifiOriginalStatus},,get system interface, set WLAN status disableWifi`);
 -      };
 -    };
-+        if (this.mWifiOriginalStatus == true) {
-+          wifiManager.enableWifi();
-+          Log.showInfo(TAG, `airplane status closed, WLAN Original Status：${this.mWifiOriginalStatus}, set WLAN status enableWifi`);
-+        } else {
-+          wifiManager.disableWifi();
-+          Log.showInfo(TAG, `airplane status closed, WLAN Original Status：${this.mWifiOriginalStatus}, set WLAN status disableWifi`);
-+        }
-+      }
-+    } catch (err) {
-+      this.flyModelStatus = prevStatus;
-+      Log.showError(TAG, `airplane toggle wifi failed, restored status=${prevStatus}: ${JSON.stringify(err)}`);
-+    }
++    Log.showDebug(TAG, `flyModelStatus: ${this.flyModelStatus}`);
++    ViewModel.handleClick();
    }
  
    aboutToAppear(){
-@@ -77,4 +84,4 @@ struct airplaneComponent {
++    ViewModel.startVM();
+     Log.showInfo(TAG, 'aboutToAppear');
+   }
+ 
+@@ -77,4 +56,4 @@ struct airplaneComponent {
      }.width('100%')
      .height('100%')
    }
 -}
 \ No newline at end of file
 +}
+diff --git a/features/airplanecomponent/src/main/ets/default/viewmodel/AirplaneVM.ts b/features/airplanecomponent/src/main/ets/default/viewmodel/AirplaneVM.ts
+index 887be5d..f24b725 100644
+--- a/features/airplanecomponent/src/main/ets/default/viewmodel/AirplaneVM.ts
++++ b/features/airplanecomponent/src/main/ets/default/viewmodel/AirplaneVM.ts
+@@ -88,9 +88,14 @@ class AirplaneVM implements AirplaneServiceListener {
+     if (this.mIsToggling) return
+     this.mIsToggling = true
+ 
+-    await AirplaneService[this.mAirplaneStatus ? "disableAirplaneMode" : "enableAirplaneMode"]();
+-    Log.showInfo(TAG, 'await over')
+-    this.mIsToggling = false
++    try {
++      await AirplaneService[this.mAirplaneStatus ? "disableAirplaneMode" : "enableAirplaneMode"]();
++      Log.showInfo(TAG, 'await over')
++    } catch (err) {
++      Log.showError(TAG, `toggle airplane mode failed: ${JSON.stringify(err)}`)
++    } finally {
++      this.mIsToggling = false
++    }
+   }
+ }
+ 
 diff --git a/features/bluetoothcomponent/src/main/ets/com/ohos/model/BluetoothService.ts b/features/bluetoothcomponent/src/main/ets/com/ohos/model/BluetoothService.ts
-index a54c061..2a3a1da 100644
+index a54c061..8284a6d 100644
 --- a/features/bluetoothcomponent/src/main/ets/com/ohos/model/BluetoothService.ts
 +++ b/features/bluetoothcomponent/src/main/ets/com/ohos/model/BluetoothService.ts
 @@ -13,7 +13,8 @@
@@ -163,10 +179,11 @@ index a54c061..2a3a1da 100644
  
    constructor() {
      Log.showDebug(TAG, 'constructor');
-@@ -43,18 +59,17 @@ export class BluetoothService {
+@@ -42,20 +58,20 @@ export class BluetoothService {
+     if (this.mIsStart) {
        return;
      }
-     this.mIsStart = true;
+-    this.mIsStart = true;
 -    this.mIsBluetoothOpen = isBluetoothOpen(bluetooth.getState());
 -    bluetooth.on('stateChange', (state): void => {
 -      let isOpen = isBluetoothOpen(state);
@@ -179,6 +196,7 @@ index a54c061..2a3a1da 100644
 -        bluetooth.setBluetoothScanMode(bluetooth.ScanMode.SCAN_MODE_CONNECTABLE_GENERAL_DISCOVERABLE, 0);
 -      }
 -    });
+-    Log.showInfo(TAG, `startService, mIsBluetoothOpen: ${this.mIsBluetoothOpen}`);
 +    try {
 +      this.mIsBluetoothOpen = isBluetoothOpen(access.getState());
 +    } catch (err) {
@@ -187,13 +205,16 @@ index a54c061..2a3a1da 100644
 +    }
 +    try {
 +      access.on('stateChange', this.mStateChangeCallback);
++      this.mIsStart = true;
 +    } catch (err) {
 +      Log.showError(TAG, `on stateChange failed: ${JSON.stringify(err)}`);
++      this.mIsStart = false;
 +    }
-     Log.showInfo(TAG, `startService, mIsBluetoothOpen: ${this.mIsBluetoothOpen}`);
++    Log.showInfo(TAG, `startService, mIsStart: ${this.mIsStart}, mIsBluetoothOpen: ${this.mIsBluetoothOpen}`);
    }
  
-@@ -64,7 +79,11 @@ export class BluetoothService {
+   stopService(): void {
+@@ -64,34 +80,51 @@ export class BluetoothService {
      }
      Log.showInfo(TAG, 'stopService');
      this.mIsStart = false;
@@ -206,7 +227,16 @@ index a54c061..2a3a1da 100644
    }
  
    registerListener(listener: BlueupdateStateListener): void {
-@@ -77,21 +96,31 @@ export class BluetoothService {
+     Log.showInfo(TAG, `registerListener, listener: ${listener}`);
+     this.mListener = listener;
+-    this.mListener.updateState(this.mIsBluetoothOpen);
++    if (!this.mIsStart) {
++      this.startService();
++    }
++    this.mListener?.updateState(this.mIsBluetoothOpen);
+   }
+ 
+   getState(): boolean {
      return this.mIsBluetoothOpen;
    }
  

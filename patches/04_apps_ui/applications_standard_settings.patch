@@ -49,8 +49,11 @@ index 250af561..d405f2ba 100644
      this.getBluetoothState(states);
    }
  
+diff --git a/feature/aboutdevice/src/main/resources/base/media/video_bg.png b/feature/aboutdevice/src/main/resources/base/media/video_bg.png
+index 0de8aa10..639a97ec 100644
+Binary files a/feature/aboutdevice/src/main/resources/base/media/video_bg.png and b/feature/aboutdevice/src/main/resources/base/media/video_bg.png differ
 diff --git a/feature/bluetooth/src/main/ets/BluetoothAdapter.ets b/feature/bluetooth/src/main/ets/BluetoothAdapter.ets
-index 65ef034c..7f54ec74 100644
+index 65ef034c..dee54aff 100644
 --- a/feature/bluetooth/src/main/ets/BluetoothAdapter.ets
 +++ b/feature/bluetooth/src/main/ets/BluetoothAdapter.ets
 @@ -17,7 +17,7 @@
@@ -70,7 +73,7 @@ index 65ef034c..7f54ec74 100644
  import CommonEvent from '@ohos.commonEvent';
  import commonEventManager from '@ohos.commonEventManager';
  import { DeviceNameUtil } from '@ohos/settings.common';
-@@ -369,8 +368,6 @@ export interface BluetoothConnectListener {
+@@ -369,31 +368,25 @@ export interface BluetoothConnectListener {
  export class BluetoothProfile {
    public lastState: ProfileConnectionState | null = null;
    public listener: BluetoothProfileStateChangeListener;
@@ -78,8 +81,9 @@ index 65ef034c..7f54ec74 100644
 -  bluetoothManager.HidHostProfile | bluetoothManager.PanProfile;
    public tag: string = 'BluetoothProfile';
    public connectionStrategyProfile: ConnectionProfile | null = null;
++  private isStarted: boolean = false;
  
-@@ -378,22 +375,17 @@ export class BluetoothProfile {
+   constructor(listener: BluetoothProfileStateChangeListener) {
      this.listener = listener;
      try {
        if (BluetoothUtils.isBluetoothStateOn(BluetoothAdapter.getInstance().currentState)) {
@@ -104,7 +108,62 @@ index 65ef034c..7f54ec74 100644
      } catch (err) {
        LogUtil.error(`${TAG} getProfileConnectionState failed, err is code: ${err?.code} message: ${err?.message}`);
      }
-@@ -448,8 +440,10 @@ export class BluetoothProfile {
+@@ -401,12 +394,7 @@ export class BluetoothProfile {
+ 
+ 
+   initConnectionProfile(): void {
+-    LogUtil.info(`${this.tag} default initConnectionProfile`);
+-    try {
+-      this.connectionStrategyProfile = a2dp.createA2dpSrcProfile();
+-    } catch (err) {
+-      LogUtil.error(`${TAG} createA2dpSrcProfile failed, err is code: ${err?.code} message: ${err?.message}`);
+-    }
++    LogUtil.warn(`${this.tag} base initConnectionProfile called without subclass override`);
+   }
+ 
+   public onProfileStateChange = (state: StateChangeParam) => {
+@@ -423,46 +411,71 @@ export class BluetoothProfile {
+   }
+ 
+   start(): void {
++    if (this.isStarted) {
++      return;
++    }
+     try {
+       if (!this.connectionStrategyProfile) {
+-        this.connectionStrategyProfile = a2dp.createA2dpSrcProfile();
++        this.initConnectionProfile();
++      }
++      if (!this.connectionStrategyProfile) {
++        LogUtil.error(`${this.tag} start skipped: profile instance unavailable`);
++        return;
+       }
+       this.connectionStrategyProfile.on('connectionStateChange',
+         this.onProfileStateChange as Callback<baseProfile.StateChangeParam>);
++      this.isStarted = true;
+     } catch (err) {
+-      LogUtil.error(`${TAG} start failed, err is code: ${err?.code} message: ${err?.message}`);
++      LogUtil.error(`${this.tag} start failed, err is code: ${err?.code} message: ${err?.message}`);
+     }
+   }
+ 
+   stop(): void {
++    if (!this.isStarted) {
++      return;
++    }
++    this.isStarted = false;
+     try {
+       if (!this.connectionStrategyProfile) {
+-        this.connectionStrategyProfile = a2dp.createA2dpSrcProfile();
++        return;
+       }
+       this.connectionStrategyProfile.off('connectionStateChange',
+         this.onProfileStateChange as Callback<baseProfile.StateChangeParam>);
+     } catch (err) {
+-      LogUtil.error(`${TAG} stop failed, err is code: ${err?.code} message: ${err?.message}`);
++      LogUtil.error(`${this.tag} stop failed, err is code: ${err?.code} message: ${err?.message}`);
+     }
+   }
  
    connect(deviceId: string): boolean {
      try {
@@ -113,11 +172,18 @@ index 65ef034c..7f54ec74 100644
 +      if (!this.connectionStrategyProfile) {
 +        this.initConnectionProfile();
 +      }
-+      this.connectionStrategyProfile?.connect(deviceId);
++      if (!this.connectionStrategyProfile) {
++        LogUtil.error(`${this.tag} connect failed: profile instance unavailable`);
++        return false;
++      }
++      this.connectionStrategyProfile.connect(deviceId);
        return true;
      } catch (err) {
-       LogUtil.error(`${TAG} connect failed, err is code: ${err?.code} message: ${err?.message}`);
-@@ -459,10 +453,13 @@ export class BluetoothProfile {
+-      LogUtil.error(`${TAG} connect failed, err is code: ${err?.code} message: ${err?.message}`);
++      LogUtil.error(`${this.tag} connect failed, err is code: ${err?.code} message: ${err?.message}`);
+       return false;
+     }
+   }
  
    disconnect(deviceId: string): boolean {
      try {
@@ -125,15 +191,19 @@ index 65ef034c..7f54ec74 100644
 +      if (!this.connectionStrategyProfile) {
 +        this.initConnectionProfile();
 +      }
-+      this.connectionStrategyProfile?.disconnect(deviceId);
++      if (!this.connectionStrategyProfile) {
++        LogUtil.error(`${this.tag} disconnect failed: profile instance unavailable`);
++        return false;
++      }
++      this.connectionStrategyProfile.disconnect(deviceId);
        return true;
      } catch (err) {
 -      LogUtil.error(`${TAG} connect failed, code: ${err?.code} message: ${err?.message}`);
-+      LogUtil.error(`${TAG} disconnect failed, code: ${err?.code} message: ${err?.message}`);
++      LogUtil.error(`${this.tag} disconnect failed, code: ${err?.code} message: ${err?.message}`);
        return false;
      }
    }
-@@ -470,8 +467,11 @@ export class BluetoothProfile {
+@@ -470,8 +483,11 @@ export class BluetoothProfile {
    getDeviceState(deviceId: string): ProfileConnectionState {
      let deviceState: ProfileConnectionState = ProfileConnectionState.STATE_DISCONNECTED;
      try {
@@ -147,7 +217,118 @@ index 65ef034c..7f54ec74 100644
        }
      } catch (err) {
        LogUtil.error(`${TAG} getDeviceState failed, code: ${err?.code} message: ${err?.message}`);
-@@ -1684,7 +1684,12 @@ BluetoothConnectListener {
+@@ -898,6 +914,9 @@ export class BluetoothProfileManager implements BluetoothProfileStateChangeListe
+       }
+       result = result || subResult;
+     }
++    if (!result) {
++      this.finishConnect();
++    }
+     return result;
+   }
+ 
+@@ -1004,26 +1023,26 @@ export class BluetoothProfileManager implements BluetoothProfileStateChangeListe
+ 
+   private connectToDeviceId(deviceId: string): boolean {
+     LogUtil.info(`${this.tag} connectToDeviceId, deviceId:${BluetoothUtils.getLogMAC(deviceId)}`);
+-    let result = false;
++    let anyStarted = false;
+     try {
+-      // connection.connectAllowedProfiles(deviceId);
+       this.profiles.forEach((profile, key) => {
+         if (profile) {
+           let profileConnectionState = profile.getDeviceState(deviceId);
+-          LogUtil.info(` connectToDeviceId , connectionState = ${profileConnectionState}`);
++          LogUtil.info(` connectToDeviceId , profile = ${key}, connectionState = ${profileConnectionState}`);
+           try {
+-            profile.connect(deviceId);
++            if (profile.connect(deviceId)) {
++              anyStarted = true;
++            }
+           } catch (BusinessError) {
+             LogUtil.info(` connectToDeviceId failed. BusinessError is  ` + JSON.stringify(BusinessError));
+           }
+         }
+       })
+-      result = true;
+     } catch (err) {
+-      LogUtil.error(`${this.tag} connectToDeviceId. connectAllowedProfiles failed. code:${err?.code} message:${err?.message}`);
++      LogUtil.error(`${this.tag} connectToDeviceId failed. code:${err?.code} message:${err?.message}`);
+     }
+-    LogUtil.info(`${TAG} connectToDeviceId. result:${result}`);
+-    return result;
++    LogUtil.info(`${TAG} connectToDeviceId. result:${anyStarted}`);
++    return anyStarted;
+   }
+ 
+   /**
+@@ -1036,28 +1055,31 @@ export class BluetoothProfileManager implements BluetoothProfileStateChangeListe
+       LogUtil.error(`${this.tag} disconnectDevice empty param`);
+       return false;
+     }
+-    let result = false;
++    let anyAttempted = false;
++    let anySucceeded = false;
+     try {
+       LogUtil.info(`${this.tag} disconnectDevice. deviceId:${BluetoothUtils.getLogMAC(deviceId)}`);
+-      // connection.disconnectAllowedProfiles(deviceId);
+       this.profiles.forEach((profile, key) => {
+         if (profile) {
+           let profileConnectionState = profile.getDeviceState(deviceId);
+-          LogUtil.info(` disconnectDevice , connectionState = ${profileConnectionState}`);
++          LogUtil.info(` disconnectDevice , profile = ${key}, connectionState = ${profileConnectionState}`);
+           if (profileConnectionState === 2 || profileConnectionState === 1) {
++            anyAttempted = true;
+             try {
+-              profile.disconnect(deviceId);
++              if (profile.disconnect(deviceId)) {
++                anySucceeded = true;
++              }
+             } catch (BusinessError) {
+               LogUtil.info(` disconnect failed. BusinessError is  ` + JSON.stringify(BusinessError));
+             }
+           }
+         }
+       })
+-      result = true;
+     } catch (err) {
+-      LogUtil.error(`${this.tag} disconnectDevice disconnectAllowedProfiles failed. code:${err?.code} message:${err?.message}`);
++      LogUtil.error(`${this.tag} disconnectDevice failed. code:${err?.code} message:${err?.message}`);
++      return false;
+     }
+-    return result;
++    return anyAttempted ? anySucceeded : true;
+   }
+ 
+   /**
+@@ -1165,6 +1187,14 @@ export class BluetoothProfileManager implements BluetoothProfileStateChangeListe
+         LogUtil.error(`${this.tag} createProfile failed. code:${errData?.code} message:${errData?.message}`);
+       }
+       LogUtil.info(`${this.tag} start end`);
++    } else {
++      this.profiles.forEach((bluetoothProfile: BluetoothProfile, key: ProfileId) => {
++        try {
++          bluetoothProfile?.start();
++        } catch (errData) {
++          LogUtil.error(`${this.tag} bluetoothProfile.start retry failed. code:${errData?.code} message:${errData?.message}`);
++        }
++      });
+     }
+   }
+ 
+@@ -1304,6 +1334,11 @@ export class BluetoothAdapter implements BluetoothPairListener, BluetoothProfile
+ BluetoothConnectListener {
+   public isBluetoothPageShow: boolean = false;
+   public isStart: boolean = false;
++  private isStateListenerRegistered: boolean = false;
++  private isBondListenerRegistered: boolean = false;
++  private isDiscoveryListenerRegistered: boolean = false;
++  private isDiscoveryCommonEventsRegistered: boolean = false;
++  private isAuxCommonEventsRegistered: boolean = false;
+   public isDiscovering: boolean = false;
+   public isAutoDiscover: boolean = false;
+   public isPauseDiscover: boolean = false;
+@@ -1684,7 +1719,12 @@ BluetoothConnectListener {
    getDeviceName(deviceId: string): string {
      let deviceName: string = BluetoothDevice.getDeviceName(deviceId) as string;
      if (!deviceName) {
@@ -161,7 +342,7 @@ index 65ef034c..7f54ec74 100644
        LogUtil.info(`${TAG} getDeviceName deviceName: ${LogMaskUtil.getLogNickNameString(deviceName)} , deviceId: ${BluetoothUtils.getLogMAC(deviceId)}`);
      }
      return deviceName;
-@@ -1916,7 +1921,19 @@ BluetoothConnectListener {
+@@ -1916,7 +1956,19 @@ BluetoothConnectListener {
  
    public updateBondedDevices(): void {
      let bondedDevices: Map<string, BluetoothDevice> = new Map();
@@ -182,60 +363,84 @@ index 65ef034c..7f54ec74 100644
      LogUtil.info(`${TAG} updateBondedDevices length : ${devices.length}`);
  
      for (let deviceId of devices) {
-@@ -1982,32 +1999,37 @@ BluetoothConnectListener {
+@@ -1982,40 +2034,71 @@ BluetoothConnectListener {
    start(): void {
      LogUtil.info(`${TAG} start. isStart:${this.isStart}`);
      if (!this.isStart) {
 -      this.isStart = true;
 -      this.currentState = bluetooth.getState();
-+      try {
+-      LogUtil.info(`${TAG} start,  currentState : ${this.currentState}`);
+-      bluetooth.on('stateChange', this.onBluetoothStateChange);
+       try {
+-        connection.on('bondStateChange', this.onBluetoothBondStateChange as Callback<connection.BondStateParam>);
 +        this.currentState = access.getState();
-+      } catch (error) {
+       } catch (error) {
+-        LogUtil.error(`${TAG} on bondStateChange failed, ${error?.message}`);
 +        LogUtil.error(`${TAG} start getState failed, ${error?.message}`);
 +        this.currentState = access.BluetoothState.STATE_OFF;
-+      }
-       LogUtil.info(`${TAG} start,  currentState : ${this.currentState}`);
--      bluetooth.on('stateChange', this.onBluetoothStateChange);
-+      let stateRegistered = false;
-+      try {
-+        access.on('stateChange', this.onBluetoothStateChange);
-+        stateRegistered = true;
-+      } catch (error) {
-+        LogUtil.error(`${TAG} on stateChange failed, ${error?.message}`);
-+      }
-       try {
-         connection.on('bondStateChange', this.onBluetoothBondStateChange as Callback<connection.BondStateParam>);
-       } catch (error) {
-         LogUtil.error(`${TAG} on bondStateChange failed, ${error?.message}`);
        }
-       this.profileManager.start(this);
+-      this.profileManager.start(this);
 -      if (this.isBluetoothOn()) {
 -        // 初始化时如果蓝牙已开启，立即同步一次本机名称到蓝牙本地名称
 -        this.syncLocalNameWithDeviceName();
 -        this.setLocalProfileUuids();
--      }
-+      let discoveryRegistered = true;
++      LogUtil.info(`${TAG} start,  currentState : ${this.currentState}`);
++      if (!this.isStateListenerRegistered) {
++        try {
++          access.on('stateChange', this.onBluetoothStateChange);
++          this.isStateListenerRegistered = true;
++        } catch (error) {
++          LogUtil.error(`${TAG} on stateChange failed, ${error?.message}`);
++        }
+       }
++      if (!this.isBondListenerRegistered) {
++        try {
++          connection.on('bondStateChange', this.onBluetoothBondStateChange as Callback<connection.BondStateParam>);
++          this.isBondListenerRegistered = true;
++        } catch (error) {
++          LogUtil.error(`${TAG} on bondStateChange failed, ${error?.message}`);
++        }
++      }
++      this.profileManager.start(this);
++      let discoveryReady = true;
        if (!this.isPairBluetoothAdapter) {
          LogUtil.info(`${TAG} is not pairDialog`);
 -        this.updateBondedDevices();
          if (!this.isIgnoreDiscovery) {
-+          discoveryRegistered = false;
-           try {
-             connection.on('discoveryResult', this.onBluetoothDeviceFind);
-+            discoveryRegistered = true;
-           } catch (error) {
-             LogUtil.error(`${TAG} is discoveryResult error, ${error?.message}`);
+-          try {
+-            connection.on('discoveryResult', this.onBluetoothDeviceFind);
+-          } catch (error) {
+-            LogUtil.error(`${TAG} is discoveryResult error, ${error?.message}`);
++          if (!this.isDiscoveryListenerRegistered) {
++            try {
++              connection.on('discoveryResult', this.onBluetoothDeviceFind);
++              this.isDiscoveryListenerRegistered = true;
++            } catch (error) {
++              LogUtil.error(`${TAG} is discoveryResult error, ${error?.message}`);
++            }
            }
 -
 -          this.updateAutoDiscovery();
-           this.discoveryStartedCommonEvent.registerCommonEvent();
-           this.discoveryFinishCommonEvent.registerCommonEvent();
+-          this.discoveryStartedCommonEvent.registerCommonEvent();
+-          this.discoveryFinishCommonEvent.registerCommonEvent();
++          discoveryReady = this.isDiscoveryListenerRegistered;
++          if (!this.isDiscoveryCommonEventsRegistered) {
++            this.discoveryStartedCommonEvent.registerCommonEvent();
++            this.discoveryFinishCommonEvent.registerCommonEvent();
++            this.isDiscoveryCommonEventsRegistered = true;
++          }
++        }
++        if (!this.isAuxCommonEventsRegistered) {
++          this.discoveryRemoteDeviceUUIDInfoEvent.registerCommonEvent();
++          this.updateRemoteDeviceNameCommonEvent.registerCommonEvent();
++          this.isAuxCommonEventsRegistered = true;
          }
-@@ -2016,6 +2038,20 @@ BluetoothConnectListener {
+-        this.discoveryRemoteDeviceUUIDInfoEvent.registerCommonEvent();
+-        this.updateRemoteDeviceNameCommonEvent.registerCommonEvent();
        } else {
          LogUtil.info(`${TAG} is pairDialog , pass setting discovery`);
        }
-+      this.isStart = stateRegistered && discoveryRegistered;
++      this.isStart = this.isStateListenerRegistered && this.isBondListenerRegistered && discoveryReady;
 +      if (this.isBluetoothOn()) {
 +        // 初始化时如果蓝牙已开启，立即同步一次本机名称到蓝牙本地名称
 +        this.syncLocalNameWithDeviceName();
@@ -252,16 +457,74 @@ index 65ef034c..7f54ec74 100644
      }
    }
  
-@@ -2036,7 +2072,7 @@ BluetoothConnectListener {
+@@ -2034,30 +2117,51 @@ BluetoothConnectListener {
+   }
+ 
    stop(): void {
-     if (this.isStart) {
+-    if (this.isStart) {
++    if (this.isStart || this.isStateListenerRegistered || this.isBondListenerRegistered ||
++      this.isDiscoveryListenerRegistered || this.isDiscoveryCommonEventsRegistered ||
++      this.isAuxCommonEventsRegistered) {
        LogUtil.info(`${TAG} stop`);
 -      bluetooth.off('stateChange', this.onBluetoothStateChange);
-+      access.off('stateChange', this.onBluetoothStateChange);
-       try {
-         connection.off('bondStateChange', this.onBluetoothBondStateChange as Callback<connection.BondStateParam>);
-       } catch (error) {
-@@ -2189,9 +2225,9 @@ BluetoothConnectListener {
+-      try {
+-        connection.off('bondStateChange', this.onBluetoothBondStateChange as Callback<connection.BondStateParam>);
+-      } catch (error) {
+-        LogUtil.error(`${TAG} off bondStateChange failed, ${error?.message}`);
++      if (this.isStateListenerRegistered) {
++        try {
++          access.off('stateChange', this.onBluetoothStateChange);
++        } catch (error) {
++          LogUtil.error(`${TAG} off stateChange failed, ${error?.message}`);
++        }
++        this.isStateListenerRegistered = false;
+       }
+-      if (!this.isPairBluetoothAdapter) {
+-        LogUtil.info(`${TAG} is not pairDialog`);
++      if (this.isBondListenerRegistered) {
+         try {
+-          connection.off('discoveryResult', this.onBluetoothDeviceFind);
++          connection.off('bondStateChange', this.onBluetoothBondStateChange as Callback<connection.BondStateParam>);
+         } catch (error) {
+-          LogUtil.error(`${TAG} off discoveryResult failed, ${error?.message}`);
++          LogUtil.error(`${TAG} off bondStateChange failed, ${error?.message}`);
++        }
++        this.isBondListenerRegistered = false;
++      }
++      if (!this.isPairBluetoothAdapter) {
++        LogUtil.info(`${TAG} is not pairDialog`);
++        if (this.isDiscoveryListenerRegistered) {
++          try {
++            connection.off('discoveryResult', this.onBluetoothDeviceFind);
++          } catch (error) {
++            LogUtil.error(`${TAG} off discoveryResult failed, ${error?.message}`);
++          }
++          this.isDiscoveryListenerRegistered = false;
+         }
+         this.stopDiscovery();
+-        this.discoveryStartedCommonEvent.unRegisterCommonEvent();
+-        this.discoveryFinishCommonEvent.unRegisterCommonEvent();
+-        this.discoveryRemoteDeviceUUIDInfoEvent.unRegisterCommonEvent();
+-        this.updateRemoteDeviceNameCommonEvent.unRegisterCommonEvent();
++        if (this.isDiscoveryCommonEventsRegistered) {
++          this.discoveryStartedCommonEvent.unRegisterCommonEvent();
++          this.discoveryFinishCommonEvent.unRegisterCommonEvent();
++          this.isDiscoveryCommonEventsRegistered = false;
++        }
++        if (this.isAuxCommonEventsRegistered) {
++          this.discoveryRemoteDeviceUUIDInfoEvent.unRegisterCommonEvent();
++          this.updateRemoteDeviceNameCommonEvent.unRegisterCommonEvent();
++          this.isAuxCommonEventsRegistered = false;
++        }
+       } else {
+         LogUtil.info(`${TAG} is pairDialog , pass setting discovery`);
+       }
+-      this.closeScanTimer()
++      this.closeScanTimer();
+       this.isStart = false;
+       this.resetPairAndConnectStatus();
+       this.profileManager.stop();
+@@ -2189,9 +2293,9 @@ BluetoothConnectListener {
          LogUtil.warn(`${TAG} syncLocalNameWithDeviceName, deviceName is empty`);
          return;
        }
@@ -273,7 +536,7 @@ index 65ef034c..7f54ec74 100644
          LogUtil.info(`${TAG} syncLocalNameWithDeviceName, setLocalName success. localName: ${localName}, deviceName: ${deviceName}`);
        } else {
          LogUtil.info(`${TAG} syncLocalNameWithDeviceName, localName already up to date`);
-@@ -2203,15 +2239,25 @@ BluetoothConnectListener {
+@@ -2203,15 +2307,25 @@ BluetoothConnectListener {
  
    startDiscovery(): void {
      LogUtil.info(`${TAG} startDiscovery`);
@@ -303,7 +566,7 @@ index 65ef034c..7f54ec74 100644
          this.updateAutoDiscovery(DELAY_DISCOVERY_STATE_RETRY_TIME);
        } else {
          LogUtil.error(`${TAG} try startBluetoothDiscovery failed`);
-@@ -2253,7 +2299,13 @@ BluetoothConnectListener {
+@@ -2253,7 +2367,13 @@ BluetoothConnectListener {
        return true;
      }
  
@@ -318,7 +581,7 @@ index 65ef034c..7f54ec74 100644
      LogUtil.info(`${TAG} stopBluetoothDiscovery, result : ${result}`);
      return true;
    }
-@@ -2375,7 +2427,7 @@ BluetoothConnectListener {
+@@ -2375,7 +2495,7 @@ BluetoothConnectListener {
        return;
      }
      try {
@@ -327,7 +590,7 @@ index 65ef034c..7f54ec74 100644
      } catch (error) {
        LogUtil.error(`${TAG} setDevicePairingConfirmation, error, error: ${error?.message}`);
      } finally {
-@@ -2771,7 +2823,7 @@ BluetoothProfileStateChangeListener {
+@@ -2771,7 +2891,7 @@ BluetoothProfileStateChangeListener {
      LogUtil.info(`${this.tag} onBluetoothProfileStateChange, profileId: ${profileId},state :${stateChangeParam.state}`);
      if (profileId === this.getProfileId()) {
        this.refreshFromOther = false;
@@ -336,7 +599,7 @@ index 65ef034c..7f54ec74 100644
      }
    }
  
-@@ -2813,7 +2865,7 @@ BluetoothProfileStateChangeListener {
+@@ -2813,7 +2933,7 @@ BluetoothProfileStateChangeListener {
      LogUtil.info(`${this.tag} updateStatus`);
      super.updateStatus();
      this.getProfileData();
@@ -345,7 +608,7 @@ index 65ef034c..7f54ec74 100644
      if (!this.device) {
        return;
      }
-@@ -3023,7 +3075,7 @@ BluetoothProfileStateChangeListener {
+@@ -3023,7 +3143,7 @@ BluetoothProfileStateChangeListener {
      this.reportStrategySwitchChangeEvent(isOn);
      let booleanValue = Boolean(isOn).valueOf();
      if (booleanValue === false) {
@@ -354,7 +617,7 @@ index 65ef034c..7f54ec74 100644
          this.getConnectionProfile()?.getConnectionState(this.device!.deviceId as string) ===
          ProfileConnectionState.STATE_DISCONNECTED) {
          LogUtil.info(`${this.tag} handleCheckedChange setCheck false , bluetooth is off or profile is not connected`);
-@@ -3092,7 +3144,7 @@ BluetoothProfileStateChangeListener {
+@@ -3092,7 +3212,7 @@ BluetoothProfileStateChangeListener {
          }
          if (this.device && passData.profileId !== this.getProfileId()) {
            this.setSummary($r('app.string.bt_connection_strategy_summary'));
@@ -363,7 +626,7 @@ index 65ef034c..7f54ec74 100644
              this.getConnectionProfile()?.getConnectionState(this.device!.deviceId as string));
          }
        }
-@@ -3115,7 +3167,7 @@ BluetoothProfileStateChangeListener {
+@@ -3115,7 +3235,7 @@ BluetoothProfileStateChangeListener {
                    this.device.addConnectionStatus(this.getProfileId(), isCheck ?
                      ConnectionStrategy.CONNECTION_STRATEGY_ALLOWED :
                      ConnectionStrategy.CONNECTION_STRATEGY_FORBIDDEN);
