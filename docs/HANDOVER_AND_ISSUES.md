@@ -658,3 +658,26 @@ sudo "$FLASH" RD                          # 自动复位重启
     - `system.img`：`c87a551569890347b16b670e8cc6a4796ba43c77036221016c9205dfa4e51e66`
     - `vendor.img`：`87eccbb54a0227b42757a47e6152f1e547cab3a656b04491e1c7308b055301b8`
 - **空 `userdata` Maskrom 全量烧录实机验收**：版本确认 `OpenHarmony-7.0.0.38` / `opi5b.20261225.23-lcd2` / `tablet`，空库首次启动正确保留单点触控唤醒配置，息屏背光归 `0` / 单点触控恢复 `150`（`AWAKE`），核心服务与 `Settings` / `Photos` / `SystemUI` / `Launcher` 全部正常，`/data/log/faultlog/faultlogger/` 0 崩溃。
+
+---
+
+## 21. 2026-12-25 BLE HID 鼠标休眠唤醒与冷启动自动回连修复
+
+针对 `MX Anywhere 3S`（BLE HOGP 鼠标）休眠断线及冷启动后无法自动回连的问题，结合 `/data/bluetooth/log/snoop.log` HCI 抓包与 `bluetooth_service` 源码定位 4 环根因并全部修复（导出至 `patches/03_drivers_hal/foundation_communication_bluetooth_service.patch`，重编 `libbtservice.z.so`，SHA-256 `e9c31deea46a9a0ed33c62fcbbe78cc547f41bc25ce0c80a2b750dfc856fb7f8`）：
+
+1. **修复配对身份地址类型误读为 Public (`0`)**（`ble_config.cpp`、`ble_adapter.cpp`）：
+   - `BleConfig::GetPeerAddressType()` 优先读取 SMP 写入的 `PROPERTY_BLE_PEER_IDENTITY_ADDR_TYPE`（Random Static 为 `0x1`），缺失时再回退 `PROPERTY_BLE_PEER_ADDR_TYPE`；
+   - 修复 `BleAdapter::OnPairStatus()` 误调 `GetPeerDeviceType()`、以及 `BleAdapter::SavePeerDevices2BTM()` 中 `memset_s(&btAddr, ...)` 误清零变量导致 `BTM_AddLePairedDevice` / `BTM_SetLePairedDevices` 向 Resolving List 与 White List 写入错误地址类型 `0` 的缺陷。
+2. **修复共享 GATT `autoConnect` 状态串扰与 `STATE_CONNECTING` 无法取消**（`ble_adapter.cpp`、`gatt_client_service.cpp`）：
+   - `BleAdapter::ReadRemoteDeviceNameByGatt()` 改为 `Connect(appID, false)`，不再污染共享 GATT 连接的 `autoConnect`；
+   - `GattClientService::impl::Connect()` 在 `STATE_CONNECTED` / `STATE_CONNECTING` 时仅向上升级 `autoConnect=true`、不降级；
+   - `GattClientService::impl::Disconnect()` 在 `handle == 0`（`STATE_CONNECTING`）且无其他活跃客户端时允许调用 `manager.Disconnect(device)` 取消底层 `LE_Extended_Create_Connection` 并移除白名单；`BleAdapter::RemovePairWithDisConnect()` 先判空再取值并通知 `HidHostService` 取消回连。
+3. **修复 HID HOGP 断线销毁状态机并支持休眠唤醒与冷启动被动自动回连**（`hid_host_defines.h`、`hid_host_hogp.{h,cpp}`、`hid_host_statemachine.{h,cpp}`、`hid_host_service.{h,cpp}`）：
+   - `HidHostHogp` 新增 `Connect(bool autoConnect)`、`EnableAutoConnect()`、`CancelConnect()`，重发现前清空 `reports_`，忽略重复 `CONNECTED` 回调，并修复 `SetInputReportNotification()` 遇到非 Input Report 提前 `break` 的隐患；
+   - `HidHostStateMachine` 在 BLE HID 成功连接后启用 `autoReconnect_`、开启 GATT `autoConnect` 并持久化地址至 `/data/service/el1/public/bluetooth/hid_ble_devices.txt`；休眠断线时保留状态机并进入被动监听（白名单 `autoConnect=true`），唤醒后自动重发现服务并重建 `/dev/uhid`；主动断开、取消配对与关闭蓝牙时立即取消被动监听并销毁状态机；
+   - `HidHostService::StartUp()` 通过单次定时器等待 BLE 与 `GattClientService` 就绪后，与已配对列表求交集自动拉起持久化 BLE HID 设备的被动回连。
+4. **实机闭环验收（`opi5b.20261225.23-lcd2` 热替换 `libbtservice.z.so`，未重打 `.24` 全量包）**：
+   - `snoop.log` 确认 Resolving List 与 White List 均使用 `addrType=1`（Random）；
+   - **连续 2 次休眠断线 → 唤醒自动回连**：断线后 1~2 ms 自动加入白名单并下发 `LE_Extended_Create_Connection`，无需进入设置，晃动鼠标 <0.5s 完成加密并重建 `/dev/input/event5`；
+   - **冷启动自动回连**：整机重启开机后 1.5s 自动下发 Resolving List (`idType=1`) + White List (`addrType=1`) + `LE_Extended_Create_Connection`，未进设置直接晃动鼠标 0.42s 完成加密并恢复光标；
+   - `/data/log/faultlog/faultlogger/` **0 崩溃**。
