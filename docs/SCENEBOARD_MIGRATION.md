@@ -1,6 +1,6 @@
 # Orange Pi 5B 平板迁移到 SceneBoard
 
-> 当前上板情况见文末第 29、30 节。早期阶段中的设备状态仅描述当时的测试环境。
+> 当前上板情况见文末第 31 节。早期阶段中的设备状态仅描述当时的测试环境。
 
 ## 2026-12-26 · SceneBoard 第二阶段，LCD2 预装和镜像验证
 
@@ -150,3 +150,16 @@ python3 scripts/sceneboard/compose_lcd2.py "$OHOS_ROOT" "$CLASSIC_SYSTEM_IMG" "$
 - pad6 验证通过一次烧录复位、两次串口软件重启及熄屏唤醒。均恢复 Wi-Fi、HDC 和 1280×800 桌面。虚拟触摸坐标、键盘输入、图库空库、文件管理、IWS 登录页和任务预览通过。蓝牙开启扫描后恢复关闭，未发现 MX Anywhere 3S。
 - 控制中心默认未放置亮度和音量。右上角下拉，编辑，上方加号，依次添加亮度音量组合、Wi-Fi 和蓝牙，点对勾保存。当前用户已配置，重启保持。按键控制背光 89→103→89，滑条 89→165→90。此配置属于用户偏好，清空 userdata 后需重新设置。
 - 长按计算器图标选择悬浮窗，窗口服务实测尺寸 1011×663。底部上滑可回桌面。仅点击分屏入口未确认两窗口共存。此版本保留部分经典包，后续改用全套上游 SceneBoard 预装。
+
+## 31. 全套 SceneBoard 预装迁移（2026-12-27）
+
+- 源码分支 feature/sceneboard-lcd2，预装与注册基线 dc54960、deb612a。在同一 OH7 工作树中核对 applications/standard/hap/sceneboard 下全部 30 份 HAP（26 个包名），逐一验证签名和 SHA-256。scripts/sceneboard/suite.sha256 固定上游内容。Floatingnavigation.hap 是该目录中的正式组件，三键导航独立进程应保留。移除经典 Launcher 和 SystemUI 的 10 份 HAP 以及对应清单项。
+- 设置、图库和文件管理在 SceneBoard 模式下不再使用板级覆盖。浏览器、ArkWeb、输入法等没有独立的 SceneBoard HAP，使用同一系统的通用组件，渲染和窗口均由 SceneBoard 接管。未假定商业平板系统功能全部可用。
+- 过渡镜像 pad7 的文件与镜像一致，但 5 个 SceneBoard 配套包及 DLP 缺少扩展权限，设置和计算器仍显示旧证书。不可将文件校验当作注册成功。后续为同版本不同内容的 HAP 更改预装文件名，以触发系统重新解析。扩展权限限定具体包和实测签名。VPN 对话框去除发行配置不允许的 GET_BUNDLE_RESOURCES 及重复声明，用系统查询的调用方包名标识请求，保留前台 UID 检查。
+- 复现时应用 scripts/setup.sh 中的 SceneBoard 补丁，除渲染和窗口目标外，还要构建 obj/base/location/location/services/location_ui/LocationDialog.hap 和 obj/foundation/communication/netmanager_ext/frameworks/vpn_dialog/dialog_ui/vpn_dialog/VpnDialog.hap。使用 compose_lcd2.py 合成，readback.py 加 --composed 检查。板端以 check_lcd2.sh 检查系统和镜像，以 check_registry.py HDC目标 检查实际注册，两项都使用环境变量 HDC 指定工具。
+- 迁移旧安装记录时，pad8 的 68 个模块中只有 64 个匹配。经典版的设置和计算器签名与原版不同，报 8519755。在 .28 过渡版本中暂时把这两个目录移出预装路径，重启让安装服务处理旧记录，.29 再放回并重启。没有删除整个 userdata，单个应用的偏好和计算历史可能重置。新装无旧签名冲突时不需要这一步。
+- 设置和计算器均使用原版。applications/standard/hap 提交 9735e3135a25677c5f2ef0c3d51c2f7e5cd6cccb，Settings.hap 版本 601001600，SHA-256 为 5f49b39a9307c07fb820addce451fb3c043fe7f453e2aa049924e64ec944543b。Calc_Demo.hap 版本 180000115，SHA-256 为 1d3f0c948fcd1fcb39297f43bd451367952bd9f637a1e4518a004de9fc9de787。预装文件名的 SCB- 前缀仅用于触发更新。
+- pad9 的 .30 版有 67/68 个模块匹配。VPN 申请 SYSTEM_FLOAT_WINDOW，缺少对应 ACL，系统拒绝注册，错误 8519711。修订后只在该弹窗的开发签名配置中补齐这一项，保留 GET_RUNNING_INFO 等原有请求及 normal 等级。定位弹窗使用 INTERACT_ACROSS_LOCAL_ACCOUNTS。使用 OpenHarmony 开发测试证书，不用于生产发行。
+- 输入法 com.example.kikakeyboard 沿用平板改版。上游通用包 SHA-256 以 c53fa568 开头，经典平板版为 60c5d322，.31 的改进版为 696ed81f。旧版实测大小写、退格和切换输入可用，但多个 SVG 图标空白，导航与空格键重叠。宽屏面板改为 356 vp，底部预留 32 vp，图标使用原工程 PNG 资源。仍是字母、数字、符号输入，无中文词库。经典版预装包未更改。
+- 复现输入法时先应用既有平板补丁，再对 KikaInput 临时源码副本运行 bash scripts/sceneboard/ime/prepare.sh <副本绝对路径>。已验证重复两次与本次编译源码一致。SDK 26.0.0 release 构建，使用匹配的开发板应用证书及配置签名，更新 ime/kikaInput.hap 和 suite.py 校验值。合成路径为 /system/app/com.example.kikakeyboard/SCB-kikaInput.hap。
+- 阶段版本 opi5b.20261227.31-lcd2-scb-dev，yyc-pc 的 ~/opi-fix/scb24/trial26/pad12.img，2097152000 字节，SHA-256 为 22a93dfa08978a056600a0b80ffb8b15aefb27dbadcc08466c5de273469af6af。离线提取并验证 68 个 HAP 的签名和注册清单。只写 system，整段回读与源镜像逐字节一致，重启后 67 个文件匹配，62 个包的 68 个模块全部注册。桌面 1280×800，实测原版设置、图库、最近任务和控制中心可打开。键盘在设置搜索框验证字母、Shift、退格、数字、符号和收起，三键导航位于按键下方。后续版本见第 32 节。
