@@ -1,0 +1,40 @@
+diff --git a/frameworks/vpn_dialog/dialog_ui/vpn_dialog/src/main/ets/ServiceExtAbility/VpnDialogAbility.ts b/frameworks/vpn_dialog/dialog_ui/vpn_dialog/src/main/ets/ServiceExtAbility/VpnDialogAbility.ts
+index a2fb1d08..b7c4faef 100644
+--- a/frameworks/vpn_dialog/dialog_ui/vpn_dialog/src/main/ets/ServiceExtAbility/VpnDialogAbility.ts
++++ b/frameworks/vpn_dialog/dialog_ui/vpn_dialog/src/main/ets/ServiceExtAbility/VpnDialogAbility.ts
+@@ -20,7 +20,6 @@ import rpc from '@ohos.rpc';
+ import type Want from '@ohos.app.ability.Want';
+ import appManager from '@ohos.app.ability.appManager';
+ import bundleManager from '@ohos.bundle.bundleManager';
+-import bundleResourceManager from '@ohos.bundle.bundleResourceManager';
+ import dataShare from '@ohos.data.dataShare';
+ import dataSharePredicates from '@ohos.data.dataSharePredicates';
+ import GlobalContext from '../MainAbility/GlobalContext';
+@@ -60,9 +59,7 @@ export default class VpnDialogAbility extends extension {
+       try {
+         const bundleName = bundleManager.getBundleNameByUidSync(globalThis.vpnCallingUid);
+         globalThis.bundleName = bundleName;
+-        const bundleResourceInfo = bundleResourceManager.getBundleResourceInfo(bundleName,
+-          bundleResourceManager.ResourceFlag.GET_RESOURCE_INFO_WITH_LABEL);
+-        globalThis.vpnCallingAppName = bundleResourceInfo.label;
++        globalThis.vpnCallingAppName = bundleName;
+       } catch (err) {
+         console.error('get bundle info failed!' + JSON.stringify(err));
+       }
+diff --git a/frameworks/vpn_dialog/dialog_ui/vpn_dialog/src/main/module.json b/frameworks/vpn_dialog/dialog_ui/vpn_dialog/src/main/module.json
+index 333241cd..e3da2b54 100644
+--- a/frameworks/vpn_dialog/dialog_ui/vpn_dialog/src/main/module.json
++++ b/frameworks/vpn_dialog/dialog_ui/vpn_dialog/src/main/module.json
+@@ -10,12 +10,6 @@
+       {
+         "name": "ohos.permission.SYSTEM_FLOAT_WINDOW"
+       },
+-      {
+-        "name": "ohos.permission.GET_BUNDLE_INFO_PRIVILEGED"
+-      },
+-      {
+-        "name": "ohos.permission.GET_BUNDLE_RESOURCES"
+-      },
+       {
+         "name": "ohos.permission.GET_RUNNING_INFO"
+       }

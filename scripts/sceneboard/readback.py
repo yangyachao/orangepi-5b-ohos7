@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 
+from suite import LEGACY, VERSION, VPN, sources
 from preinstall import POLICY, check_policy
 
 
@@ -41,7 +42,7 @@ def verify(root, image, *, composed=False):
         require(extract('etc/sceneboard.config').read_text().splitlines()[0] == 'ENABLED', 'switch')
         params = extract('etc/param/ohos.para').read_text().splitlines()
         for expected in ('const.product.devicetype=tablet',
-                         'const.product.incremental.version=opi5b.20261225.24-lcd2-scb-dev'):
+                         'const.product.incremental.version=' + (VERSION if composed else 'opi5b.20261225.24-lcd2-scb-dev')):
             require([p for p in params if p.startswith(expected.split('=')[0] + '=')] == [expected], expected)
         services = json.loads(extract('profile/foundation.json').read_text())['systemability']
         require([s['libpath'] for s in services if s['name'] == 4607] ==
@@ -65,6 +66,14 @@ def verify(root, image, *, composed=False):
                 expected_file = out / 'window/window_manager' / Path(path).name
             require(filecmp.cmp(extract(path), expected_file, shallow=False), path)
         if composed:
+            require(filecmp.cmp(extract('app/VpnDialog/VpnDialog.hap'), out / VPN, shallow=False), 'VPN dialog')
+            for rel, src in sources(root):
+                if rel.startswith('SceneBoard/'):
+                    continue
+                require(filecmp.cmp(extract('app/' + rel), src, shallow=False), rel)
+            appdirs = subprocess.check_output(['debugfs', '-R', 'ls -p /system/app', image], text=True)
+            for name in LEGACY:
+                require('/' + name + '/' not in appdirs, 'legacy shell: ' + name)
             require(filecmp.cmp(extract('lib64/platformsdk/librender_service_base.z.so'),
                                 out / 'graphic/graphic_2d/librender_service_base.z.so', shallow=False),
                     'render commit client')

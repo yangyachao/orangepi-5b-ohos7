@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 
+from suite import LEGACY, NEW, VERSION, VPN, configure_suite, sources
 from preinstall import POLICY, check_policy
 from readback import LCD2_PARAMS, require, verify
 
@@ -30,7 +31,7 @@ def assemble(root, classic, target):
     require(not target.exists(), 'use a new output filename')
     verify(root, fresh)
     files = Path(__file__).with_name('lcd2_files.txt').read_text().splitlines()
-    require(len(files) == len(set(files)) == 38, 'LCD2 manifest')
+    require(len(files) == len(set(files)) == 39, 'LCD2 manifest')
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         work = Path(tmp).resolve()
         img = work / 'trial.img'
@@ -38,10 +39,30 @@ def assemble(root, classic, target):
         for filename in POLICY:
             extract(classic, '/system/etc/app/' + filename, work / filename)
         check_policy(work, apply=True)
+        configure_suite(work)
         commands = ['mkdir /system/app/SceneBoard', 'set_inode_field /system/app/SceneBoard mode 040755',
                     'rm /system/lib64/libwms.z.so']
+        for name in sorted(LEGACY):
+            directory = '/system/app/' + name
+            entries = subprocess.check_output(['debugfs', '-R', 'ls -p ' + directory, classic],
+                                              text=True, stderr=subprocess.PIPE)
+            haps = [r.split('/')[5] for r in entries.splitlines() if '.hap/' in r]
+            require(len(haps) == (2 if name.endswith('launcher') else 8), name)
+            commands.extend('rm ' + directory + '/' + f for f in haps)
+            commands.append('rmdir ' + directory)
+        for name in sorted(NEW):
+            commands += [f'mkdir /system/app/{name}', f'set_inode_field /system/app/{name} mode 040755']
+        for rel, src in sources(root):
+            if rel.startswith('SceneBoard/'):
+                continue
+            path = '/system/app/' + rel
+            shutil.copyfile(src, work / src.name)
+            if rel.split('/')[0] not in NEW:
+                commands.append('rm ' + path.replace('/SCB-', '/'))
+            commands += [f'write {src.name} {path}', f'set_inode_field {path} mode 0100644']
         out = root / 'out/orangepi_5b'
         rebuilt = {
+            'VpnDialog.hap': str(Path(VPN).parent),
             'librender_service_base.z.so': 'graphic/graphic_2d',
             'librender_service.z.so': 'graphic/graphic_2d',
             'libscreen_session_manager.z.so': 'window/window_manager',
@@ -69,7 +90,7 @@ def assemble(root, classic, target):
                 require(profile.count(legacy) == 1, 'unexpected window service profile')
                 dest.write_text(profile.replace(legacy, '"libpath": "libsms.z.so",\n            "run-on-create": false'))
             if name == 'ohos.para':
-                params = dest.read_text()
+                params = dest.read_text().replace('opi5b.20261225.24-lcd2-scb-dev', VERSION)
                 require('const.window.' not in params, 'unexpected window parameters')
                 dest.write_text(params.rstrip() + '\n' + '\n'.join(LCD2_PARAMS) + '\n')
             if not (path.startswith('/system/app/SceneBoard/') or name in

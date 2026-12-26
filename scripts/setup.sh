@@ -167,7 +167,18 @@ apply_patch "device/board/orangepi" "$REPO_ROOT/patches/04_apps_ui/device_board_
 apply_patch "vendor/orangepi" "$REPO_ROOT/patches/04_apps_ui/vendor_tablet.patch"
 apply_patch "applications/standard/launcher" "$REPO_ROOT/patches/04_apps_ui/launcher_tablet.patch"
 apply_patch "applications/standard/filepicker" "$REPO_ROOT/patches/04_apps_ui/filepicker_tablet.patch"
-apply_patch "applications/standard/hap"                    "$REPO_ROOT/patches/04_apps_ui/applications_standard_hap_build.patch"
+# Upgrade the previous board override only when the complete old patch matches.
+hap_patch="$REPO_ROOT/patches/04_apps_ui/applications_standard_hap_build.patch"
+hap_tree="$OHOS_ROOT/applications/standard/hap"
+if [ -d "$hap_tree" ] && ! git -C "$hap_tree" apply --reverse --check "$hap_patch" 2>/dev/null; then
+  old_hap_patch=$(mktemp)
+  sed 's/ && !window_manager_use_sceneboard//g' "$hap_patch" > "$old_hap_patch"
+  if git -C "$hap_tree" apply --reverse --check "$old_hap_patch" 2>/dev/null; then
+    git -C "$hap_tree" apply --reverse "$old_hap_patch"
+  fi
+  rm -f "$old_hap_patch"
+fi
+apply_patch "applications/standard/hap" "$hap_patch"
 apply_patch "applications/standard/systemui"               "$REPO_ROOT/patches/04_apps_ui/applications_standard_systemui.patch"
 apply_patch "applications/standard/screenlock"             "$REPO_ROOT/patches/04_apps_ui/applications_standard_screenlock.patch"
 apply_patch "applications/standard/photos"                 "$REPO_ROOT/patches/04_apps_ui/applications_standard_photos.patch"
@@ -230,6 +241,7 @@ done
 echo ""
 echo "============================================================"
 if $SCENEBOARD; then
+  apply_patch "foundation/communication/netmanager_ext" "$REPO_ROOT/patches/06_sceneboard/vpn.patch"
   apply_patch "foundation/window/window_manager" "$REPO_ROOT/patches/06_sceneboard/window_cfi.patch"
   apply_patch "foundation/graphic/graphic_2d" "$REPO_ROOT/patches/06_sceneboard/gl_capture.patch"
   apply_patch "foundation/graphic/graphic_2d" "$REPO_ROOT/patches/06_sceneboard/render_commit.patch"

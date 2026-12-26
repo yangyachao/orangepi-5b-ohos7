@@ -20,7 +20,7 @@ index 24c8e9a..89df52e 100755
  
  ohos_prebuilt_etc("settings_hap") {
 -  source = hap_src_dir + "Settings.hap"
-+  if (product_name == "orangepi_5b") {
++  if (product_name == "orangepi_5b" && !window_manager_use_sceneboard) {
 +    source = "//device/board/orangepi/orangepi_5b/resources/hap/tablet/Settings.hap"
 +  } else {
 +    source = hap_src_dir + "Settings.hap"
@@ -71,7 +71,7 @@ index 24c8e9a..89df52e 100755
  
  ohos_prebuilt_etc("photos_hap") {
 -  source = hap_src_dir + "Photos.hap"
-+  if (product_name == "orangepi_5b") {
++  if (product_name == "orangepi_5b" && !window_manager_use_sceneboard) {
 +    source = "//device/board/orangepi/orangepi_5b/resources/hap/tablet/Photos.hap"
 +  } else {
 +    source = hap_src_dir + "Photos.hap"
@@ -84,7 +84,7 @@ index 24c8e9a..89df52e 100755
  
  ohos_prebuilt_etc("filemanager_hap") {
 -  source = hap_src_dir + "FileManager.hap"
-+  if (product_name == "orangepi_5b") {
++  if (product_name == "orangepi_5b" && !window_manager_use_sceneboard) {
 +    source = "//device/board/orangepi/orangepi_5b/resources/hap/tablet/FileManager.hap"
 +  } else {
 +    source = hap_src_dir + "FileManager.hap"

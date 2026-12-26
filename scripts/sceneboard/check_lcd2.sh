@@ -34,8 +34,24 @@ while read -r path; do
   debugfs -R "cat $path" "$image" > "$tmp/file" 2>"$tmp/debugfs.log"
   test -s "$tmp/file"
   echo "$(md5sum "$tmp/file" | cut -d' ' -f1)  $path" >> "$tmp/expected"
-done < "$manifest"
-[[ ${#paths[@]} == 38 ]]
-board "md5sum ${paths[*]}" > "$tmp/actual"
+done < <(cat "$manifest"
+  awk '$2 !~ /^SceneBoard\// {print "/system/app/" $2}' "$(dirname "$0")/suite.sha256")
+[[ ${#paths[@]} == 65 ]]
+for ((i=0; i<${#paths[@]}; i+=20)); do
+  board "md5sum ${paths[*]:i:20}" >> "$tmp/actual"
+done
 diff -b "$tmp/expected" "$tmp/actual"
+board 'bm dump -a' > "$tmp/bundles"
+if grep -Eq '^[[:space:]]*com\.ohos\.(launcher|systemui)[[:space:]]*$' "$tmp/bundles"; then
+  echo 'Legacy UI registered' >&2
+  exit 1
+fi
+awk '{print $1}' "$tmp/bundles" > "$tmp/names"
+while read -r bundle; do
+  grep -Fxq "$bundle" "$tmp/names" || {
+    echo "Not registered: $bundle" >&2
+    exit 1
+  }
+done < <(awk -F/ '{split($1,a," ");print a[2]}' "$(dirname "$0")/suite.sha256" |
+  sed -e 's/^SceneBoard$/com.ohos.sceneboard/' -e 's/^PortalLogin$/com.wifiservice.portallogin/' | sort -u)
 echo "Matched all ${#paths[@]} files. Verify interactive behavior separately."
