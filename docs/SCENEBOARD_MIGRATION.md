@@ -1,5 +1,7 @@
 # Orange Pi 5B 平板迁移到 SceneBoard
 
+> 当前上板情况见文末第 29、30 节。早期阶段中的设备状态仅描述当时的测试环境。
+
 ## 2026-12-26 · SceneBoard 第二阶段，LCD2 预装和镜像验证
 
 - 独立分支 `feature/sceneboard-lcd2`。实机仍为经典版 `.25-lcd2`。实验树 `yyc-pc:~/ohos7-scb24` 沿用 `.24-lcd2-scb-dev` 标识，未刷机。回退完整包保留在 `~/opi-fix/releases/lcd2-20261225.25/`，不能作为单分区镜像写入。
@@ -112,3 +114,39 @@ hdc -t "$TARGET" shell 'hidumper -s WindowManagerService -a "-a"'
 - 启动循环、无法解锁、触摸失效或数据异常时停止测试。按实际分区表恢复本轮改动的整组原分区，确认仍为 LCD2。若只能整包恢复，先明确数据影响并另行确认。禁止擦除 userdata、混刷 HDMI 或仅删除配置文件尝试恢复。
 - 恢复后复核版本、桌面、触摸、Wi-Fi、IWS、图库和鼠标。留存镜像哈希、串口日志、窗口列表、截图及逐项结果。
 - P0 全部通过、P1 回归有结论且无未处理的关键退化、回退演练成功、经典构建仍可复现后，才考虑合并。默认切换单独决策。建议按产品开关、包与启动、平板交互、验收记录分四次提交，便于定位和回退。
+
+## 28. SceneBoard 首次上板与显示链路排查（2026-12-26）
+
+- 已通过串口进入 U-Boot，再用 rbrom 进入 Maskrom。yyc-pc 能识别一直连接的烧录线。串口负责控制启动，USB 负责传输镜像。直接在 U-Boot 执行 rockusb 0 mmc 0 虽能读分区表，读回内容却为重复 0xCC，禁止沿用这条路径写入。
+- 使用对应 MiniLoaderAll.bin 执行 DB 后重新核对分区表。仅本次实机的 system 起始扇区为 0x3d000，容量 0x400000 扇区。实写 0x3e8000 扇区，逐字节读回一致。首刷 trial.img 的 SHA-256 为 b10e4858ce1426ea85469daef08e0f65d3046dfc07a84ab03550f2f83e8e55c9。这个镜像缺少后续显示修复，不可直接作为发布版。未写 userdata、vendor 或其他分区。
+- 基于经典 LCD2 .25 的 system 合入独立工作树生成的 SceneBoard 组件，保留已有应用和媒体支持。版本字符串仍为 .24-lcd2-scb-dev。启动事件完成，Wi-Fi 自动恢复，HDC 可连接。经典桌面和 SystemUI 不再注册。
+- /system/etc/unirender.config 首行需要 ENABLED_FOR_ALL。实测仅开启 SceneBoard 时渲染树没有桌面子节点。启用统一渲染后，直接读取 DRM 当前帧确认 LCD 已显示设置，但系统截图全黑。补齐 GL 运行时统一渲染的读回分支后，两种画面可分开验证。
+- 平板识别还需 const.window.multiWindowUIType=TabletSmartWindow，日志应出现 uiType:pad。窗口配置使用 screenRotation。模拟方向变化可以进入 1280×800，固定角度启动时还需要同步初始逻辑边界。手工触发旋转不算通过。
+
+### 复现 LCD2 上板镜像
+
+在独立工作树运行原有 SceneBoard 准备和构建流程。若先前已构建过，在同一构建环境补齐本分支的 gl_capture.patch、lcd2_screen.patch、render_commit.patch，并增量构建 librender_service、screen_session_manager 和 librender_service_base。保留 .25 LCD2 原始 system.img 作为合成输入。未合成的原始开发构建不能直接替代此镜像。
+
+```sh
+python3 scripts/sceneboard/compose_lcd2.py "$OHOS_ROOT" "$CLASSIC_SYSTEM_IMG" "$NEW_SYSTEM_IMG"
+```
+
+脚本限定 .25 底包哈希，沿用其余应用、媒体和驱动配置。它检查输入镜像并逐项回读合成产物。实际运行仍须通过上面的验收表。覆盖刷机前应从当前设备重新读取分区表。
+
+## 29. LCD2 SceneBoard 横屏镜像与实机回读（2026-12-26）
+
+- 迁移分支 feature/sceneboard-lcd2，本地源码提交 2efea38。yyc-pc 镜像 ~/opi-fix/scb24/trial26/pad5.img，基于 .25 LCD2 合入 37 个文件，版本标识仍为 opi5b.20261225.24-lcd2-scb-dev。不能只用版本号识别本次构建。
+- 开启 UniRender，补齐 GL 截图读回，修正屏幕校正调用与首帧逻辑边界，设置 TabletSmartWindow、物理偏移 90 度和 scan_type=1。保留 LCD 原生 800×1280，桌面及应用逻辑画布为 1280×800。补齐 4606 注册配置，避免加载已移除的 libwms。
+- 从串口中断 U-Boot，执行 rbrom，通过 USB 载入 MiniLoader 并复核 GPT 和 ext4 魔数。仅写 system，从 0x3d000 起写入 0x3e8000 扇区，保留其余分区。未新建刷前备份。刷后读回与镜像逐字节一致，SHA-256 为 08289e906b4c6e21b1d112b921fbf78d333bd0c32a2c90f996aea63eff46f260。
+- 可用 python3 scripts/sceneboard/readback.py "$OHOS_ROOT" "$NEW_SYSTEM_IMG" --composed 复查离线产物。未合成的开发镜像和首刷 trial.img 不含全部修复。
+- pad5 是中间版本。实测桌面、最近任务、控制中心、通知、音量浮层可显示，图库可从桌面启动，浏览器能加载外网页面。键盘虽被窗口服务标为可见，但显示帧与截图都没有键盘。渲染日志确认该进程的单向提交收到 callingPid=0，服务端拒绝绘制。禁止关闭校验。
+- 后续提交 22b0c42 通过客户端自身令牌识别非系统 HAP，仅对此类应用同步提交渲染事务。系统应用和原有服务端校验不变。增量构建 librender_service_base，更新合成清单至 38 项。上板重启后设置搜索可输入字母、切换数字，IWS 1.0.2 从本机签名包新装后进入登录页，可显示最近任务预览。未登录业务系统。
+- 使用临时虚拟触摸设备向输入栈发送原生点 (80,579)，准确点中横屏 (700,80) 的设置图标。该测试覆盖坐标转换，未覆盖触摸硬件。
+
+## 30. SceneBoard LCD2 中间验证版本 pad6（2026-12-26）
+
+- 本阶段镜像为 yyc-pc 上的 ~/opi-fix/scb24/trial26/pad6.img，SHA-256 为 0169d2e7ec2ca5c1b304c291a8470bfa40119a3db27628a3846e8773776c9bde。第 29 节的 pad5 仅供问题追溯。使用相同的 rbrom、USB DB 和分区范围完成 system 单刷，无刷前备份。写后完整读回 2,097,152,000 字节，经 cmp 和 SHA-256 验证一致。
+- 在构建主机上设置 HDC 为工具路径，执行 bash scripts/sceneboard/check_lcd2.sh 192.168.8.159:5555 "$NEW_SYSTEM_IMG"。按实际地址替换目标。该脚本只读检查系统启动完成、只读挂载、SceneBoard 接管、桌面尺寸、输入方向和镜像中的 38 个文件。不能替代交互验收。
+- pad6 验证通过一次烧录复位、两次串口软件重启及熄屏唤醒。均恢复 Wi-Fi、HDC 和 1280×800 桌面。虚拟触摸坐标、键盘输入、图库空库、文件管理、IWS 登录页和任务预览通过。蓝牙开启扫描后恢复关闭，未发现 MX Anywhere 3S。
+- 控制中心默认未放置亮度和音量。右上角下拉，编辑，上方加号，依次添加亮度音量组合、Wi-Fi 和蓝牙，点对勾保存。当前用户已配置，重启保持。按键控制背光 89→103→89，滑条 89→165→90。此配置属于用户偏好，清空 userdata 后需重新设置。
+- 长按计算器图标选择悬浮窗，窗口服务实测尺寸 1011×663。底部上滑可回桌面。仅点击分屏入口未确认两窗口共存。此版本保留部分经典包，后续改用全套上游 SceneBoard 预装。

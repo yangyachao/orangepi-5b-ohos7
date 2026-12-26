@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Read-only post-flash checks. Run on the build host with hdc and debugfs.
+set -eu -o pipefail
+if [[ $# != 2 || -z $1 || ! -f $2 ]]; then
+  echo "Usage: $0 HDC_TARGET COMPOSED_SYSTEM_IMG" >&2
+  exit 2
+fi
+target=$1
+image=$2
+manifest=$(dirname "$0")/lcd2_files.txt
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+board() {
+  "${HDC:-hdc}" -t "$target" shell "$1" | tr -d '\r'
+}
+[[ $(board 'param get bootevent.boot.completed' | tr -d '[:space:]') == true ]]
+board 'cat /proc/mounts' | grep -E ' / ext4 ro,'
+board 'ps -A' > "$tmp/processes"
+grep -E 'ohos\.sceneboard$' "$tmp/processes"
+if grep -Ei 'ohos\.(systemui|launcher)$' "$tmp/processes"; then
+  echo "Unexpected classic shell" >&2
+  exit 1
+fi
+board 'hidumper -s WindowManagerService -a "-a"' > "$tmp/windows"
+grep -E '^SCBDesktop.*\[ *0 +0 +1280 +800 *\]' "$tmp/windows" | cut -c1-100
+board 'hidumper -s 3101 -a "-w"' > "$tmp/input"
+grep -E 'displayInfos: rsId:0 .*width:1280 .*height:800 .*direction:1\|' "$tmp/input" | cut -c1-230
+# This compares the deployed bytes with an already verified local image.
+# MD5 is available on the device. Use SHA-256 and cmp for the full flash readback.
+paths=()
+while read -r path; do
+  [[ $path =~ ^/system/[A-Za-z0-9_./-]+$ ]]
+  paths+=("$path")
+  debugfs -R "cat $path" "$image" > "$tmp/file" 2>"$tmp/debugfs.log"
+  test -s "$tmp/file"
+  echo "$(md5sum "$tmp/file" | cut -d' ' -f1)  $path" >> "$tmp/expected"
+done < "$manifest"
+[[ ${#paths[@]} == 38 ]]
+board "md5sum ${paths[*]}" > "$tmp/actual"
+diff -b "$tmp/expected" "$tmp/actual"
+echo "Matched all ${#paths[@]} files. Verify interactive behavior separately."
