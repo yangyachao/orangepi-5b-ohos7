@@ -1,0 +1,72 @@
+diff --git a/entry/src/main/ets/components/DeleteItem.ets b/entry/src/main/ets/components/DeleteItem.ets
+index e0b746b..c175b77 100644
+--- a/entry/src/main/ets/components/DeleteItem.ets
++++ b/entry/src/main/ets/components/DeleteItem.ets
+@@ -33,5 +33,5 @@ export struct DeleteItem {
+   build() {
+     Stack() {
+-      Image($rawfile('delete.svg'))
++      Image($r('app.media.kb_delete'))
+         .width(this.wideKeys ? 26 : this.inputStyle.featurePicSize)
+         .height(this.wideKeys ? 26 : this.inputStyle.featurePicSize)
+diff --git a/entry/src/main/ets/components/KeyMenu.ets b/entry/src/main/ets/components/KeyMenu.ets
+index e193679..53dba32 100644
+--- a/entry/src/main/ets/components/KeyMenu.ets
++++ b/entry/src/main/ets/components/KeyMenu.ets
+@@ -69,5 +69,5 @@ export struct KeyMenu {
+       Flex({ justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Center }) {
+         Stack() {
+-          Image($rawfile(this.keyState === KeyState.ONCE_UPPER_CASE ? 'shift light.svg' : this.keyState === KeyState.UPPER_CASE ? 'shift light long.svg' : 'shift.svg'))
++          Image(this.keyState === KeyState.ONCE_UPPER_CASE ? $r('app.media.kb_shift_light') : this.keyState === KeyState.UPPER_CASE ? $r('app.media.kb_shift_light_long') : $r('app.media.kb_shift'))
+             .width(this.wideKeys ? 26 : this.inputStyle.featurePicSize)
+             .height(this.wideKeys ? 26 : this.inputStyle.featurePicSize)
+diff --git a/entry/src/main/ets/components/ReturnItem.ets b/entry/src/main/ets/components/ReturnItem.ets
+index 8625ead..1032b7c 100644
+--- a/entry/src/main/ets/components/ReturnItem.ets
++++ b/entry/src/main/ets/components/ReturnItem.ets
+@@ -55,5 +55,5 @@ export struct ReturnItem {
+             .fontColor(Color.Black)
+         } else {
+-          Image($rawfile('return.svg'))
++          Image($r('app.media.kb_return'))
+             .width(this.wideKeys ? 26 : this.inputStyle.returnPicSize)
+             .height(this.wideKeys ? 26 : this.inputStyle.returnPicSize)
+diff --git a/entry/src/main/ets/components/TopMenu.ets b/entry/src/main/ets/components/TopMenu.ets
+index 90fc09a..9a7f562 100644
+--- a/entry/src/main/ets/components/TopMenu.ets
++++ b/entry/src/main/ets/components/TopMenu.ets
+@@ -47,5 +47,5 @@ export struct TopMenu {
+       }
+       Stack() {
+-        Image($rawfile('down.svg'))
++        Image($r('app.media.kb_down'))
+           .width(this.inputStyle.downMenuPicWidth)
+           .height(this.inputStyle.downMenuPicHeight)
+diff --git a/entry/src/main/ets/model/KeyboardController.ets b/entry/src/main/ets/model/KeyboardController.ets
+index 0b8e058..0cefcab 100644
+--- a/entry/src/main/ets/model/KeyboardController.ets
++++ b/entry/src/main/ets/model/KeyboardController.ets
+@@ -272,5 +272,5 @@ export class KeyboardController {
+     const wide = isLandscape && dWidth / dis.densityPixels >= 760 && dHeight / dis.densityPixels >= 600;
+     AppStorage.setOrCreate('wideKeys', wide);
+-    let keyHeight = wide ? Math.round(324 * dis.densityPixels) : dHeight * keyHeightRate;
++    let keyHeight = wide ? Math.round(356 * dis.densityPixels) : dHeight * keyHeightRate;
+     this.barPosition = dHeight - keyHeight - navigationbar_height;
+     this.inputHandle.addLog(`initWindow-dWidth = ${dWidth};dHeight = ${dHeight};keyboard height = ${keyHeight};;navibar height = navigationbar_height`);
+@@ -341,5 +341,5 @@ export class KeyboardController {
+     const wide = isLandscape && dWidth / dis.densityPixels >= 760 && dHeight / dis.densityPixels >= 600;
+     AppStorage.setOrCreate('wideKeys', wide);
+-    let keyHeight = wide ? Math.round(324 * dis.densityPixels) : dHeight * keyHeightRate;
++    let keyHeight = wide ? Math.round(356 * dis.densityPixels) : dHeight * keyHeightRate;
+     let inputStyle = StyleConfiguration.getInputStyle(isLandscape, isRkDevice, DEVICE_TYPE);
+     AppStorage.setOrCreate('inputStyle', inputStyle);
+diff --git a/entry/src/main/ets/pages/Index.ets b/entry/src/main/ets/pages/Index.ets
+index d9949b6..3bc1336 100644
+--- a/entry/src/main/ets/pages/Index.ets
++++ b/entry/src/main/ets/pages/Index.ets
+@@ -83,4 +83,5 @@ struct Index {
+       .width('100%')
+       .height('100%')
++      .padding({ bottom: this.wideKeys ? 32 : 0 })
+     }
+     .height('100%')

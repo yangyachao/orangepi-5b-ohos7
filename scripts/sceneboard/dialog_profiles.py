@@ -10,7 +10,7 @@ import tempfile
 DIALOGS = {
     'com.ohos.vpndialog': (
         'foundation/communication/netmanager_ext/frameworks/vpn_dialog/dialog_ui/signature/vpndialog.p7b',
-        ['GET_BUNDLE_INFO_PRIVILEGED', 'MANAGE_SECURE_SETTINGS', 'GET_RUNNING_INFO']),
+        ['GET_BUNDLE_INFO_PRIVILEGED', 'MANAGE_SECURE_SETTINGS', 'GET_RUNNING_INFO', 'SYSTEM_FLOAT_WINDOW']),
     'com.ohos.locationdialog': (
         'base/location/location/services/location_ui/signature/locationdialog.p7b',
         ['SET_WIFI_CONFIG', 'PUBLISH_LOCATION_EVENT', 'INTERACT_ACROSS_LOCAL_ACCOUNTS']),

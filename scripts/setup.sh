@@ -213,7 +213,11 @@ mkdir -p "$tablet_dir"
 while read -r digest file; do
   install -m 0644 "$REPO_ROOT/prebuilt/hap/$file" "$tablet_dir/$file"
 done < "$REPO_ROOT/prebuilt/hap/tablet.sha256"
-cp -a "$REPO_ROOT/prebuilt/hap/kikaInput.hap"          "$OHOS_ROOT/applications/standard/hap/kikaInput.hap"
+keyboard="$REPO_ROOT/prebuilt/hap/kikaInput.hap"
+if $SCENEBOARD; then
+  keyboard="$REPO_ROOT/scripts/sceneboard/ime/kikaInput.hap"
+fi
+install -m 0644 "$keyboard" "$OHOS_ROOT/applications/standard/hap/kikaInput.hap"
 cp -a "$REPO_ROOT/prebuilt/graphic/bootpic.zip"        "$OHOS_ROOT/foundation/graphic/graphic_2d/frameworks/bootanimation/data/bootpic.zip"
 cp -a "$REPO_ROOT/prebuilt/graphic/bootvideo.mp4"      "$OHOS_ROOT/foundation/graphic/graphic_2d/frameworks/bootanimation/data/bootvideo.mp4"
 mkdir -p "$OHOS_ROOT/device/board/orangepi/orangepi_5b/startup/early_boot_ring"

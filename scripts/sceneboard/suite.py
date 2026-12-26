@@ -1,9 +1,10 @@
 """Pinned same-release HAPs and LCD2 preinstall configuration for SceneBoard."""
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 
-VERSION = 'opi5b.20261227.30-lcd2-scb-dev'
+VERSION = 'opi5b.20261227.31-lcd2-scb-dev'
 LEGACY = {'com.ohos.systemui', 'com.ohos.launcher'}
 NEW = {'com.ohos.callrecorder', 'com.ohos.callsetting', 'com.ohos.communicationsetting',
        'com.ohos.emergencycommunication', 'com.ohos.intelligentscene', 'com.ohos.startup_guide',
@@ -45,7 +46,21 @@ def sources(root):
         src = folder / Path(path).name.removeprefix('SCB-')
         if hashlib.sha256(src.read_bytes()).hexdigest() != sha:
             raise ValueError(f'Unexpected SceneBoard artifact: {src}')
+        # If a repo checkout is available, check the committed LFS OID too.
+        if (folder.parent / '.git').exists():
+            blob = subprocess.check_output(['git', '-C', folder.parent, 'cat-file', 'blob',
+                                            'HEAD:sceneboard/' + src.name])
+            if blob.startswith(b'version https://git-lfs.github.com/spec/v1'):
+                if ('oid sha256:' + sha).encode() not in blob.splitlines():
+                    raise ValueError(f'SceneBoard LFS mismatch: {src}')
+            elif hashlib.sha256(blob).hexdigest() != sha:
+                raise ValueError(f'SceneBoard Git mismatch: {src}')
         yield path, src
+    # The upstream SceneBoard directory has no dedicated keyboard.
+    ime = Path(__file__).parent / 'ime/kikaInput.hap'
+    if hashlib.sha256(ime.read_bytes()).hexdigest() != '696ed81f40dbdf8525543f936e675398a4f518eca6e6c402c1dd5e6056f74dff':
+        raise ValueError('Unexpected tablet keyboard')
+    yield 'com.example.kikakeyboard/SCB-kikaInput.hap', ime
 
 
 def configure_suite(directory):
