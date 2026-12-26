@@ -9,12 +9,23 @@ import tempfile
 from preinstall import POLICY, check_policy
 
 
+LCD2_PARAMS = """
+const.window.multiWindowUIType=TabletSmartWindow
+const.window.phyrotation.offset=90
+const.window.device.default_screen_rotation=0
+const.window.device.fixed_rotation=0
+const.window.device.rotation_optimization_switch=1
+const.window.device.rotate_policy=1
+const.window.screen.scan_type=1
+""".strip().splitlines()
+
+
 def require(ok, detail):
     if not ok:
         raise SystemExit('SceneBoard image rejected: ' + detail)
 
 
-def verify(root, image):
+def verify(root, image, *, composed=False):
     out = root / 'out/orangepi_5b'
     require(image.is_file() and 0 < image.stat().st_size <= 0x400000 * 512, 'system partition size')
     subprocess.run(['e2fsck', '-fn', image], check=True)
@@ -49,12 +60,32 @@ def verify(root, image):
                     'module/screensessionmanager_napi', 'module/inputmethodengine'):
             folder, _, name = lib.rpartition('/')
             path = str(Path('lib64') / folder / ('lib' + name + '.z.so'))
-            require(filecmp.cmp(extract(path), out / 'packages/phone/system' / path, shallow=False), path)
+            expected_file = out / 'packages/phone/system' / path
+            if composed and lib == 'platformsdk/screen_session_manager':
+                expected_file = out / 'window/window_manager' / Path(path).name
+            require(filecmp.cmp(extract(path), expected_file, shallow=False), path)
+        if composed:
+            require([(s['libpath'], s['run-on-create']) for s in services if s['name'] == 4606] ==
+                    [('libsms.z.so', False)], 'service 4606')
+            require(extract('etc/unirender.config').read_text().strip() == 'ENABLED_FOR_ALL', 'UniRender')
+            for expected in LCD2_PARAMS:
+                prefix = expected.split('=')[0] + '='
+                require([p for p in params if p.startswith(prefix)] == [expected], expected)
+            require('<rotationMode>screenRotation</rotationMode>' in
+                    extract('etc/window/resources/window_manager_config.xml').read_text(), 'screen rotation')
+            require(filecmp.cmp(extract('lib64/librender_service.z.so'),
+                                out / 'graphic/graphic_2d/librender_service.z.so', shallow=False), 'GL capture')
     subprocess.run(['sha256sum', image], check=True)
     print('SceneBoard system image readback passed. Runtime tests still required.')
 
 
 if __name__ == '__main__':
-    source = Path(sys.argv[1]).resolve()
-    verify(source, Path(sys.argv[2]) if len(sys.argv) > 2 else
-           source / 'out/orangepi_5b/packages/phone/images/system.img')
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument('source', type=Path)
+    parser.add_argument('image', type=Path, nargs='?')
+    parser.add_argument('--composed', action='store_true', help='check the LCD2 compatibility image')
+    args = parser.parse_args()
+    source = args.source.resolve()
+    verify(source, args.image or source / 'out/orangepi_5b/packages/phone/images/system.img',
+           composed=args.composed)

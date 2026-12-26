@@ -1,0 +1,45 @@
+diff --git a/rosen/modules/render_service/core/feature/capture/rs_surface_capture_task_parallel.cpp b/rosen/modules/render_service/core/feature/capture/rs_surface_capture_task_parallel.cpp
+index b987c830f7..a1149b3fde 100644
+--- a/rosen/modules/render_service/core/feature/capture/rs_surface_capture_task_parallel.cpp
++++ b/rosen/modules/render_service/core/feature/capture/rs_surface_capture_task_parallel.cpp
+@@ -366,6 +366,19 @@ bool RSSurfaceCaptureTaskParallel::Run(
+             return false;
+         }
+     }
++#elif defined(RS_ENABLE_GL) && defined(RS_ENABLE_EGLIMAGE)
++    // Runtime UniRender on GL still needs readback when DMA capture is not compiled.
++    if (RSSystemProperties::GetGpuApiType() == GpuApiType::OPENGL) {
++        std::shared_ptr<Drawing::Image> img(surface.get()->GetImageSnapshot());
++        if (!img) {
++            RS_LOGE("RSSurfaceCaptureTaskParallel::Run: img is nullptr");
++            return false;
++        }
++        if (!CopyDataToPixelMap(img, pixelMap_)) {
++            RS_LOGE("RSSurfaceCaptureTaskParallel::Run: CopyDataToPixelMap failed");
++            return false;
++        }
++    }
+ #endif
+     if (finalRotationAngle_) {
+         pixelMap_->rotate(finalRotationAngle_);
+@@ -467,6 +480,20 @@ bool RSSurfaceCaptureTaskParallel::RunHDR(
+             return false;
+         }
+     }
++#elif defined(RS_ENABLE_GL) && defined(RS_ENABLE_EGLIMAGE)
++    // Runtime UniRender on GL still needs readback when DMA capture is not compiled.
++    if (RSSystemProperties::GetGpuApiType() == GpuApiType::OPENGL) {
++        std::shared_ptr<Drawing::Image> img(surface.get()->GetImageSnapshot());
++        std::shared_ptr<Drawing::Image> imgHDR(surfaceHDR.get()->GetImageSnapshot());
++        if (!img || !imgHDR) {
++            RS_LOGE("RSSurfaceCaptureTaskParallel::RunHDR: img or imgHDR is nullptr");
++            return false;
++        }
++        if (!CopyDataToPixelMap(img, pixelMap_) || !CopyDataToPixelMap(imgHDR, pixelMapHDR_)) {
++            RS_LOGE("RSSurfaceCaptureTaskParallel::RunHDR: CopyDataToPixelMap failed");
++            return false;
++        }
++    }
+ #endif
+     if (finalRotationAngle_) {
+         pixelMap_->rotate(finalRotationAngle_);

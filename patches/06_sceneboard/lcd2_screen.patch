@@ -1,0 +1,55 @@
+diff --git a/window_scene/screen_session_manager/src/screen_session_manager.cpp b/window_scene/screen_session_manager/src/screen_session_manager.cpp
+index 2c15d318f4..b5a6d9dcfd 100644
+--- a/window_scene/screen_session_manager/src/screen_session_manager.cpp
++++ b/window_scene/screen_session_manager/src/screen_session_manager.cpp
+@@ -1642,6 +1642,8 @@ void ScreenSessionManager::SetScreenCorrection()
+             screenId = SCREEN_ID_MAIN;
+         }
+     }
++    // Panel correction does not require the camera UI context, which is absent at boot.
++    auto ret = rsInterface_.SetScreenCorrection(screenId, screenRotation);
+     auto rsUIContext = GetRsUIContextByScreenId(screenId);
+     if (rsUIContext == nullptr) {
+         TLOGNFI(WmsLogTag::DMS, "rsUIContext is nullptr");
+@@ -1654,7 +1656,6 @@ void ScreenSessionManager::SetScreenCorrection()
+     }
+     auto correctionRet = rsRenderInterface->SetLogicalCameraRotationCorrection(screenId,
+         static_cast<ScreenRotation>(GetCurrentConfigCorrection()));
+-    auto ret = rsInterface_.SetScreenCorrection(screenId, screenRotation);
+     oss << "screenRotation: " << static_cast<int32_t>(screenRotation) << " ret value: " << ret;
+     oss << "correctionRet:" << correctionRet;
+     TLOGNFW(WmsLogTag::DMS, "%{public}s", oss.str().c_str());
+@@ -4947,6 +4948,19 @@ void ScreenSessionManager::CreateScreenProperty(ScreenId screenId, ScreenPropert
+     }
+ #endif
+     property.CalcDefaultDisplayOrientation();
++    // LCD2 is a fixed portrait panel mounted clockwise. SCB applies the fixed
++    // angle on connect, so it needs the logical landscape bounds on its first frame.
++    if (screenId == SCREEN_ID_DEFAULT && screenMode.GetScreenWidth() == 800 &&
++        screenMode.GetScreenHeight() == 1280 &&
++        system::GetParameter("const.window.phyrotation.offset", "") == "90") {
++        const auto width = screenMode.GetScreenHeight();
++        const auto height = screenMode.GetScreenWidth();
++        property.SetBounds(RRect({ 0, 0, width, height }, 0.0f, 0.0f));
++        property.SetValidWidth(width);
++        property.SetValidHeight(height);
++        property.SetAvailableArea({ 0, 0, width, height });
++        property.SetRotationAndScreenRotationOnly(Rotation::ROTATION_90);
++    }
+     property.SetScreenShape(ScreenSettingHelper::GetScreenShape(screenId));
+     DisplayGroupId groupId = DISPLAY_GROUP_ID_DEFAULT;
+     ScreenId mainDisplayId = MAIN_SCREEN_ID_DEFAULT;
+@@ -13406,6 +13420,13 @@ void ScreenSessionManager::HandleScreenRotationAndBoundsWhenSetClient(sptr<Scree
+     ScreenId screenId = screenSession->GetScreenId();
+     GetCurrentScreenPhyBounds(phyWidth, phyHeight, isReset, screenId);
+     auto localRotation = screenSession->GetRotation();
++    // Keep the configured LCD2 rotation across both initial and replacement
++    // SceneBoard connections. Resetting to native portrait here clips the UI.
++    if (screenId == SCREEN_ID_DEFAULT && localRotation == Rotation::ROTATION_90 &&
++        phyWidth == 800.0f && phyHeight == 1280.0f &&
++        system::GetParameter("const.window.phyrotation.offset", "") == "90") {
++        return;
++    }
+     if (FoldScreenStateInternel::IsSecondaryDisplayFoldDevice()) {
+         FoldDisplayMode displayMode = GetFoldDisplayMode();
+         if (displayMode == FoldDisplayMode::FULL) {

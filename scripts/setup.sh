@@ -231,6 +231,8 @@ echo ""
 echo "============================================================"
 if $SCENEBOARD; then
   apply_patch "foundation/window/window_manager" "$REPO_ROOT/patches/06_sceneboard/window_cfi.patch"
+  apply_patch "foundation/graphic/graphic_2d" "$REPO_ROOT/patches/06_sceneboard/gl_capture.patch"
+  apply_patch "foundation/window/window_manager" "$REPO_ROOT/patches/06_sceneboard/lcd2_screen.patch"
   python3 "$REPO_ROOT/scripts/sceneboard/configure.py" "$OHOS_ROOT"
 fi
 echo "  Setup complete! Ready to build:"
