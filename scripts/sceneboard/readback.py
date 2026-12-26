@@ -65,6 +65,9 @@ def verify(root, image, *, composed=False):
                 expected_file = out / 'window/window_manager' / Path(path).name
             require(filecmp.cmp(extract(path), expected_file, shallow=False), path)
         if composed:
+            require(filecmp.cmp(extract('lib64/platformsdk/librender_service_base.z.so'),
+                                out / 'graphic/graphic_2d/librender_service_base.z.so', shallow=False),
+                    'render commit client')
             require([(s['libpath'], s['run-on-create']) for s in services if s['name'] == 4606] ==
                     [('libsms.z.so', False)], 'service 4606')
             require(extract('etc/unirender.config').read_text().strip() == 'ENABLED_FOR_ALL', 'UniRender')

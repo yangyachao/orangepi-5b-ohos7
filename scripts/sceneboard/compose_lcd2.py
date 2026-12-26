@@ -30,7 +30,7 @@ def assemble(root, classic, target):
     require(not target.exists(), 'use a new output filename')
     verify(root, fresh)
     files = Path(__file__).with_name('lcd2_files.txt').read_text().splitlines()
-    require(len(files) == len(set(files)) == 37, 'LCD2 manifest')
+    require(len(files) == len(set(files)) == 38, 'LCD2 manifest')
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         work = Path(tmp).resolve()
         img = work / 'trial.img'
@@ -42,6 +42,7 @@ def assemble(root, classic, target):
                     'rm /system/lib64/libwms.z.so']
         out = root / 'out/orangepi_5b'
         rebuilt = {
+            'librender_service_base.z.so': 'graphic/graphic_2d',
             'librender_service.z.so': 'graphic/graphic_2d',
             'libscreen_session_manager.z.so': 'window/window_manager',
         }

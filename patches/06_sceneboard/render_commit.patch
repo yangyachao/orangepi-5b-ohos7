@@ -1,0 +1,47 @@
+diff --git a/rosen/modules/render_service_base/src/ipc_security/rs_ipc_interface_code_access_verifier_base.cpp b/rosen/modules/render_service_base/src/ipc_security/rs_ipc_interface_code_access_verifier_base.cpp
+index b5e3087287..54b85bae82 100644
+--- a/rosen/modules/render_service_base/src/ipc_security/rs_ipc_interface_code_access_verifier_base.cpp
++++ b/rosen/modules/render_service_base/src/ipc_security/rs_ipc_interface_code_access_verifier_base.cpp
+@@ -18,6 +18,20 @@
+ namespace OHOS {
+ namespace Rosen {
+
++// One-way transactions on the LCD2 Binder driver lack a sender PID.
++// Use our own token, never the identity of an incoming IPC caller.
++bool NeedsSynchronousRenderCommit()
++{
++#ifdef ENABLE_IPC_SECURITY
++    const uint64_t token = IPCSkeleton::GetSelfTokenID();
++    return Security::AccessToken::AccessTokenKit::GetTokenTypeFlag(static_cast<uint32_t>(token)) ==
++        Security::AccessToken::ATokenTypeEnum::TOKEN_HAP &&
++        !Security::AccessToken::AccessTokenKit::IsSystemAppByFullTokenID(token);
++#else
++    return false;
++#endif
++}
++
+ const std::unordered_map<PermissionType, std::string> PERMISSION_MAP {
+     { PermissionType::CAPTURE_SCREEN, "ohos.permission.CAPTURE_SCREEN" },
+     { PermissionType::UPDATE_CONFIGURATION, "ohos.permission.UPDATE_CONFIGURATION" },
+diff --git a/rosen/modules/render_service_base/src/platform/ohos/transaction/zidl/rs_client_to_render_connection_proxy.cpp b/rosen/modules/render_service_base/src/platform/ohos/transaction/zidl/rs_client_to_render_connection_proxy.cpp
+index 375da24aad..390bfded05 100644
+--- a/rosen/modules/render_service_base/src/platform/ohos/transaction/zidl/rs_client_to_render_connection_proxy.cpp
++++ b/rosen/modules/render_service_base/src/platform/ohos/transaction/zidl/rs_client_to_render_connection_proxy.cpp
+@@ -33,6 +33,8 @@
+
+ namespace OHOS {
+ namespace Rosen {
++bool NeedsSynchronousRenderCommit();
++
+ namespace {
+ static constexpr size_t ASHMEM_SIZE_THRESHOLD = 200 * 1024; // cannot > 500K in TF_ASYNC mode
+ static constexpr int MAX_RETRY_COUNT = 20;
+@@ -96,7 +98,7 @@ ErrCode RSClientToRenderConnectionProxy::CommitTransaction(std::unique_ptr<RSTra
+     }
+
+     MessageOption option;
+-    option.SetFlags(MessageOption::TF_ASYNC);
++    option.SetFlags(NeedsSynchronousRenderCommit() ? MessageOption::TF_SYNC : MessageOption::TF_ASYNC);
+     for (const auto& parcel : parcelVector) {
+         MessageParcel reply;
+         uint32_t code = static_cast<uint32_t>(RSIClientToRenderConnectionInterfaceCode::COMMIT_TRANSACTION);
