@@ -37,3 +37,4 @@
 /system/lib64/platformsdk/libscreen_session_manager.z.so
 /system/lib64/platformsdk/librender_service_base.z.so
 /system/app/VpnDialog/VpnDialog.hap
+/system/app/LocationDialog/LocationDialog.hap

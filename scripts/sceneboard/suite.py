@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 
-VERSION = 'opi5b.20261226.27-lcd2-scb-dev'
+VERSION = 'opi5b.20261227.30-lcd2-scb-dev'
 LEGACY = {'com.ohos.systemui', 'com.ohos.launcher'}
 NEW = {'com.ohos.callrecorder', 'com.ohos.callsetting', 'com.ohos.communicationsetting',
        'com.ohos.emergencycommunication', 'com.ohos.intelligentscene', 'com.ohos.startup_guide',
@@ -20,10 +20,11 @@ EXTENSIONS = {
     'com.ohos.emergencycommunication': '78A93E68860D11638AED3D795CA8D5C84F94116BBFB2AD1E27D58EAFC9A56565',
     'com.ohos.intelligentscene': SETTINGS,
     'com.ohos.bluetooth': 'BD0265C275DC5883742AAC22C5C8ED1DAF2CF084D55882F43211AD697DC65FA8',
-    'com.ohos.locationdialog': '8FD346D9BF992BE6CD80BFB4F1E60EF0D50BC9E04593AF1D47714E339B44268D',
+    'com.ohos.locationdialog': '8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5',
     'com.ohos.dhardwareui': 'D8B95864BA867BE8299BEB45CEC85B6905D59FD726D43C3AE60E051E9E658738',
     'com.ohos.dlpmanager': 'D2E890E59AFB0135A8ACF02558988F37A51F43E099368883DB235C04619CC31C',
 }
+LOCATION = 'obj/base/location/location/services/location_ui/LocationDialog.hap'
 VPN = 'obj/foundation/communication/netmanager_ext/frameworks/vpn_dialog/dialog_ui/vpn_dialog/VpnDialog.hap'
 
 

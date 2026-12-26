@@ -36,7 +36,7 @@ while read -r path; do
   echo "$(md5sum "$tmp/file" | cut -d' ' -f1)  $path" >> "$tmp/expected"
 done < <(cat "$manifest"
   awk '$2 !~ /^SceneBoard\// {print "/system/app/" $2}' "$(dirname "$0")/suite.sha256")
-[[ ${#paths[@]} == 65 ]]
+[[ ${#paths[@]} == 66 ]]
 for ((i=0; i<${#paths[@]}; i+=20)); do
   board "md5sum ${paths[*]:i:20}" >> "$tmp/actual"
 done

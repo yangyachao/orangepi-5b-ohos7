@@ -246,6 +246,7 @@ if $SCENEBOARD; then
   apply_patch "foundation/graphic/graphic_2d" "$REPO_ROOT/patches/06_sceneboard/gl_capture.patch"
   apply_patch "foundation/graphic/graphic_2d" "$REPO_ROOT/patches/06_sceneboard/render_commit.patch"
   apply_patch "foundation/window/window_manager" "$REPO_ROOT/patches/06_sceneboard/lcd2_screen.patch"
+  python3 "$REPO_ROOT/scripts/sceneboard/dialog_profiles.py" "$OHOS_ROOT"
   python3 "$REPO_ROOT/scripts/sceneboard/configure.py" "$OHOS_ROOT"
 fi
 echo "  Setup complete! Ready to build:"
