@@ -1,6 +1,7 @@
 """Opt in only on a separate, prepared LCD2 tree. Never edit shared rich.json."""
 import json
 import sys
+from preinstall import check_policy
 from pathlib import Path
 
 root = Path(sys.argv[1]).resolve()
@@ -29,6 +30,7 @@ if wm is None:
 features = wm.setdefault("features", [])
 flag = "window_manager_use_sceneboard"
 features[:] = [f for f in features if f.partition("=")[0].strip() != flag] + [flag + " = true"]
+check_policy(vendor / "preinstall-config", apply=True)
 config.write_text(json.dumps(product, indent=2, ensure_ascii=False) + "\n")
 for path in params:
     path.write_text("\n".join(new if line == old else line for line in path.read_text().splitlines()) + "\n")

@@ -1,5 +1,13 @@
 # Orange Pi 5B 平板迁移到 SceneBoard
 
+## 2026-12-26 · SceneBoard 第二阶段，LCD2 预装和镜像验证
+
+- 独立分支 `feature/sceneboard-lcd2`。实机仍为经典版 `.25-lcd2`。实验树 `yyc-pc:~/ohos7-scb24` 沿用 `.24-lcd2-scb-dev` 标识，未刷机。回退完整包保留在 `~/opi-fix/releases/lcd2-20261225.25/`，不能作为单分区镜像写入。
+- 上轮 8196 步已完成。按去重后的源码重新生成 GN，确认 `window_manager_use_sceneboard = true`。补齐 Orange Pi 的预装、特权扩展与首次锁定运行、预授权三份清单。按签名配置中的发行证书指纹匹配四个 HAP，限制在 com.ohos.sceneboard。参考板输入监听权限拼写有误，按模块声明使用 ohos.permission.INPUT_MONITORING。
+- 独立输出 gncheck 已通过四个 tablet HAP（20000048）、配置、安装路径、权限声明和 SA 4607 校验。服务库应为 libscreen_session_manager.z.so。重复执行和冲突拒绝测试通过。经典 .25 镜像被回读脚本正确拒绝。
+- 在 `~/opi-fix/scb24` 查看 finaltargets.log 和 continue26.log。当前在重编会话相关目标。后续队列依次执行 services26.log、verify26.log、images26.log 和 readback26.log，失败即停。指定 images 目标的预演通过，裸跑 ninja 默认目标仍报 Media_Library.hap 缺失。构建目录中已有的旧镜像不可用于刷机。
+- 放行前检查实际 system.img 的文件系统、容量、版本、服务、四个 HAP、三份清单和关键库。还需对比 .25 的分区差异、确认启动接管与用户数据兼容，再安排串口保护下的实机测试。重点复测触摸方向、输入法、系统栏、通知、最近任务、鼠标回连。
+
 ## 2026-12-25 · 六项修复和 SceneBoard 第一阶段
 
 - 本地 main 已提交 97149b0、91c8d41、83e5666，迁移分支 feature/sceneboard-lcd2 从 83e5666 建立，迁移代码 08974c1。没有推送、烧录或改变当前板端。原 .24 发布镜像不包含本轮新修复。
@@ -20,8 +28,10 @@ bash scripts/setup.sh ~/ohos7-scb24 --display lcd2 --sceneboard
 cd ~/ohos7-scb24
 ./build.sh --product-name orangepi_5b --ccache --build-only-gn
 prebuilts/build-tools/linux-x86/bin/ninja -C out/orangepi_5b -w dupbuild=warn -j8 \
-  sceneboard.config sceneboard_hap sceneboard_notificationManagement_hap themeservice_hap themecomponent_hap
+  sceneboard.config sceneboard_hap sceneboard_notificationManagement_hap themeservice_hap themecomponent_hap preinstall-config wms_sa_profile
 python3 "$port/scripts/sceneboard/verify.py" "$PWD"
+prebuilts/build-tools/linux-x86/bin/ninja -C out/orangepi_5b -w dupbuild=warn -j8 images
+python3 "$port/scripts/sceneboard/readback.py" "$PWD"
 ```
 
 在 yyc-pc 复核已有独立输出可执行 `cd ~/opi-fix/scb24 && python3 verify.py ~/ohos7-scb24 gncheck`。该检查覆盖构建图和组件，不能代替镜像、运行时或触控验收。

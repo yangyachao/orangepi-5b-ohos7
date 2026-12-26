@@ -1,5 +1,8 @@
 """Verify SceneBoard input packages and the generated graph, not a flashed device."""
 import filecmp
+import hashlib
+import ssl
+from preinstall import check_policy, FINGERPRINT, PERMISSIONS
 import json
 from pathlib import Path
 import subprocess
@@ -53,6 +56,17 @@ for duplicate in ('tablet_calendar_hap', 'tablet_soundrecorder_hap', 'tablet_flo
     require('/' + duplicate + '.stamp' not in graph['board'], 'duplicate ' + duplicate)
 generated = out / 'obj/foundation/window/window_manager/etc/sceneboard.config'
 require(generated.read_text().strip() == 'ENABLED', 'built SceneBoard switch')
+policy = root / 'vendor/orangepi/orangepi_5b/preinstall-config'
+check_policy(policy)
+staged = out / 'obj/vendor/orangepi/orangepi_5b/preinstall-config'
+for name in ('install_list', 'install_list_capability', 'install_list_permissions'):
+    info = json.loads((staged / (name + '_config_module_info.json')).read_text())
+    require('system/etc/app/' + name + '.json' in info['dest'] and info['install_enable'], name)
+    require(filecmp.cmp(policy / (name + '.json'), out / info['source'], shallow=False), name)
+sa = out / 'obj/foundation/window/window_manager/sa_profile/profiles/4607.json'
+require([(s['name'], s['libpath']) for s in json.loads(sa.read_text())['systemability']] ==
+        [(4607, 'libscreen_session_manager.z.so')], 'screen session service')
+requested = set()
 versions, modules, chains = set(), set(), set()
 with tempfile.TemporaryDirectory() as work:
     for name, label in packages.items():
@@ -75,5 +89,14 @@ with tempfile.TemporaryDirectory() as work:
                         'verify-app', '-inFile', path, '-outCertChain', cert,
                         '-outProfile', cert.with_suffix('.p7b')], check=True)
         chains.add(cert.read_bytes())
+        # hap-sign-tool verified the signature above. Decode the embedded profile
+        # to match the certificate used by BundleManager, not the outer chain.
+        profile = subprocess.check_output(['openssl', 'cms', '-verify', '-inform', 'DER',
+                                           '-in', cert.with_suffix('.p7b'), '-noverify'])
+        pem = json.loads(profile)['bundle-info']['distribution-certificate']
+        require(hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest().upper() == FINGERPRINT,
+                name + ' profile fingerprint')
+        requested.update(p['name'] for p in meta['module'].get('requestPermissions', []))
+require(set(PERMISSIONS) <= requested, 'unexpected permission grant')
 require(len(versions) == len(chains) == 1 and len(modules) == 4, 'module identities')
 print('SceneBoard graph and four tablet HAPs verified', versions, sorted(modules))
