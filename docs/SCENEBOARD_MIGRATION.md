@@ -1,6 +1,6 @@
 # Orange Pi 5B 平板迁移到 SceneBoard
 
-> 当前上板情况见文末第 31 节。早期阶段中的设备状态仅描述当时的测试环境。
+> 当前上板情况见文末第 31、32 节。早期阶段中的设备状态仅描述当时的测试环境。
 
 ## 2026-12-26 · SceneBoard 第二阶段，LCD2 预装和镜像验证
 
@@ -163,3 +163,13 @@ python3 scripts/sceneboard/compose_lcd2.py "$OHOS_ROOT" "$CLASSIC_SYSTEM_IMG" "$
 - 输入法 com.example.kikakeyboard 沿用平板改版。上游通用包 SHA-256 以 c53fa568 开头，经典平板版为 60c5d322，.31 的改进版为 696ed81f。旧版实测大小写、退格和切换输入可用，但多个 SVG 图标空白，导航与空格键重叠。宽屏面板改为 356 vp，底部预留 32 vp，图标使用原工程 PNG 资源。仍是字母、数字、符号输入，无中文词库。经典版预装包未更改。
 - 复现输入法时先应用既有平板补丁，再对 KikaInput 临时源码副本运行 bash scripts/sceneboard/ime/prepare.sh <副本绝对路径>。已验证重复两次与本次编译源码一致。SDK 26.0.0 release 构建，使用匹配的开发板应用证书及配置签名，更新 ime/kikaInput.hap 和 suite.py 校验值。合成路径为 /system/app/com.example.kikakeyboard/SCB-kikaInput.hap。
 - 阶段版本 opi5b.20261227.31-lcd2-scb-dev，yyc-pc 的 ~/opi-fix/scb24/trial26/pad12.img，2097152000 字节，SHA-256 为 22a93dfa08978a056600a0b80ffb8b15aefb27dbadcc08466c5de273469af6af。离线提取并验证 68 个 HAP 的签名和注册清单。只写 system，整段回读与源镜像逐字节一致，重启后 67 个文件匹配，62 个包的 68 个模块全部注册。桌面 1280×800，实测原版设置、图库、最近任务和控制中心可打开。键盘在设置搜索框验证字母、Shift、退格、数字、符号和收起，三键导航位于按键下方。后续版本见第 32 节。
+
+## 32. 浏览器视频、下载和系统打开方式（2026-12-27）
+
+- 在 LCD2 的 .31 版上通过 HDC 操作系统浏览器，打开 https://yangyachao.com/ 和 /orangepi-5b-ohos7。网页内嵌视频画面随时间变化。直接打开 /videos/orangepi-oh7.mp4 后点击播放，拖动进度条能继续播放到 00:23。
+- 从视频菜单下载到 Download/com.ohos.browser/orangepi-oh7.mp4。下载日志显示 1077057/1077057，文件与 yyc-pc 另行请求的站点文件逐字节一致，SHA-256 为 19d15054ab17a6f467d97f698ede9186f626ef22d25785f52a71fc48ee69de8f。
+- .31 的浏览器下载管理点击打开提示失败。系统匹配到图库和媒体播放器，但 SceneBoard 模式下的 GetSelectorDialogWantCommon 默认查询应用商店，设备未配置该服务，报 QueryAppGalleryBundleName failed、GetSelectorDialogWant failed、2097167。临时设置 abilitymanagerservice.support.appgallery.selector=false 后，授权系统 amsdialog 查询应用列表，选择媒体播放器，确认本地 MP4 进度和画面变化。
+- .32 在 scripts/sceneboard/readback.py 的 LCD2_PARAMS 中固化上述开关，由 compose_lcd2.py 注入 /system/etc/param/ohos.para 并校验。沿用内置系统选择器，不强制设置默认播放器。68 个 HAP 与 .31 逐一相同，签名复验通过。镜像位于 yyc-pc 的 ~/opi-fix/scb24/trial26/pad13.img，SHA-256 为 8af3cb55bbf575a63d98007a1ba25c248c5dd4d80ae5e234f13e8b6e382acc84。
+- 实机刷写 system 并完整回读，逐字节一致。重启后 selector 参数自动为 false，67 个文件、68 个预装模块验证通过。浏览器下载管理保留原文件，点打开弹出图库和媒体播放器，选择媒体播放器后本地文件能继续播放。没有测试 555.6 MB 固件下载、断点续传和 DRM 视频。
+- 屏幕录制须正常完成开机引导。旧版升级后首次设置标志未写，日志 isOobeState 为 true。按用户同意完成原版开机向导，保留简体中文、中国和当前网络，关闭可选应用推荐。未直接修改设置数据库。
+- 系统录屏服务和 Win+Shift+R 两种启动方式均已实测，左上红点停止，两次共生成两个 MP4。首段 SVID_20261227_093529_1.mp4 在图库可播放。实测 1280×800、H.264、223 帧、15.78 秒，平均约 14.1 fps，AAC 音轨静音，本段未播放有声内容。桌面和计算器方向正确。桌面上游图标进入 SelectWindowAbility 后白屏，控制中心可选列表缺少 toggle_screen_recorder。
