@@ -4,7 +4,7 @@ import json
 import subprocess
 from pathlib import Path
 
-VERSION = 'opi5b.20261227.36-lcd2-scb-dev'
+VERSION = 'opi5b.20261227.37-lcd2-scb-dev'
 LEGACY = {'com.ohos.systemui', 'com.ohos.launcher'}
 NEW = {'com.kaiquan.lcd2.toggles', 'com.ohos.callrecorder', 'com.ohos.callsetting', 'com.ohos.communicationsetting',
        'com.ohos.emergencycommunication', 'com.ohos.intelligentscene', 'com.ohos.startup_guide',
@@ -24,6 +24,11 @@ EXTENSIONS = {
     'com.ohos.locationdialog': '8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5',
     'com.ohos.dhardwareui': 'D8B95864BA867BE8299BEB45CEC85B6905D59FD726D43C3AE60E051E9E658738',
     'com.ohos.dlpmanager': 'D2E890E59AFB0135A8ACF02558988F37A51F43E099368883DB235C04619CC31C',
+}
+# Share targets and window pickers require a caller. Keep their service entry points.
+HIDE_DESKTOP = {
+    'com.ohos.bluetooth': EXTENSIONS['com.ohos.bluetooth'],
+    'com.ohos.screenrecorder': '05BCE31A357F6E15E9BBD9B12F6EE40A4B9BFF3573B7ED5CBFA4D1AE3B904C93',
 }
 LOCATION = 'obj/base/location/location/services/location_ui/LocationDialog.hap'
 VPN = 'obj/foundation/communication/netmanager_ext/frameworks/vpn_dialog/dialog_ui/vpn_dialog/VpnDialog.hap'
@@ -57,12 +62,12 @@ def sources(root):
                 raise ValueError(f'SceneBoard Git mismatch: {src}')
         yield path, src
     overlay = Path(__file__).parent / 'recorder/TabletToggles.hap'
-    if hashlib.sha256(overlay.read_bytes()).hexdigest() != '5595c4e77b24346e1413edd103710447c78af2c08b1e42ed0475a9270ec91095':
+    if hashlib.sha256(overlay.read_bytes()).hexdigest() != '0aecb0a00111d3a8a02eae21ea06d5f07c53447fe93968070de9e8e85ba67bc1':
         raise ValueError('Unexpected tablet resource overlay')
     yield 'com.kaiquan.lcd2.toggles/TabletToggles.hap', overlay
     # The upstream SceneBoard directory has no dedicated keyboard.
     ime = Path(__file__).parent / 'ime/kikaInput.hap'
-    if hashlib.sha256(ime.read_bytes()).hexdigest() != '696ed81f40dbdf8525543f936e675398a4f518eca6e6c402c1dd5e6056f74dff':
+    if hashlib.sha256(ime.read_bytes()).hexdigest() != '19176216062872413a35f62813edbdc64af90dd3ab1ba0c610ea75d609dda113':
         raise ValueError('Unexpected tablet keyboard')
     yield 'com.example.kikakeyboard/SCB-kikaInput.hap', ime
 
@@ -91,4 +96,13 @@ def configure_suite(directory):
                     row = {'bundleName': bundle}
                     rows.append(row)
                 row.update(app_signature=[fp], allowAppUsePrivilegeExtension=True)
+            for bundle, fp in HIDE_DESKTOP.items():
+                matches = [r for r in rows if r.get('bundleName') == bundle]
+                if not matches:
+                    matches.append({'bundleName': bundle})
+                    rows.extend(matches)
+                row, = matches
+                if row.get('app_signature') and row['app_signature'] != [fp]:
+                    raise ValueError('Unexpected desktop policy identity: ' + bundle)
+                row.update(app_signature=[fp], allowAppDesktopIconHide=True)
         path.write_text(json.dumps(data, ensure_ascii=False, indent=4) + '\n')

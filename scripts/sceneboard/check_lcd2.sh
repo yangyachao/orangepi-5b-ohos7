@@ -53,10 +53,12 @@ while read -r path; do
   test -s "$tmp/file"
   echo "$(md5sum "$tmp/file" | cut -d' ' -f1)  $path" >> "$tmp/expected"
 done < <(cat "$manifest"
+  echo /system/etc/init/lcd2-guide.cfg
+  echo /system/etc/lcd2-guide.sh
   echo /system/app/com.kaiquan.lcd2.toggles/TabletToggles.hap
   echo /system/app/com.example.kikakeyboard/SCB-kikaInput.hap
   awk '$2 !~ /^SceneBoard\// {print "/system/app/" $2}' "$(dirname "$0")/suite.sha256")
-[[ ${#paths[@]} == 71 ]]
+[[ ${#paths[@]} == 73 ]]
 for ((i=0; i<${#paths[@]}; i+=20)); do
   board "md5sum ${paths[*]:i:20}" >> "$tmp/actual"
 done

@@ -7,9 +7,9 @@ com.ohos.sceneboard 20000048 /system/app/SceneBoard/SceneBoard.hap 8E93863FC32EE
 com.ohos.sceneboard 20000048 /system/app/SceneBoard/ThemeComponent.hap 8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5
 com.ohos.sceneboard 20000048 /system/app/SceneBoard/ThemeService.hap 8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5
 com.ohos.vpndialog 1000004 /system/app/VpnDialog/VpnDialog.hap 8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5
-com.example.kikakeyboard 1001010 /system/app/com.example.kikakeyboard/SCB-kikaInput.hap 8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5
+com.example.kikakeyboard 1001011 /system/app/com.example.kikakeyboard/SCB-kikaInput.hap 8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5
 com.hmos.mediacontroller 1000051 /system/app/com.hmos.mediacontroller/mediacontroller.hap 0CECFA7A75E1F7FE9B5382E0EF3E8D178510AF8A6D76EE624A9CCADB9FBC65B0
-com.kaiquan.lcd2.toggles 4 /system/app/com.kaiquan.lcd2.toggles/TabletToggles.hap 8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5
+com.kaiquan.lcd2.toggles 5 /system/app/com.kaiquan.lcd2.toggles/TabletToggles.hap 8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5
 com.ohos.UserFile.ExternalFileManager 1000005 /system/app/com.ohos.UserFile.ExternalFileManager/external_file_manager.hap 8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5
 com.ohos.amsdialog 1000018 /system/app/com.ohos.amsdialog/ams_system_dialog.hap A004990956B96A415E849F6050AE472EE0B85F15E1928AE2CEFB49419BD2D074
 com.ohos.amsdialog 1000018 /system/app/com.ohos.amsdialog/intent_debug_app.hap A004990956B96A415E849F6050AE472EE0B85F15E1928AE2CEFB49419BD2D074

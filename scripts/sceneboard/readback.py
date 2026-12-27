@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 
-from suite import LEGACY, LOCATION, VERSION, VPN, sources
+from suite import HIDE_DESKTOP, LEGACY, LOCATION, VERSION, VPN, sources
 from preinstall import POLICY, check_policy
 
 
@@ -67,6 +67,14 @@ def verify(root, image, *, composed=False):
                 expected_file = out / 'window/window_manager' / Path(path).name
             require(filecmp.cmp(extract(path), expected_file, shallow=False), path)
         if composed:
+            for path in ('etc/init/lcd2-guide.cfg', 'etc/lcd2-guide.sh'):
+                require(filecmp.cmp(extract(path), Path(__file__).with_name(Path(path).name),
+                                    shallow=False), path)
+            policy = json.loads((work / 'install_list_capability.json').read_text())
+            rows = policy if isinstance(policy, list) else policy['install_list']
+            for bundle, fp in HIDE_DESKTOP.items():
+                row, = [r for r in rows if r.get('bundleName') == bundle]
+                require(row.get('app_signature') == [fp] and row.get('allowAppDesktopIconHide') is True, bundle)
             capture = extract('etc/param/screencapture_config.para').read_text()
             require('com.ohos.systemui' not in capture and
                     'dialogconnectionbundlename = "com.ohos.sceneboard"' in capture and

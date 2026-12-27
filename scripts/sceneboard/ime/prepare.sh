@@ -13,3 +13,11 @@ cd entry/src/main/resources
 for name in down delete return shift 'shift light' 'shift light long'; do
   cp "rawfile/$name.png" "base/media/kb_${name// /_}.png"
 done
+
+cd "$OLDPWD"
+pinyin="$(dirname "$patch")/pinyin.patch"
+if git apply --check "$pinyin" 2>/dev/null; then
+  git apply "$pinyin"
+else
+  git apply --reverse --check "$pinyin"
+fi

@@ -42,6 +42,10 @@ def assemble(root, classic, target):
         configure_suite(work)
         commands = ['mkdir /system/app/SceneBoard', 'set_inode_field /system/app/SceneBoard mode 040755',
                     'rm /system/lib64/libwms.z.so']
+        for path in ('etc/init/lcd2-guide.cfg', 'etc/lcd2-guide.sh'):
+            src = Path(__file__).with_name(Path(path).name)
+            shutil.copyfile(src, work / src.name)
+            commands += [f'write {src.name} /system/{path}', f'set_inode_field /system/{path} mode 0100644']
         for name in sorted(LEGACY):
             directory = '/system/app/' + name
             entries = subprocess.check_output(['debugfs', '-R', 'ls -p ' + directory, classic],
