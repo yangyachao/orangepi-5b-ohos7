@@ -11,6 +11,7 @@ from preinstall import POLICY, check_policy
 
 
 LCD2_PARAMS = """
+abilitymanagerservice.support.appgallery.selector=false
 const.window.multiWindowUIType=TabletSmartWindow
 const.window.phyrotation.offset=90
 const.window.device.default_screen_rotation=0
