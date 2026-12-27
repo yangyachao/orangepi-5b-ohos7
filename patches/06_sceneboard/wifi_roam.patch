@@ -1,0 +1,28 @@
+diff --git a/wifi/services/wifi_standard/wifi_framework/wifi_manage/wifi_pro/perf_5g/perf_5g_handover_service.cpp b/wifi/services/wifi_standard/wifi_framework/wifi_manage/wifi_pro/perf_5g/perf_5g_handover_service.cpp
+index c6dabf582..f164426f1 100644
+--- a/wifi/services/wifi_standard/wifi_framework/wifi_manage/wifi_pro/perf_5g/perf_5g_handover_service.cpp
++++ b/wifi/services/wifi_standard/wifi_framework/wifi_manage/wifi_pro/perf_5g/perf_5g_handover_service.cpp
+@@ -205,5 +205,11 @@ std::string Perf5gHandoverService::Switch5g()
+     WifiLinkedInfo linkedInfoWlan0;
+     WifiConfigCenter::GetInstance().GetLinkedInfo(linkedInfoWlan0, 0);
+-    if (linkedInfoWlan0.networkId != INVALID_NETWORK_ID && selectRelationAp_->apInfo.bssid == linkedInfoWlan0.bssid) {
++    if (linkedInfoWlan0.networkId == INVALID_NETWORK_ID ||
++        linkedInfoWlan0.networkId != selectRelationAp_->apInfo.networkId ||
++        linkedInfoWlan0.ssid != selectRelationAp_->apInfo.ssid) {
++        selectRelationAp_.reset();
++        return "";
++    }
++    if (selectRelationAp_->apInfo.bssid == linkedInfoWlan0.bssid) {
+         WIFI_LOGI("Switch5g : TarAp is wlan0.");
+         selectRelationAp_.reset();
+@@ -448,4 +454,10 @@ void Perf5gHandoverService::Monitor5gAp(std::vector<InterScanInfo> &wifiScanInfo
+     perf5gChrInfo_.notInternetRela5gNum = 0;
+     for (int32_t index = 0; index < relationApSize; index++) {
++        // The board's reassociation path can roam only within the current saved network.
++        const auto &candidate = relationAps_[index].apInfo_;
++        if (candidate.ssid != connectedAp_->apInfo.ssid || candidate.keyMgmt != connectedAp_->apInfo.keyMgmt ||
++            candidate.networkId != connectedAp_->apInfo.networkId) {
++            continue;
++        }
+         FoundMonitorAp(index, wifiScanInfos);
+     }

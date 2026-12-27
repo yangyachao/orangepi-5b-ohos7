@@ -39,3 +39,5 @@
 /system/app/VpnDialog/VpnDialog.hap
 /system/app/LocationDialog/LocationDialog.hap
 /system/etc/param/screencapture_config.para
+/system/lib64/platformsdk/libace_compatible.z.so
+/system/lib64/libwifi_manager_service.z.so

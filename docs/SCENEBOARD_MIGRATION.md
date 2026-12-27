@@ -1,6 +1,6 @@
 # Orange Pi 5B 平板迁移到 SceneBoard
 
-> 当前上板情况见文末第 31 至 33 节。早期阶段中的设备状态仅描述当时的测试环境。
+> 当前上板情况见文末第 31 至 33 节及第 35 节。早期阶段中的设备状态仅描述当时的测试环境。
 
 ## 2026-12-26 · SceneBoard 第二阶段，LCD2 预装和镜像验证
 
@@ -183,3 +183,10 @@ python3 scripts/sceneboard/compose_lcd2.py "$OHOS_ROOT" "$CLASSIC_SYSTEM_IMG" "$
 - 录屏方法为右上角下拉，点深色模式右侧的「屏幕录制」，左上角红点停止，到图库回放。此板已添加并验证重启后保留。新设备完成开机向导后如未显示，点控制中心编辑，展开下方加号，添加屏幕录制并勾选保存。也可用 Win+Shift+R。桌面图标直接打开 SelectWindowAbility 仍白屏，未改写上游应用。
 - 控制中心实录桌面、计算器、设置和键盘。样片 SceneBoard-LCD2-35-record.mp4 共 3155602 字节，H.264 1280×800，视频 21.65 秒，284 帧，平均 13.1 fps。全片解码通过，时间戳递增。此段无声，另录浏览器播放的 623 Hz 测试音并从音轨检出同频峰值，确认系统内录，未测麦克风。
 - 实测计算器悬浮窗、与设置上下分屏、拖动分隔条、退出分屏、通知、最近任务、锁屏解锁、音量及亮度调节后恢复。文件管理、时钟、浏览器、备忘录、媒体播放器、日历可打开，IWS 到登录页。分屏时键盘可能挡住部分内容，可点收起。实机操作通过 HDC 完成，发布前仍需物理断电、手指触控及 MX Anywhere 3S 睡眠回连复验。
+
+## 35. LCD2 .36 修复 IWS 背景图和跨网络漫游断线（2026-12-27）
+
+- .35 上覆盖重装 IWS 1.0.2 后仍报 9001005。安装包与本地签名包一致，内部 background.png 和 main.webp 均与源码一致。模块路径为空时，ArkUI 拼出 /，误判成已解包目录，导致查找磁盘上的 rawfile 失败。rawfile.patch 使资源适配器在有 HAP 的情况下排除根目录，保留有效解包路径。未改 IWS 代码或清除数据。
+- 原 Wi-Fi 日志出现 DualBandSelector 选中其他 SSID、StartConnectToBssid、15 秒后 DealApRoamingStateTimeout，随后板端主动断开并重连。连续发生时每轮约 24 秒，期间也有长时间稳定连接。wifi_roam.patch 在优选 5 GHz 时按当前网络编号、SSID 和密钥管理方式过滤候选，发起切换前复核当前网络编号及 SSID。不同名称的 5 GHz 网络需手动选择，此限制仅作用于这一路自动漫游。
+- 在 SceneBoard 分支运行 scripts/setup.sh 时应用两个补丁。增量编译 arkui/ace_engine/libace_compatible.z.so 和 communication/wifi/libwifi_manager_service.z.so，然后按第 31 节流程运行 compose_lcd2.py。yyc-pc 上 ~/opi-fix/scb24/trial26/pad18.img 的 SHA-256 为 0ed2451bee0d2736f2dfc86ec0b2335a40a1a2eae864acc805cf8ae5efafa39e。离线回读和 e2fsck 通过。实机通过 HDC 更新两库和 ohos.para，串口重启，未整分区重刷。开发板 restorecon 命令不可用，SELinux 为 Permissive，未验证强制模式。重启后根分区只读，71 个文件匹配镜像，63 个包的 69 个模块注册通过。
+- 登录页、主页、泵房均恢复背景图，图表和 3D 模型可见，切后台返回后仍在线。两次读取泵房页面，三路流量从 6.60、4.60、2.63 变为 6.20、5.10、2.40 m³/h。首次联网后短测未再出现上述漫游超时，仍需长时间观察，并实测同名双频热点切换。

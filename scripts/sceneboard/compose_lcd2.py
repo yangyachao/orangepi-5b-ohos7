@@ -31,7 +31,7 @@ def assemble(root, classic, target):
     require(not target.exists(), 'use a new output filename')
     verify(root, fresh)
     files = Path(__file__).with_name('lcd2_files.txt').read_text().splitlines()
-    require(len(files) == len(set(files)) == 41, 'LCD2 manifest')
+    require(len(files) == len(set(files)) == 43, 'LCD2 manifest')
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         work = Path(tmp).resolve()
         img = work / 'trial.img'
@@ -62,6 +62,8 @@ def assemble(root, classic, target):
             commands += [f'write {src.name} {path}', f'set_inode_field {path} mode 0100644']
         out = root / 'out/orangepi_5b'
         rebuilt = {
+            'libace_compatible.z.so': 'arkui/ace_engine',
+            'libwifi_manager_service.z.so': 'communication/wifi',
             'LocationDialog.hap': str(Path(LOCATION).parent),
             'VpnDialog.hap': str(Path(VPN).parent),
             'librender_service_base.z.so': 'graphic/graphic_2d',

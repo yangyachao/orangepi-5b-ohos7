@@ -1,0 +1,13 @@
+diff --git a/adapter/ohos/osal/resource_adapter_impl_v2.cpp b/adapter/ohos/osal/resource_adapter_impl_v2.cpp
+index e492de8f220..ce154a4e9e2 100755
+--- a/adapter/ohos/osal/resource_adapter_impl_v2.cpp
++++ b/adapter/ohos/osal/resource_adapter_impl_v2.cpp
+@@ -68,4 +68,8 @@ constexpr char RESOURCE_TOKEN_PATTERN[] = "\\[.+?\\]\\.(\\S+?\\.\\S+)";
+ bool IsDirExist(const std::string& path)
+ {
++    // An empty moduleSourceDir with an appended separator is not an unpacked module.
++    if (path.empty() || path == "/") {
++        return false;
++    }
+     char realPath[PATH_MAX] = { 0x00 };
+     CHECK_NULL_RETURN(realpath(path.c_str(), realPath), false);
