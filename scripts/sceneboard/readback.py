@@ -67,6 +67,11 @@ def verify(root, image, *, composed=False):
                 expected_file = out / 'window/window_manager' / Path(path).name
             require(filecmp.cmp(extract(path), expected_file, shallow=False), path)
         if composed:
+            capture = extract('etc/param/screencapture_config.para').read_text()
+            require('com.ohos.systemui' not in capture and
+                    'dialogconnectionbundlename = "com.ohos.sceneboard"' in capture and
+                    'dialogconnectionabilityname = "com.ohos.sceneboard.systemdialog"' in capture,
+                    'capture dialog')
             require(filecmp.cmp(extract('app/LocationDialog/LocationDialog.hap'), out / LOCATION, shallow=False),
                     'Location dialog')
             require(filecmp.cmp(extract('app/VpnDialog/VpnDialog.hap'), out / VPN, shallow=False), 'VPN dialog')

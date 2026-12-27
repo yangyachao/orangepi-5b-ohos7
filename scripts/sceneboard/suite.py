@@ -4,9 +4,9 @@ import json
 import subprocess
 from pathlib import Path
 
-VERSION = 'opi5b.20261227.32-lcd2-scb-dev'
+VERSION = 'opi5b.20261227.35-lcd2-scb-dev'
 LEGACY = {'com.ohos.systemui', 'com.ohos.launcher'}
-NEW = {'com.ohos.callrecorder', 'com.ohos.callsetting', 'com.ohos.communicationsetting',
+NEW = {'com.kaiquan.lcd2.toggles', 'com.ohos.callrecorder', 'com.ohos.callsetting', 'com.ohos.communicationsetting',
        'com.ohos.emergencycommunication', 'com.ohos.intelligentscene', 'com.ohos.startup_guide',
        'com.hmos.mediacontroller', 'com.ohos.simcardmanagement'}
 SETTINGS = 'EB5DBE52EE8DD7206DDE612E7484E88CE264E74958704D0712BFA774C87F4DA1'
@@ -56,6 +56,10 @@ def sources(root):
             elif hashlib.sha256(blob).hexdigest() != sha:
                 raise ValueError(f'SceneBoard Git mismatch: {src}')
         yield path, src
+    overlay = Path(__file__).parent / 'recorder/TabletToggles.hap'
+    if hashlib.sha256(overlay.read_bytes()).hexdigest() != '5595c4e77b24346e1413edd103710447c78af2c08b1e42ed0475a9270ec91095':
+        raise ValueError('Unexpected tablet resource overlay')
+    yield 'com.kaiquan.lcd2.toggles/TabletToggles.hap', overlay
     # The upstream SceneBoard directory has no dedicated keyboard.
     ime = Path(__file__).parent / 'ime/kikaInput.hap'
     if hashlib.sha256(ime.read_bytes()).hexdigest() != '696ed81f40dbdf8525543f936e675398a4f518eca6e6c402c1dd5e6056f74dff':
@@ -72,7 +76,7 @@ def configure_suite(directory):
                    r.get('app_dir') not in {'/system/app/' + d for d in LEGACY}]
         if file == 'install_list.json':
             dirs = {r['app_dir'] for r in rows}
-            for name in sorted({p.split('/')[0] for p in manifest()} | {'Bluetooth', 'DHardware_UI', 'LocationDialog'}):
+            for name in sorted({p.split('/')[0] for p in manifest()} | NEW | {'Bluetooth', 'DHardware_UI', 'LocationDialog'}):
                 dest = '/system/app/' + name
                 if dest not in dirs:
                     rows.append({'app_dir': dest, 'removable': False})

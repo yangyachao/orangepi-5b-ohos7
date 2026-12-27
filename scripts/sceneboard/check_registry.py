@@ -36,7 +36,7 @@ def verify(data, manifest):
 if __name__ == '__main__':
     rows = [s.split() for s in Path(__file__).with_name('installed_lcd2.txt').read_text().splitlines()]
     names = {r[0] for r in rows}
-    if len(rows) != 68 or len(names) != 62 or len({r[2] for r in rows}) != len(rows):
+    if len(rows) != 69 or len(names) != 63 or len({r[2] for r in rows}) != len(rows):
         sys.exit('Unexpected LCD2 registry manifest')
     errors = verify(inspect(sys.argv[1], names), rows)
     for path, failed in errors:

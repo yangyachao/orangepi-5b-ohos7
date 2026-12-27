@@ -14,6 +14,24 @@ board() {
   "${HDC:-hdc}" -t "$target" shell "$1" | tr -d '\r'
 }
 [[ $(board 'param get bootevent.boot.completed' | tr -d '[:space:]') == true ]]
+for pair in abilitymanagerservice.support.appgallery.selector=false \
+    const.multimedia.screencapture.dialogconnectionbundlename=com.ohos.sceneboard \
+    const.multimedia.screencapture.dialogconnectionabilityname=com.ohos.sceneboard.systemdialog; do
+  [[ $(board "param get ${pair%%=*}" | tr -d '[:space:]') == "${pair#*=}" ]] || {
+    echo "Expected $pair" >&2
+    exit 1
+  }
+done
+board 'bm dump-target-overlay -b com.ohos.sceneboard -m phone_sceneboard -u 100' > "$tmp/overlay"
+python3 - "$tmp/overlay" <<'PYOVERLAY'
+import json, pathlib, sys
+raw = pathlib.Path(sys.argv[1]).read_text()
+items = json.loads(raw[raw.index("{"):])["overlayModuleInfos"]
+if not any(item["bundleName"] == "com.kaiquan.lcd2.toggles" and
+           item["targetModuleName"] == "phone_sceneboard" and
+           item["state"] == 1 for item in items):
+    sys.exit("Recorder overlay inactive")
+PYOVERLAY
 board 'cat /proc/mounts' | grep -E ' / ext4 ro,'
 board 'ps -A' > "$tmp/processes"
 grep -E 'ohos\.sceneboard$' "$tmp/processes"
@@ -35,9 +53,10 @@ while read -r path; do
   test -s "$tmp/file"
   echo "$(md5sum "$tmp/file" | cut -d' ' -f1)  $path" >> "$tmp/expected"
 done < <(cat "$manifest"
+  echo /system/app/com.kaiquan.lcd2.toggles/TabletToggles.hap
   echo /system/app/com.example.kikakeyboard/SCB-kikaInput.hap
   awk '$2 !~ /^SceneBoard\// {print "/system/app/" $2}' "$(dirname "$0")/suite.sha256")
-[[ ${#paths[@]} == 67 ]]
+[[ ${#paths[@]} == 69 ]]
 for ((i=0; i<${#paths[@]}; i+=20)); do
   board "md5sum ${paths[*]:i:20}" >> "$tmp/actual"
 done

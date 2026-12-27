@@ -31,7 +31,7 @@ def assemble(root, classic, target):
     require(not target.exists(), 'use a new output filename')
     verify(root, fresh)
     files = Path(__file__).with_name('lcd2_files.txt').read_text().splitlines()
-    require(len(files) == len(set(files)) == 40, 'LCD2 manifest')
+    require(len(files) == len(set(files)) == 41, 'LCD2 manifest')
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         work = Path(tmp).resolve()
         img = work / 'trial.img'
@@ -84,6 +84,11 @@ def assemble(root, classic, target):
                 dest.write_text(xml.replace('<Configs>', '<Configs>\n    <rotationMode>screenRotation</rotationMode>'))
             elif name not in POLICY:
                 extract(fresh, path, dest)
+            if name == 'screencapture_config.para':
+                cfg = dest.read_text()
+                require(cfg.count('com.ohos.systemui') == 2, 'unexpected screen capture dialog')
+                dest.write_text(cfg.replace('com.ohos.systemui.dialog', 'com.ohos.sceneboard.systemdialog')
+                                .replace('com.ohos.systemui', 'com.ohos.sceneboard'))
             if name == 'foundation.json':
                 # SceneBoard publishes SA 4606 when its client connects.
                 profile = dest.read_text()

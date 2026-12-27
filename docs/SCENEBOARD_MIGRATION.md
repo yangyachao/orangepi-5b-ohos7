@@ -1,6 +1,6 @@
 # Orange Pi 5B 平板迁移到 SceneBoard
 
-> 当前上板情况见文末第 31、32 节。早期阶段中的设备状态仅描述当时的测试环境。
+> 当前上板情况见文末第 31 至 33 节。早期阶段中的设备状态仅描述当时的测试环境。
 
 ## 2026-12-26 · SceneBoard 第二阶段，LCD2 预装和镜像验证
 
@@ -173,3 +173,13 @@ python3 scripts/sceneboard/compose_lcd2.py "$OHOS_ROOT" "$CLASSIC_SYSTEM_IMG" "$
 - 实机刷写 system 并完整回读，逐字节一致。重启后 selector 参数自动为 false，67 个文件、68 个预装模块验证通过。浏览器下载管理保留原文件，点打开弹出图库和媒体播放器，选择媒体播放器后本地文件能继续播放。没有测试 555.6 MB 固件下载、断点续传和 DRM 视频。
 - 屏幕录制须正常完成开机引导。旧版升级后首次设置标志未写，日志 isOobeState 为 true。按用户同意完成原版开机向导，保留简体中文、中国和当前网络，关闭可选应用推荐。未直接修改设置数据库。
 - 系统录屏服务和 Win+Shift+R 两种启动方式均已实测，左上红点停止，两次共生成两个 MP4。首段 SVID_20261227_093529_1.mp4 在图库可播放。实测 1280×800、H.264、223 帧、15.78 秒，平均约 14.1 fps，AAC 音轨静音，本段未播放有声内容。桌面和计算器方向正确。桌面上游图标进入 SelectWindowAbility 后白屏，控制中心可选列表缺少 toggle_screen_recorder。
+
+## 33. LCD2 SceneBoard 实机迁移和控制中心录屏（2026-12-27）
+
+- 当前版本 opi5b.20261227.35-lcd2-scb-dev。yyc-pc 的 ~/opi-fix/scb24/trial26/pad17.img 为 system 分区镜像，2097152000 字节，SHA-256 为 0fa0d777128aae31ca4c44b7ea49b6d582d3cb4c165e995fce927b8e7375fe21。开发签名，仅供开发板验证。
+- OH7 的 applications/standard/hap/sceneboard 在 9735e3135a25677c5f2ef0c3d51c2f7e5cd6cccb 提供 26 个包的 30 个模块。镜像内这 30 个模块与上游逐字节一致，包括原版设置和计算器。另有平板输入法和控制中心资源包。浏览器、录屏和输入法没有独立 SceneBoard 版。经典 Launcher、SystemUI 未注册也未运行。
+- .33 经 MaskROM 写入 system 并完整回读。首次资源包缺图标，.34 补图标后受语言资源覆盖，.35 同时覆盖基础和各语言的 toggle_data_all，加入原有 toggle_screen_recorder。scripts/sceneboard/recorder/build.py 构建纯资源包 TabletToggles.hap，无执行代码。录屏授权弹窗指向 com.ohos.sceneboard 的 com.ohos.sceneboard.systemdialog。
+- .34 和 .35 通过 HDC 更新资源包及版本参数，写入后同步并重启。最终根分区只读。未对 .35 做整分区回读。板上 /system/app 的 69 个 HAP 与 pad17.img 提取件逐一校验一致，check_registry.py 核对 63 个包的 69 个模块通过。三次软件启动均进入 SceneBoard，未测试物理断电冷启动。check_lcd2.sh 复核 69 个关键文件、内置选择器、授权弹窗、资源包启用状态和 1280×800 桌面及输入方向。
+- 录屏方法为右上角下拉，点深色模式右侧的「屏幕录制」，左上角红点停止，到图库回放。此板已添加并验证重启后保留。新设备完成开机向导后如未显示，点控制中心编辑，展开下方加号，添加屏幕录制并勾选保存。也可用 Win+Shift+R。桌面图标直接打开 SelectWindowAbility 仍白屏，未改写上游应用。
+- 控制中心实录桌面、计算器、设置和键盘。样片 SceneBoard-LCD2-35-record.mp4 共 3155602 字节，H.264 1280×800，视频 21.65 秒，284 帧，平均 13.1 fps。全片解码通过，时间戳递增。此段无声，另录浏览器播放的 623 Hz 测试音并从音轨检出同频峰值，确认系统内录，未测麦克风。
+- 实测计算器悬浮窗、与设置上下分屏、拖动分隔条、退出分屏、通知、最近任务、锁屏解锁、音量及亮度调节后恢复。文件管理、时钟、浏览器、备忘录、媒体播放器、日历可打开，IWS 到登录页。分屏时键盘可能挡住部分内容，可点收起。实机操作通过 HDC 完成，发布前仍需物理断电、手指触控及 MX Anywhere 3S 睡眠回连复验。
