@@ -13,7 +13,13 @@ while [ "$attempt" -lt 15 ]; do
         case "$status" in
             done) exit 0 ;;
             pending)
-                exec /system/bin/aa start -b com.ohos.startup_guide -a com.ohos.startupguide.MainAbility
+                # OH7 aa can return 0 even when AMS rejects the caller.
+                result=$(/system/bin/aa start -b com.ohos.startup_guide \
+                    -a com.ohos.startupguide.MainAbility 2>&1) || exit 2
+                case "$result" in
+                    *"start ability successfully."*) exit 0 ;;
+                    *) exit 2 ;;
+                esac
                 ;;
             *) exit 1 ;;
         esac
