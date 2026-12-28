@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 from suite import HIDE_DESKTOP, LEGACY, LOCATION, VERSION, VPN, sources
 from preinstall import POLICY, check_policy
@@ -113,6 +114,11 @@ def verify(root, image, *, composed=False):
                 if rel.startswith('SceneBoard/'):
                     continue
                 require(filecmp.cmp(extract('app/' + rel), src, shallow=False), rel)
+            with zipfile.ZipFile(extract('app/com.ohos.settingsdata/SettingsData.hap')) as sd_hap:
+                defaults = json.loads(sd_hap.read('resources/rawfile/default_settings.json'))
+            seeded = {row.get('name') for grp in defaults.values() if isinstance(grp, list) for row in grp}
+            require(not (seeded & {'device_provisioned', 'user_setup_complete'}),
+                    'SettingsData pre-seeds setup completion flags')
             appdirs = subprocess.check_output(['debugfs', '-R', 'ls -p /system/app', image], text=True)
             for name in LEGACY:
                 require('/' + name + '/' not in appdirs, 'legacy shell: ' + name)

@@ -62,11 +62,12 @@ def sources(root):
             elif hashlib.sha256(blob).hexdigest() != sha:
                 raise ValueError(f'SceneBoard Git mismatch: {src}')
         yield path, src
-    # LCD2 media player, updater and calculator are signed board assets, not the upstream demos.
+    # LCD2 media player, updater, calculator and release SettingsData (preserves first-run OOBE).
     for rel, expected in {
         'com.ohos.players/Players.hap': '25cddab06c45e9de2ba5d023aff69c15ed289973ea5270f5af03300e2750253a',
         'com.ohos.updateapp/UpdateApp.hap': 'e312a99278e820e4dd647940a930b909f04e77a534cad6f4a398b28c7731a0b6',
         'com.ohos.calculator/SCB-Calc_Demo.hap': '5603aad50fc204adfc06bc3be3638a4c2b4ec6ff5a610d3cb1bd56305ab0c6e5',
+        'com.ohos.settingsdata/SettingsData.hap': '642f8c4e9b53187421bc5023446cc0e085c0e85a779947a0a9abc4bfbc72109f',
     }.items():
         hap = Path(__file__).parent / 'lcd2' / Path(rel).name.removeprefix('SCB-')
         if hashlib.sha256(hap.read_bytes()).hexdigest() != expected:
