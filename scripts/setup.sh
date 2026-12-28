@@ -193,6 +193,7 @@ cp -f "$REPO_ROOT/overlays/vendor/orangepi/orangepi_5b/preinstall-config/install
 if [ "$DISPLAY_PROFILE" = "lcd2" ]; then
   echo "[LCD2] Applying 10.1\" MIPI DSI (LCD2/dsi1) ILI9881C + GT9271 + ES8388 profile..."
   apply_patch "kernel/linux/linux-5.10_rockchip" "$REPO_ROOT/patches/05_lcd2/kernel_linux_5.10_lcd2.patch"
+  apply_patch "kernel/linux/linux-5.10_rockchip" "$REPO_ROOT/patches/05_lcd2/kernel_linux_5.10_lcd2_hdmi0_off.patch"
   cp -f "$REPO_ROOT/overlays/lcd2/rk3588s-orangepi-5-lcd.dtsi" \
         "$OHOS_ROOT/device/board/orangepi/orangepi_5b/kernel/drivers/dts/rk3588s-orangepi-5-lcd.dtsi"
   # build_kernel.sh keeps the kernel tree DTS, so update linux-5.10_rockchip too.
