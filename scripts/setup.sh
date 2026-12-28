@@ -195,6 +195,9 @@ if [ "$DISPLAY_PROFILE" = "lcd2" ]; then
   apply_patch "kernel/linux/linux-5.10_rockchip" "$REPO_ROOT/patches/05_lcd2/kernel_linux_5.10_lcd2.patch"
   cp -f "$REPO_ROOT/overlays/lcd2/rk3588s-orangepi-5-lcd.dtsi" \
         "$OHOS_ROOT/device/board/orangepi/orangepi_5b/kernel/drivers/dts/rk3588s-orangepi-5-lcd.dtsi"
+  # build_kernel.sh keeps the kernel tree DTS, so update linux-5.10_rockchip too.
+  cp -f "$REPO_ROOT/overlays/lcd2/rk3588s-orangepi-5-lcd.dtsi" \
+        "$OHOS_ROOT/kernel/linux/linux-5.10_rockchip/arch/arm64/boot/dts/rockchip/rk3588s-orangepi-5-lcd.dtsi"
   cp -f "$REPO_ROOT/overlays/lcd2/alsa_adapter.json" \
         "$OHOS_ROOT/vendor/orangepi/orangepi_5b/hals/audio/alsa_adapter.json"
   cp -f "$REPO_ROOT/overlays/lcd2/display_manager_config.xml" \
