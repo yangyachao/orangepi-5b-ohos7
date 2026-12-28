@@ -1,6 +1,6 @@
 # Orange Pi 5B 平板迁移到 SceneBoard
 
-> 当前上板情况见文末第 31 至 33 节及第 35 节。早期阶段中的设备状态仅描述当时的测试环境。
+> 当前 LCD2 构建见 [全量包生成与核验](LCD2_BUILD.md)。旧路径和版本仅描述当时的测试环境。
 
 ## 2026-12-26 · SceneBoard 第二阶段，LCD2 预装和镜像验证
 
@@ -125,13 +125,13 @@ hdc -t "$TARGET" shell 'hidumper -s WindowManagerService -a "-a"'
 
 ### 复现 LCD2 上板镜像
 
-在独立工作树运行原有 SceneBoard 准备和构建流程。若先前已构建过，在同一构建环境补齐本分支的 gl_capture.patch、lcd2_screen.patch、render_commit.patch，并增量构建 librender_service、screen_session_manager 和 librender_service_base。保留 .25 LCD2 原始 system.img 作为合成输入。未合成的原始开发构建不能直接替代此镜像。
+当前合成器读取 `$OHOS_ROOT/out/orangepi_5b/packages/phone/images/system.img`，生成独立的 LCD2 镜像。单独核对系统分区时执行以下命令。
 
 ```sh
-python3 scripts/sceneboard/compose_lcd2.py "$OHOS_ROOT" "$CLASSIC_SYSTEM_IMG" "$NEW_SYSTEM_IMG"
+python3 scripts/sceneboard/compose_lcd2.py "$OHOS_ROOT" "$NEW_SYSTEM_IMG"
 ```
 
-脚本限定 .25 底包哈希，沿用其余应用、媒体和驱动配置。它检查输入镜像并逐项回读合成产物。实际运行仍须通过上面的验收表。覆盖刷机前应从当前设备重新读取分区表。
+完整包请使用 [pack-lcd2](LCD2_BUILD.md)，它还会重建带 ALSA 配置的 vendor 分区。覆盖刷机前应从当前设备重新读取分区表。
 
 ## 29. LCD2 SceneBoard 横屏镜像与实机回读（2026-12-26）
 

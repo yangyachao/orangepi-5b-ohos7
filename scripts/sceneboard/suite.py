@@ -4,7 +4,7 @@ import json
 import subprocess
 from pathlib import Path
 
-VERSION = 'opi5b.20261228.44-lcd2-scb-dev'
+VERSION = 'opi5b.20261228.45-lcd2-scb-dev'
 LEGACY = {'com.ohos.systemui', 'com.ohos.launcher'}
 NEW = {'com.kaiquan.lcd2.toggles', 'com.ohos.callrecorder', 'com.ohos.callsetting', 'com.ohos.communicationsetting',
        'com.ohos.emergencycommunication', 'com.ohos.intelligentscene', 'com.ohos.startup_guide',

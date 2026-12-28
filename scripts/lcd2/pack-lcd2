@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Pack only the current product build. Never read partitions from a release.
+set -euo pipefail
+here=$(dirname "$(realpath "$0")")
+source "$here/env.sh"
+[[ $# == 1 ]] || { echo "Usage: $0 NEW_DIRECTORY" >&2; exit 2; }
+raw="$OPI_BUILD/packages/phone/images"
+parts=(MiniLoaderAll.bin parameter.txt uboot.img misc.img resource.img boot_linux.img
+       ramdisk.img updater.img sys_prod.img chip_prod.img userdata.img)
+for name in "${parts[@]}" system.img; do
+    [[ -s "$raw/$name" ]] || { echo "Missing build output: $raw/$name" >&2; exit 1; }
+done
+mkdir -- "$1"
+dest=$(cd "$1" && pwd -P)
+mkdir "$dest/imgs"
+for name in "${parts[@]}"; do
+    cp -p --reflink=auto "$raw/$name" "$dest/imgs/"
+done
+bash "$here/vendor-lcd2" "$dest/imgs/vendor.img"
+python3 -B "$here/../sceneboard/compose_lcd2.py" "$OHOS_ROOT" "$dest/imgs/system.img"
+for name in "${parts[@]}"; do
+    cmp "$raw/$name" "$dest/imgs/$name"
+done
+bash "$here/../pack_update_img.sh" "$dest/imgs" "$dest" "$HOME/rktools"
+(cd "$dest" && sha256sum imgs/* update.img > SHA256SUMS && sha256sum -c SHA256SUMS)

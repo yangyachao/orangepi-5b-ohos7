@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Rebuild vendor with the product DAC and SELinux file contexts, in private staging.
+set -euo pipefail
+source "$(dirname "$(realpath "$0")")/env.sh"
+[[ $# == 1 && ! -e "$1" && ! -L "$1" ]] || exit 2
+stage=$(mktemp -d "$OPI_BUILD/lcd2.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+cp -a --reflink=auto "$OPI_BUILD/packages/phone/vendor" "$stage/vendor"
+share="$stage/vendor/etc/audio/alsa/share"
+conf="$OHOS_ROOT/third_party/alsa-lib/src/conf"
+test -s "$conf/alsa.conf"
+(cd "$conf" && find . -type f -name '*.conf' -print0 | sort -z | xargs -0 sha256sum) > "$stage/alsa.sha256"
+[[ $(wc -l < "$stage/alsa.sha256") == 79 ]] || { echo 'Review changed ALSA configuration set' >&2; exit 1; }
+while read -r hash path; do
+    install -Dm644 "$conf/$path" "$share/$path"
+done < "$stage/alsa.sha256"
+podman run --rm --pull=never --security-opt label=disable \
+    -v "$OHOS_ROOT:/home/openharmony" -w /home/openharmony localhost/ohos7-builder bash -ec '
+export PATH="$PWD/prebuilts/build-tools/linux-x86/bin:$PWD/prebuilts/python/linux-x86/current/bin:$PATH"
+cd out/orangepi_5b
+../../build/ohos/images/build_image.py --depfile "$1/vendor.d" --image-name vendor \
+    --input-path "$1/vendor" --image-config-file ../../build/ohos/images/mkimage/vendor_image_conf.txt \
+    --device-image-config-file packages/imagesconf/vendor_image_conf.txt --output-image "$1/vendor.img" \
+    --target-cpu arm64 --build-variant root --build-image-tools-path clang_x64/thirdparty/e2fsprogs \
+    clang_x64/thirdparty/f2fs-tools ../../third_party/e2fsprogs/prebuilt/host/bin ../../build/ohos/images/mkimage
+' _ "${stage##*/}"
+e2fsck -fn "$stage/vendor.img"
+mkdir "$stage/check"
+# dump without -p compares bytes without trying to chown host files to root.
+(
+    cd "$stage/check"
+    while read -r hash path; do
+        mkdir -p "$(dirname "$path")"
+        printf 'dump /etc/audio/alsa/share/%s %s\n' "${path#./}" "$path"
+    done < ../alsa.sha256 | debugfs -f - ../vendor.img > ../dump.log
+    sha256sum -c --quiet ../alsa.sha256
+)
+echo 'ALSA configuration readback passed (79 files)'
+mv "$stage/vendor.img" "$1"
