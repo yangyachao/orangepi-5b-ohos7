@@ -1,24 +1,17 @@
 """Assemble the LCD2 compatibility image offline. Does not access any device."""
 from pathlib import Path
 import panel_layout
-import hashlib
+import filecmp
+from check_registry import manifest
 from workspace import configs
 import shutil
 import subprocess
 import sys
 import tempfile
 
-from suite import LEGACY, LOCATION, NEW, VERSION, VPN, configure_suite, sources
+from suite import LEGACY, LOCATION, VERSION, VPN, configure_suite, sources
 from preinstall import POLICY, check_policy
 from readback import LCD2_PARAMS, require, verify
-
-
-def digest(path):
-    h = hashlib.sha256()
-    with path.open('rb') as f:
-        for data in iter(lambda: f.read(1 << 20), b''):
-            h.update(data)
-    return h.hexdigest()
 
 
 def extract(img, path, dest):
@@ -26,10 +19,20 @@ def extract(img, path, dest):
     require(dest.is_file() and dest.stat().st_size > 0, path)
 
 
-def assemble(root, classic, target):
-    fresh = root / 'out/orangepi_5b/packages/phone/images/system.img'
-    require(digest(classic) == '3665c0122764a3122700fbc665c06ff0e6aaf29e2435f4f86a490755fe58ba2f',
-            'expected the unmodified .25 LCD2 system image')
+def app_changes(current, supplied):
+    expected = {path.removeprefix('/system/app/') for _, _, path, _ in manifest()}
+    obsolete = LEGACY | {'com.example.distributedcalc', 'ohos.samples.clock',
+                         'com.ohos.distributedmusicplayer', 'com.wifiservice.portallogin'}
+    replaced = {p.replace('/SCB-', '/') for p in supplied}
+    unexpected = {p for p in current - expected - replaced if p.split('/')[0] not in obsolete}
+    require(not unexpected, f'unexpected preinstalled modules: {unexpected}')
+    require((current & expected) | supplied == expected, 'incomplete LCD2 app set')
+    return (current - expected) | (current & supplied)
+
+
+def assemble(root, target, fresh=None):
+    if fresh is None:
+        fresh = root / 'out/orangepi_5b/packages/phone/images/system.img'
     require(not target.exists(), 'use a new output filename')
     verify(root, fresh)
     files = Path(__file__).with_name('lcd2_files.txt').read_text().splitlines()
@@ -37,13 +40,12 @@ def assemble(root, classic, target):
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         work = Path(tmp).resolve()
         img = work / 'trial.img'
-        shutil.copyfile(classic, img)
+        shutil.copyfile(fresh, img)
         for filename in POLICY:
-            extract(classic, '/system/etc/app/' + filename, work / filename)
+            shutil.copyfile(Path(__file__).parent / 'lcd2' / filename, work / filename)
         check_policy(work, apply=True)
         configure_suite(work)
-        commands = ['mkdir /system/app/SceneBoard', 'set_inode_field /system/app/SceneBoard mode 040755',
-                    'rm /system/lib64/libwms.z.so']
+        commands = []
         for path in ('etc/init/lcd2-guide.cfg', 'etc/lcd2-guide.sh'):
             src = Path(__file__).with_name(Path(path).name)
             shutil.copyfile(src, work / src.name)
@@ -54,24 +56,30 @@ def assemble(root, classic, target):
             path = '/system/etc/' + name
             (work / name).write_text(content)
             commands += [f'write {name} {path}', f'set_inode_field {path} mode 0100644']
-        for name in sorted(LEGACY):
-            directory = '/system/app/' + name
-            entries = subprocess.check_output(['debugfs', '-R', 'ls -p ' + directory, classic],
-                                              text=True, stderr=subprocess.PIPE)
-            haps = [r.split('/')[5] for r in entries.splitlines() if '.hap/' in r]
-            require(len(haps) == (2 if name.endswith('launcher') else 8), name)
-            commands.extend('rm ' + directory + '/' + f for f in haps)
-            commands.append('rmdir ' + directory)
-        for name in sorted(NEW):
-            commands += [f'mkdir /system/app/{name}', f'set_inode_field /system/app/{name} mode 040755']
-        for rel, src in sources(root):
+        # Inspect the newly built filesystem instead of relying on a previous partition.
+        def entries(directory):
+            data = subprocess.check_output(['debugfs', '-R', 'ls -p ' + directory, fresh],
+                                           text=True, stderr=subprocess.PIPE)
+            return {r.split('/')[5] for r in data.splitlines()
+                    if r.startswith('/') and r.split('/')[5] not in ('', '.', '..')}
+
+        app = '/system/app/'
+        dirs = entries(app)
+        current = {d + '/' + f for d in dirs for f in entries(app + d) if f.endswith('.hap')}
+        modules = dict(sources(root))
+        remove = app_changes(current, set(modules))
+        for rel in sorted(remove):
+            commands.append('rm ' + app + rel)
+        wanted = {p.split('/')[0] for p in ((current - remove) | set(modules))}
+        for name in sorted({p.split('/')[0] for p in remove} - wanted):
+            commands.append('rmdir ' + app + name)
+        for name in sorted(wanted - dirs):
+            commands += [f'mkdir {app}{name}', f'set_inode_field {app}{name} mode 040755']
+        for rel, src in modules.items():
             if rel.startswith('SceneBoard/'):
                 continue
-            path = '/system/app/' + rel
             shutil.copyfile(src, work / src.name)
-            if rel.split('/')[0] not in NEW:
-                commands.append('rm ' + path.replace('/SCB-', '/'))
-            commands += [f'write {src.name} {path}', f'set_inode_field {path} mode 0100644']
+            commands += [f'write {src.name} {app}{rel}', f'set_inode_field {app}{rel} mode 0100644']
         out = root / 'out/orangepi_5b'
         rebuilt = {
             'write_updater': 'updater/updater',
@@ -87,13 +95,11 @@ def assemble(root, classic, target):
             name = Path(path).name
             dest = work / name
             if name in rebuilt:
-                extract(classic, path, work / ('old-' + name))
                 shutil.copyfile(out / rebuilt[name] / name, dest)
-                require(digest(dest) != digest(work / ('old-' + name)), 'rebuild ' + name)
             elif name == 'unirender.config':
                 dest.write_text('ENABLED_FOR_ALL\n')
             elif name == 'window_manager_config.xml':
-                extract(classic, path, dest)
+                extract(fresh, path, dest)
                 xml = dest.read_text()
                 require(xml.count('<Configs>') == 1 and '<rotationMode>' not in xml, name)
                 # Fullscreen decor draws an extra title under the status bar.
@@ -120,8 +126,7 @@ def assemble(root, classic, target):
                 params = dest.read_text().replace('opi5b.20261225.24-lcd2-scb-dev', VERSION)
                 require('const.window.' not in params, 'unexpected window parameters')
                 dest.write_text(params.rstrip() + '\n' + '\n'.join(LCD2_PARAMS) + '\n')
-            if not (path.startswith('/system/app/SceneBoard/') or name in
-                    ('unirender.config', 'sceneboard.config', 'libsessionmanagerservice_napi.z.so', 'libsession_manager_service.z.so')):
+            if not path.startswith('/system/app/SceneBoard/') and name != 'unirender.config':
                 commands.append('rm ' + path)
             mode = {'ohos.para': '0100500', 'write_updater': '0100755'}.get(name, '0100644')
             commands += [f'write {name} {path}', f'set_inode_field {path} mode {mode}']
@@ -131,13 +136,13 @@ def assemble(root, classic, target):
         for path in files:
             actual = work / 'actual'
             extract(img, path, actual)
-            require(digest(actual) == digest(work / Path(path).name), path)
+            require(filecmp.cmp(actual, work / Path(path).name, shallow=False), path)
             actual.unlink()
         verify(root, img, composed=True)
         img.rename(target)
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 4:
-        sys.exit('Usage: compose_lcd2.py OHOS_ROOT CLASSIC_SYSTEM_IMG NEW_OUTPUT_IMG')
+    if len(sys.argv) != 3:
+        sys.exit('Usage: compose_lcd2.py OHOS_ROOT NEW_OUTPUT_IMG')
     assemble(*(Path(p).resolve() for p in sys.argv[1:]))

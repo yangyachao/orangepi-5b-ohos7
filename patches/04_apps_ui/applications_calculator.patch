@@ -1,0 +1,217 @@
+diff --git a/AppScope/app.json5 b/AppScope/app.json5
+index 73d84cf..cd8ea6b 100644
+--- a/AppScope/app.json5
++++ b/AppScope/app.json5
+@@ -16,8 +16,8 @@
+   "app": {
+     "bundleName": "com.ohos.calculator",
+     "vendor": "example",
+-    "versionCode": 180000115,
+-    "versionName": "18.0.0.115",
++    "versionCode": 180000116,
++    "versionName": "18.0.0.116",
+     "icon": "$media:logo",
+     "label": "$string:app_name",
+     "debug": false
+diff --git a/product/phone/src/main/ets/Ability/CalculatorAbility.ets b/product/phone/src/main/ets/Ability/CalculatorAbility.ets
+index 62e3c77..205da5d 100644
+--- a/product/phone/src/main/ets/Ability/CalculatorAbility.ets
++++ b/product/phone/src/main/ets/Ability/CalculatorAbility.ets
+@@ -28,6 +28,21 @@ const BLACK: string = '#E5000000';
+ 
+ export default class CalculatorAbility extends UIAbility {
+   private windowInstance: window.Window | null = null;
++  private onWindowSizeChange = (windowSize: window.Size): void => {
++    CommonUtil.updateWindowSize(windowSize);
++    if (this.windowInstance) {
++      this.updateWindowDecorHeight(this.windowInstance);
++    }
++  };
++  private onAvoidAreaChange = (data: window.AvoidAreaOptions): void => {
++    if (data.type === window.AvoidAreaType.TYPE_SYSTEM) {
++      CommonUtil.updateTopSafeHeight(data.area.topRect.height);
++      CommonUtil.notifyUpdateUI();
++    } else if (data.type === window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR) {
++      CommonUtil.updateBottomSafeHeight(data.area.bottomRect.height);
++      CommonUtil.notifyUpdateUI();
++    }
++  };
+ 
+   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+     GlobalContext.getContext().setObject('resourceManager', this.context.resourceManager);
+@@ -65,13 +80,16 @@ export default class CalculatorAbility extends UIAbility {
+       let windowIns: window.Window = windowStage.getMainWindowSync();
+       AppStorage.setOrCreate('isMainPageReport', true);
+ 
+-      await windowIns.setPreferredOrientation(window.Orientation.PORTRAIT);
++      const preferredOrientation: window.Orientation = CommonUtil.checkIfDeviceIsTablet() ?
++        window.Orientation.LANDSCAPE : window.Orientation.PORTRAIT;
++      await windowIns.setPreferredOrientation(preferredOrientation);
+       await windowIns.setWindowSystemBarEnable(['status', 'navigation']);
+       await windowIns.setWindowLayoutFullScreen(true);
+       let topArea: window.AvoidArea = windowIns.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+       CommonUtil.updateTopSafeHeight(topArea.topRect.height);
+       let bottomArea: window.AvoidArea = windowIns.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+       CommonUtil.updateBottomSafeHeight(bottomArea.bottomRect.height);
++      this.updateWindowDecorHeight(windowIns);
+ 
+       let properties: window.WindowProperties = windowIns.getWindowProperties();
+       let rect: window.Rect = properties.windowRect;
+@@ -122,11 +140,18 @@ export default class CalculatorAbility extends UIAbility {
+     }
+   }
+ 
++  private updateWindowDecorHeight(windowInstance: window.Window): void {
++    try {
++      AppStorage.setOrCreate('windowDecorHeight', windowInstance.getWindowDecorHeight());
++    } catch (err) {
++      LogUtil.error(TAG, 'Failed to obtain window decor height.');
++    }
++  }
++
+   private registerWindowCallBack(windowInstance: window.Window): void {
+     try {
+-      windowInstance.on('windowSizeChange', (windowSize) => {
+-        CommonUtil.updateWindowSize(windowSize)
+-      })
++      windowInstance.on('windowSizeChange', this.onWindowSizeChange);
++      windowInstance.on('avoidAreaChange', this.onAvoidAreaChange);
+     } catch (exception) {
+       LogUtil.error(TAG, 'Failed to enable the listener for system window size changes.');
+     }
+@@ -134,8 +159,8 @@ export default class CalculatorAbility extends UIAbility {
+ 
+   private unRegisterWindowCallBack(windowInstance: window.Window): void {
+     try {
+-      windowInstance.off('windowSizeChange', () => {
+-      });
++      windowInstance.off('windowSizeChange', this.onWindowSizeChange);
++      windowInstance.off('avoidAreaChange', this.onAvoidAreaChange);
+     } catch (exception) {
+       LogUtil.error(TAG, 'Failed to off the listener for window.');
+     }
+diff --git a/product/phone/src/main/ets/pages/main.ets b/product/phone/src/main/ets/pages/main.ets
+index 7bc1647..8aa12b1 100644
+--- a/product/phone/src/main/ets/pages/main.ets
++++ b/product/phone/src/main/ets/pages/main.ets
+@@ -62,7 +62,7 @@ const DEFAULT_FONT_SCALE: string = '1.45';
+ PersistentStorage.persistProp('globalExpression', '');
+ PersistentStorage.persistProp('globalResult', '');
+ PersistentStorage.persistProp('radOrDegFlag', false);
+-PersistentStorage.persistProp('scienceFlag', false);
++PersistentStorage.persistProp('scienceFlag', true);
+ 
+ /**
+  * Main page
+@@ -84,6 +84,10 @@ struct Main {
+   @StorageProp('updateUI') @Watch('onUpdateUI') sysFontSize: string = '1';
+   @State topAreaHeight: number = 0;
+   @State bottomAreaHeight: number = 0;
++  @StorageProp('topSafeHeight') @Watch('onAvoidAreaUpdate') topSafeHeight: number = 0;
++  @StorageProp('bottomSafeHeight') @Watch('onAvoidAreaUpdate') bottomSafeHeight: number = 0;
++  @StorageProp('windowDecorHeight') windowDecorHeight: number = 0;
++  @StorageProp('currentWindowStatus') windowStatus: number = 0;
+   @State panelSizeInfo: PanelSizeInfo = new PanelSizeInfo();
+   @State adaptiveAging: AdaptiveAgingUtil = new AdaptiveAgingUtil();
+   private mNavPathInfo: NavPathInfo = new NavPathInfo('history', null);
+@@ -91,8 +95,8 @@ struct Main {
+   @Provide('inverseFlag') inverseFlag: boolean = false;
+   @StorageLink('radOrDegFlag') radOrDegFlag: boolean = false;
+   @Provide('invalidFlag') isInvalid: boolean = false;
+-  @StorageLink('scienceFlag') isScienceMode: boolean = false;
+-  @State showSciencePanel: boolean = false;
++  @StorageLink('scienceFlag') isScienceMode: boolean = true;
++  @State showSciencePanel: boolean = true;
+   @State sciPanelWidth: number = 0;
+   @State standPanelWidth: number = 0;
+   @State leftSafeWidth: number = 0;
+@@ -123,7 +127,7 @@ struct Main {
+    */
+   private changeCalculatorMode = () => {
+     this.isScienceMode = !this.isScienceMode;
+-    if (CommonUtil.getCurBp() === BREAKPOINT_MD_MD) {
++    if (CommonUtil.getCurBp() === BREAKPOINT_MD_MD || CommonUtil.checkIfDeviceIsTablet()) {
+       this.onUpdateUI('');
+     } else {
+       let orientation: window.Orientation = window.Orientation.PORTRAIT;
+@@ -196,6 +200,7 @@ struct Main {
+     LogUtil.info(TAG, 'aboutToAppear： Main');
+     this.mDigitPanelController.setWorker(getWorker());
+     this.getFloatingOrSplitFlag();
++    this.showSciencePanel = this.isScienceMode;
+     if (this.timeStamp > 0) {
+       this.onUpdateUI('');
+     }
+@@ -214,6 +219,7 @@ struct Main {
+   onPageShow(): void {
+     LogUtil.info(TAG, `onPageShow: Main isScienceMode: ${this.isScienceMode}`);
+     this.getFloatingOrSplitFlag();
++    this.showSciencePanel = this.isScienceMode;
+     if (!this.isScienceMode) {
+       this.calcPanelSizeInfo();
+     } else {
+@@ -233,9 +239,28 @@ struct Main {
+ 
+   private getFloatingOrSplitFlag() {
+     let windowStatus: number = CommonUtil.getWindowStatus();
++    this.windowStatus = windowStatus;
+     this.floatingOrSplit = (windowStatus === BREAKPOINT_FLOATING || windowStatus === BREAKPOINT_SPLIT_SCREEN_UP_DOWN);
+   }
+ 
++  private getEffectiveTopSafeHeight(): number {
++    if (this.topSafeHeight > 0) {
++      return this.topSafeHeight;
++    }
++    if (this.windowStatus === BREAKPOINT_FLOATING) {
++      return this.windowDecorHeight > 0 ? this.windowDecorHeight : 36;
++    }
++    return 0;
++  }
++
++  private getEffectiveBottomSafeHeight(): number {
++    return this.floatingOrSplit ? 0 : this.bottomSafeHeight;
++  }
++
++  private onAvoidAreaUpdate(): void {
++    this.onUpdateUI('');
++  }
++
+   /**
+    * Check whether the historyRecordBuilder is existed.
+    *
+@@ -454,7 +479,7 @@ struct Main {
+       Column() {
+         Row()
+           .width('100%')
+-          .height(this.floatingOrSplit ? 0 : CommonUtil.getTopSafeHeight())
++          .height(this.getEffectiveTopSafeHeight())
+ 
+         this.TopAreaBuilder()
+ 
+@@ -466,7 +491,7 @@ struct Main {
+ 
+         Row()
+           .width('100%')
+-          .height(this.floatingOrSplit ? 0 : CommonUtil.getBottomSafeHeight())
++          .height(this.getEffectiveBottomSafeHeight())
+           .backgroundColor($r('app.color.color_bottom'))
+       }
+       .width('100%')
+@@ -482,6 +507,7 @@ struct Main {
+   }
+ 
+   private onUpdateUI(propName: string): void {
++    this.getFloatingOrSplitFlag();
+     if (this.isScienceMode && CommonUtil.getCurBp() === BREAKPOINT_SM_MD) {
+       this.isScienceMode = false;
+       this.changeCalculatorMode();
+@@ -491,7 +517,8 @@ struct Main {
+       GlobalThisHelper.get<window.Window>('mainWindow').setPreferredOrientation(window.Orientation.AUTO_ROTATION);
+     }
+     this.showSciencePanel = this.isScienceMode;
+-    let contentHeight: number = CommonUtil.getContentHeight();
++    let contentHeight: number = Math.max(0,
++      CommonUtil.getWindowHeight() - this.getEffectiveTopSafeHeight() - this.getEffectiveBottomSafeHeight());
+     let topAreaHeightPercent: number = this.topAreaHeightBreakPoint.getValue(CommonUtil.getCurBp()) as number;
+     this.topAreaHeight = contentHeight * topAreaHeightPercent;
+     this.bottomAreaHeight = contentHeight - this.topAreaHeight;

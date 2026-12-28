@@ -43,10 +43,6 @@ if $SCENEBOARD && { [ "$DISPLAY_PROFILE" != lcd2 ] || [ -z "$OHOS_ROOT" ]; }; th
   exit 1
 fi
 OHOS_ROOT="${OHOS_ROOT:-$HOME/ohos7}"
-if $SCENEBOARD && [ "$OHOS_ROOT" -ef "$HOME/ohos7" ]; then
-  echo "Use a separate tree for SceneBoard, not the default build." >&2
-  exit 1
-fi
 if ! $SCENEBOARD && grep -Eq 'window_manager_use_sceneboard[[:space:]]*=[[:space:]]*true' \
     "$OHOS_ROOT/vendor/orangepi/orangepi_5b/config.json" 2>/dev/null; then
   echo "SceneBoard tree detected. Use --sceneboard or a separate classic tree." >&2
@@ -245,6 +241,13 @@ done
 echo ""
 echo "============================================================"
 if $SCENEBOARD; then
+  if [ -d "$OHOS_ROOT/.repo" ]; then
+    mkdir -p "$OHOS_ROOT/.repo/local_manifests"
+    install -m 0644 "$REPO_ROOT/scripts/sceneboard/calculator.xml" "$OHOS_ROOT/.repo/local_manifests/calculator.xml"
+  fi
+  if [ -d "$OHOS_ROOT/applications/standard/calculator" ]; then
+    apply_patch "applications/standard/calculator" "$REPO_ROOT/patches/04_apps_ui/applications_calculator.patch"
+  fi
   apply_patch "foundation/communication/netmanager_ext" "$REPO_ROOT/patches/06_sceneboard/vpn.patch"
   apply_patch "base/update/updater" "$REPO_ROOT/patches/06_sceneboard/write_updater.patch"
   apply_patch "foundation/arkui/ace_engine" "$REPO_ROOT/patches/06_sceneboard/rawfile.patch"

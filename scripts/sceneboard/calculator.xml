@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <project groups="default,ohos:standard,ohos:system"
+           name="applications_calculator"
+           path="applications/standard/calculator"
+           remote="gitcode"
+           revision="e9d89020de9bcebc7b25217933f0af7bb40d2b09"/>
+</manifest>

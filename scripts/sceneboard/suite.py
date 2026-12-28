@@ -4,7 +4,7 @@ import json
 import subprocess
 from pathlib import Path
 
-VERSION = 'opi5b.20261228.43-lcd2-scb-dev'
+VERSION = 'opi5b.20261228.44-lcd2-scb-dev'
 LEGACY = {'com.ohos.systemui', 'com.ohos.launcher'}
 NEW = {'com.kaiquan.lcd2.toggles', 'com.ohos.callrecorder', 'com.ohos.callsetting', 'com.ohos.communicationsetting',
        'com.ohos.emergencycommunication', 'com.ohos.intelligentscene', 'com.ohos.startup_guide',
@@ -62,6 +62,16 @@ def sources(root):
             elif hashlib.sha256(blob).hexdigest() != sha:
                 raise ValueError(f'SceneBoard Git mismatch: {src}')
         yield path, src
+    # LCD2 media player, updater and calculator are signed board assets, not the upstream demos.
+    for rel, expected in {
+        'com.ohos.players/Players.hap': '25cddab06c45e9de2ba5d023aff69c15ed289973ea5270f5af03300e2750253a',
+        'com.ohos.updateapp/UpdateApp.hap': 'e312a99278e820e4dd647940a930b909f04e77a534cad6f4a398b28c7731a0b6',
+        'com.ohos.calculator/SCB-Calc_Demo.hap': '5603aad50fc204adfc06bc3be3638a4c2b4ec6ff5a610d3cb1bd56305ab0c6e5',
+    }.items():
+        hap = Path(__file__).parent / 'lcd2' / Path(rel).name
+        if hashlib.sha256(hap.read_bytes()).hexdigest() != expected:
+            raise ValueError(f'Unexpected LCD2 module: {rel}')
+        yield rel, hap
     overlay = Path(__file__).parent / 'recorder/TabletToggles.hap'
     if hashlib.sha256(overlay.read_bytes()).hexdigest() != '0aecb0a00111d3a8a02eae21ea06d5f07c53447fe93968070de9e8e85ba67bc1':
         raise ValueError('Unexpected tablet resource overlay')

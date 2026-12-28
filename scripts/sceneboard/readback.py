@@ -109,7 +109,7 @@ def verify(root, image, *, composed=False):
             require(filecmp.cmp(extract('app/LocationDialog/LocationDialog.hap'), out / LOCATION, shallow=False),
                     'Location dialog')
             require(filecmp.cmp(extract('app/VpnDialog/VpnDialog.hap'), out / VPN, shallow=False), 'VPN dialog')
-            for rel, src in sources(root):
+            for rel, src in dict(sources(root)).items():
                 if rel.startswith('SceneBoard/'):
                     continue
                 require(filecmp.cmp(extract('app/' + rel), src, shallow=False), rel)
