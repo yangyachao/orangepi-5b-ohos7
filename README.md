@@ -49,21 +49,32 @@
 orangepi-5b-ohos7/
 ├── README.md
 ├── docs/
-│   └── HANDOVER_AND_ISSUES.md        # 完整编译、真机点亮、串口排障与修复实录
+│   ├── HANDOVER_AND_ISSUES.md        # 完整编译、真机点亮、串口排障与修复实录
+│   ├── SCENEBOARD_MIGRATION.md       # LCD2 SceneBoard 迁移与组件说明
+│   └── BLUETOOTH_MX_ANYWHERE_3S.md   # BLE HID 鼠标调试记录
+├── apps/                             # 本地外部应用源码（已在 .gitignore 忽略，不入库）
+│   └── applications_calculator/      # OpenHarmony 计算器 18.0.0.116 源码工作区（复现见 scripts/sceneboard/calculator.xml + 补丁）
 ├── patches/
 │   ├── 01_build/                     # OH 7.0 构建白名单、deps_guard、taihe、hdc、toybox、libjpeg-turbo
 │   ├── 02_system/                    # libselinux Double-Free、selinux_adapter、appspawn、time_service、storage_service、bundle_framework (EXDEV)、battery (100%)、teecd
-│   ├── 03_drivers_hal/               # rk3588s Display VDI (OH 7.0)、power_interface_impl、wifi scan、bluetooth BLE HID
-│   └── 04_apps_ui/                   # SystemUI (控制中心/状态栏)、KikaInput 平板键盘、prebuilt_hap BUILD.gn
+│   ├── 03_drivers_hal/               # power_interface_impl、wifi scan、bluetooth BLE HID、媒体 RGBA
+│   ├── 04_apps_ui/                   # SystemUI、Launcher、Settings、Photos、KikaInput、Calculator 补丁与 HAP 构建
+│   ├── 05_lcd2/                      # Linux 5.10 LCD2（10.1" MIPI DSI 触摸屏）内核补丁
+│   └── 06_sceneboard/                # SceneBoard 窗口、渲染、GL 截图、rawfile、Wi-Fi 漫游与 updater 补丁
 ├── overlays/
 │   ├── device/soc/rockchip/          # rk3588s Display VDI (OH 7.0 同步+防闪屏+screenId=0) & USB HAL
-│   └── kernel/linux/patches/         # orangepi_5b_patch/hdf.patch
+│   ├── kernel/linux/patches/         # orangepi_5b_patch/hdf.patch
+│   ├── lcd2/                         # LCD2 设备树、显示配置、音频与横屏开机资源
+│   └── vendor/orangepi/orangepi_5b/  # 产品级预装权限与 HAL 配置覆盖
 ├── prebuilt/
-│   ├── hap/                          # 签名后的 SystemUI-StatusBar.hap & kikaInput.hap
-│   └── graphic/                      # 凯泉 | OpenHarmony 开机动画 bootpic.zip & bootvideo.mp4
+│   ├── hap/                          # 经典模式签名预装 HAP
+│   └── graphic/                      # 凯泉 | OpenHarmony 开机动画与 early_boot_ring
 └── scripts/
-    ├── setup.sh                      # 一键拉取 3 个子仓 + 上游 rk3588s SoC 并合入全部补丁与 Overlay
+    ├── setup.sh                      # 一键拉取子仓与上游 rk3588s SoC 并合入补丁/Overlay（支持 --display lcd2 --sceneboard）
     ├── pack_update_img.sh            # Rockchip 官方单文件 update.img 打包与反向解包 SHA256 校验脚本
+    ├── early_boot_ring/              # 内核至开机动画衔接的加载圆环源码与 BUILD.gn
+    ├── sceneboard/                   # SceneBoard 套件校验、合成（compose_lcd2.py）、回读校验与 calculator.xml / lcd2 预装包
+    ├── tests/                        # 蓝牙回连与平板事件测试脚本
     └── hap-build/                    # macOS DevEco Studio / Hvigor 系统应用重编配置与脚本
 ```
 

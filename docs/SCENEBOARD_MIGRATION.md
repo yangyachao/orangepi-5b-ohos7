@@ -190,3 +190,27 @@ python3 scripts/sceneboard/compose_lcd2.py "$OHOS_ROOT" "$CLASSIC_SYSTEM_IMG" "$
 - 原 Wi-Fi 日志出现 DualBandSelector 选中其他 SSID、StartConnectToBssid、15 秒后 DealApRoamingStateTimeout，随后板端主动断开并重连。连续发生时每轮约 24 秒，期间也有长时间稳定连接。wifi_roam.patch 在优选 5 GHz 时按当前网络编号、SSID 和密钥管理方式过滤候选，发起切换前复核当前网络编号及 SSID。不同名称的 5 GHz 网络需手动选择，此限制仅作用于这一路自动漫游。
 - 在 SceneBoard 分支运行 scripts/setup.sh 时应用两个补丁。增量编译 arkui/ace_engine/libace_compatible.z.so 和 communication/wifi/libwifi_manager_service.z.so，然后按第 31 节流程运行 compose_lcd2.py。yyc-pc 上 ~/opi-fix/scb24/trial26/pad18.img 的 SHA-256 为 0ed2451bee0d2736f2dfc86ec0b2335a40a1a2eae864acc805cf8ae5efafa39e。离线回读和 e2fsck 通过。实机通过 HDC 更新两库和 ohos.para，串口重启，未整分区重刷。开发板 restorecon 命令不可用，SELinux 为 Permissive，未验证强制模式。重启后根分区只读，71 个文件匹配镜像，63 个包的 69 个模块注册通过。
 - 登录页、主页、泵房均恢复背景图，图表和 3D 模型可见，切后台返回后仍在线。两次读取泵房页面，三路流量从 6.60、4.60、2.63 变为 6.20、5.10、2.40 m³/h。首次联网后短测未再出现上述漫游超时，仍需长时间观察，并实测同名双频热点切换。
+
+
+## 2026-12-28 · 计算器默认横屏科学计算模式与源码维护（.44）
+
+- **上游源码**：`openharmony/applications_calculator`，固定修订 `e9d89020de9bcebc7b25217933f0af7bb40d2b09`，通过 `scripts/sceneboard/calculator.xml` 写入 OpenHarmony 构建树的 `.repo/local_manifests/calculator.xml`，检出路径为 `applications/standard/calculator`。
+- **本仓维护位置**：
+  - 补丁：`patches/04_apps_ui/applications_calculator.patch`（`18.0.0.116` / `180000116`）
+  - Local manifest：`scripts/sceneboard/calculator.xml`
+  - 签名成品包：`scripts/sceneboard/lcd2/Calc_Demo.hap`（SHA-256 `5603aad50fc204adfc06bc3be3638a4c2b4ec6ff5a610d3cb1bd56305ab0c6e5`，保留上游证书链与 profile）
+  - 本地开发目录：`apps/applications_calculator/`（已加入 `.gitignore`，避免嵌套 `.git` 与构建缓存入库）
+- **主要改动**：
+  1. `CalculatorAbility.ets`：平板启动请求 `window.Orientation.LANDSCAPE`；新增 `avoidAreaChange` 动态监听与 `getWindowDecorHeight()` 读取；修复 `unRegisterWindowCallBack` 解绑空回调的问题。
+  2. `main.ets`：`scienceFlag`、`isScienceMode`、`showSciencePanel` 默认改 `true` 并在 `aboutToAppear`/`onPageShow` 同步；平板支持横屏原地切换科学 ↔ 标准模式；顶部不再在 `floatingOrSplit` 下强行归零，悬浮窗按装饰条高度（回退 `36 vp`）避让关闭键并重算内容区高度。
+- **复现与重编**：
+
+```sh
+git clone https://gitcode.com/openharmony/applications_calculator.git apps/applications_calculator
+git -C apps/applications_calculator checkout e9d89020de9bcebc7b25217933f0af7bb40d2b09
+git -C apps/applications_calculator apply ../../patches/04_apps_ui/applications_calculator.patch
+# 使用 DevEco Studio / hvigorw 构建 phone@default (release) 后，
+# 按 scripts/sceneboard/panel_layout.py 同样的证书链与 profile 用 hap-sign-tool.jar 重签。
+```
+
+- **注意事项**：升级已有设备若此前持久化过 `scienceFlag=false`，需手动切换一次科学模式或清理计算器应用数据后生效；分屏模式下左侧科学键字号偏小与分屏浅色状态栏文字颜色为已知待优化项。
