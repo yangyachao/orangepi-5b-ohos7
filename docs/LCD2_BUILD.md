@@ -1,6 +1,6 @@
 # Orange Pi 5B · LCD2 SceneBoard 全量包
 
-`.45` 使用 `yyc-pc:~/ohos7` 的平板编译树。实机基线是 `.44` 加上单独验证过的新版启动和资源分区。`~/opi-fix/v44-guide/update.img` 保留原样，包含旧内核。`OPI_RELEASE` 仅指向这个历史基线。
+`.45` 使用 `yyc-pc:~/ohos7` 的平板编译树。当前实机测试基线为 `.45` 全量包。`~/opi-fix/v44-guide/update.img` 保留原样，包含旧内核。`OPI_RELEASE` 仅指向这个历史基线。
 
 ## 编译与打包
 
@@ -30,3 +30,13 @@ scripts/lcd2/pack-lcd2 "$dest"
 部署时保持 `scripts/lcd2/`、`scripts/sceneboard/`、`scripts/pack_update_img.sh` 的相对位置。服务器根目录 `~/opi-fix` 中的三个快捷入口链接至 `scripts/lcd2/`。旧 `build-tools` 仅供旧版复核。执行 `bash scripts/tests/lcd2_pack.sh` 可用临时目录测试选取分区、拒绝覆盖及拒绝旧包回退，不访问开发板。
 
 上板后先核对 `const.product.incremental.version` 和 `uname -a`，再运行 `aplay -L` 和 `arecord -L`，确认不设置环境变量也能列出 rockchipes8388。另需实际播放和录音、冷启动 Logo、触控、首次引导及重启回归。
+
+## .45 实机回归（2026-12-28）
+
+使用提交 `8604885` 对应的构建流程及现有编译产物生成 `opi5b.20261228.45-lcd2-scb-dev`。本次刷写的 `update.img` SHA-256 为 `ee772c7e64337d7e853b21dd6d80e0bd0790860096d114495945e36aa0627aa9`。
+
+- 全量刷写覆盖 userdata。首次启动前按镜像长度回读 11 个分区，逐字节一致。bootctrl 无独立镜像。
+- 首次解锁自动显示欢迎页。完成引导后两次重启均直接进入桌面，Wi-Fi 自动回连。IWS 1.0.2 登录页和背景显示正常，未登录业务系统。
+- 77 个系统文件和 63 个包的 69 个模块匹配。17 个应用能打开并获得焦点，部分停在首次提示页。未检测到摄像头设备。
+- 首次重启后，联系人快捷方式由占位坐标变为首页第二行第五列，截图中位置未变。第二次重启前后 20 个桌面入口坐标一致。
+- 默认 ALSA 配置可枚举 ES8388。直接播放时 audio_host 占用设备，改用 OHAudio 后播放计数持续增加。录音接口按预期返回一秒双声道数据。扬声器听感、麦克风音质和蓝牙外设重配尚待现场确认。
