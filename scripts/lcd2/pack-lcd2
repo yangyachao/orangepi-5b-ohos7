@@ -13,8 +13,13 @@ done
 mkdir -- "$1"
 dest=$(cd "$1" && pwd -P)
 mkdir "$dest/imgs"
+# BSD cp on macOS has no GNU --reflink option.
+copy_args=(-p)
+if [[ $(uname -s) == Linux ]]; then
+    copy_args+=(--reflink=auto)
+fi
 for name in "${parts[@]}"; do
-    cp -p --reflink=auto "$raw/$name" "$dest/imgs/"
+    cp "${copy_args[@]}" "$raw/$name" "$dest/imgs/"
 done
 bash "$here/vendor-lcd2" "$dest/imgs/vendor.img"
 python3 -B "$here/../sceneboard/compose_lcd2.py" "$OHOS_ROOT" "$dest/imgs/system.img"

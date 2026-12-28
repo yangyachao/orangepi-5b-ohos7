@@ -19,8 +19,11 @@ pack="$HOME/scripts/lcd2/pack-lcd2"
 grep -qx system-new "$HOME/new/imgs/system.img"
 grep -qx vendor-new "$HOME/new/imgs/vendor.img"
 for name in boot_linux resource; do cmp "$raw/$name.img" "$HOME/new/imgs/$name.img"; done
-if "$pack" "$HOME/new"; then exit 1; fi
-mkdir -p "$HOME/opi-fix/v44-guide/imgs"
-mv "$raw/boot_linux.img" "$HOME/opi-fix/v44-guide/imgs/"
-if "$pack" "$HOME/missing"; then exit 1; fi
+if "$pack" "$HOME/new" 2>"$HOME/existing.log"; then exit 1; fi
+grep -q "new" "$HOME/existing.log"
+source "$HOME/scripts/lcd2/env.sh"
+mkdir -p "$OPI_RELEASE/imgs"
+mv "$raw/boot_linux.img" "$OPI_RELEASE/imgs/"
+if "$pack" "$HOME/missing" 2>"$HOME/missing.log"; then exit 1; fi
+grep -Fxq "Missing build output: $raw/boot_linux.img" "$HOME/missing.log"
 test ! -e "$HOME/missing"

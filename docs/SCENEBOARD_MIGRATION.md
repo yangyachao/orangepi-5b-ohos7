@@ -20,7 +20,9 @@
 - 产品配置已启用 window_manager_use_sceneboard，保留控制流完整性检查。去重后在 gncheck 独立输出验证四个预置 HAP 和配置共 35 步。SceneBoard、NotificationManagement、ThemeComponent、ThemeService 全部支持 tablet，版本 20000048，签名与证书链一致，目标目录 system/app/SceneBoard。配置值 ENABLED。已检查构建依赖、安装元数据及复制内容。
 - 窗口会话管理器等目标已在远端启动构建，检查 targets.log 的最后结果。此轮主构建在应用去重前生成，整包前需按最终分支重新生成构建文件。尚未制作可刷镜像，仍需验证预装清单、Home 和系统栏唯一接管、LCD2 触控、输入法、通知与用户数据兼容。
 
-## 从迁移分支复现
+## 历史记录 · .24 迁移分支复现
+
+> 以下命令仅记录当时的独立实验树。当前编译目录为 `~/ohos7`，请按 [LCD2 构建说明](LCD2_BUILD.md) 操作。
 
 仅在独立 LCD2 构建树使用下列命令，首次构建需按 README 准备 SDK。现场已应用补丁的开发树不要直接全量重跑 setup。默认不传 --sceneboard 时保留经典架构。
 
@@ -36,7 +38,7 @@ prebuilts/build-tools/linux-x86/bin/ninja -C out/orangepi_5b -w dupbuild=warn -j
 python3 "$port/scripts/sceneboard/readback.py" "$PWD"
 ```
 
-在 yyc-pc 复核已有独立输出可执行 `cd ~/opi-fix/scb24 && python3 verify.py ~/ohos7-scb24 gncheck`。该检查覆盖构建图和组件，不能代替镜像、运行时或触控验收。
+当时在 yyc-pc 复核独立输出使用 `cd ~/opi-fix/scb24 && python3 verify.py ~/ohos7-scb24 gncheck`。该检查覆盖构建图和组件，不能代替镜像、运行时或触控验收。
 
 ## 迁移前基线
 
