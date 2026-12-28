@@ -68,7 +68,7 @@ def sources(root):
         'com.ohos.updateapp/UpdateApp.hap': 'e312a99278e820e4dd647940a930b909f04e77a534cad6f4a398b28c7731a0b6',
         'com.ohos.calculator/SCB-Calc_Demo.hap': '5603aad50fc204adfc06bc3be3638a4c2b4ec6ff5a610d3cb1bd56305ab0c6e5',
     }.items():
-        hap = Path(__file__).parent / 'lcd2' / Path(rel).name
+        hap = Path(__file__).parent / 'lcd2' / Path(rel).name.removeprefix('SCB-')
         if hashlib.sha256(hap.read_bytes()).hexdigest() != expected:
             raise ValueError(f'Unexpected LCD2 module: {rel}')
         yield rel, hap
