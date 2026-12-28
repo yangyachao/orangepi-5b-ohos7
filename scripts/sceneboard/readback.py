@@ -1,5 +1,9 @@
 """Offline verification of the actual LCD2 system ext4 image. Never mounts or writes it."""
 import filecmp
+import panel_layout
+import xml.etree.ElementTree as ET
+from workspace import configs
+from check_registry import verify_image
 import json
 from pathlib import Path
 import subprocess
@@ -27,6 +31,18 @@ def require(ok, detail):
         raise SystemExit('SceneBoard image rejected: ' + detail)
 
 
+def check_window_config(xml):
+    root = ET.fromstring(xml)
+    require(root.findtext('rotationMode') == 'screenRotation', 'screen rotation')
+    require(len(root.findall('decor')) == 1 and root.find('decor').get('enable') == 'true',
+            'window title controls')
+    # An unknown token resets the platform bitmask to ALL, including fullscreen.
+    require(len(root.findall('decor/supportedMode')) == 1 and
+            root.findtext('decor/supportedMode') == 'floating split pip fb', 'fullscreen title overlap')
+    require(not any(node.get('enable') == 'true' for node in root.findall('freeMultiWindow')),
+            'free multi-window bypasses supportedMode')
+
+
 def verify(root, image, *, composed=False):
     out = root / 'out/orangepi_5b'
     require(image.is_file() and 0 < image.stat().st_size <= 0x400000 * 512, 'system partition size')
@@ -36,6 +52,8 @@ def verify(root, image, *, composed=False):
 
         def extract(path):
             dest = work / path.rsplit('/', 1)[-1]
+            # debugfs may return zero for a missing path. Never reuse a previous dump.
+            dest.unlink(missing_ok=True)
             subprocess.run(['debugfs', '-R', f'dump /system/{path} {dest}', image], check=True)
             require(dest.is_file() and dest.stat().st_size, path)
             return dest
@@ -53,8 +71,12 @@ def verify(root, image, *, composed=False):
         check_policy(work)
         for name in ('SceneBoard', 'NotificationManagement', 'ThemeService', 'ThemeComponent'):
             path = name + '.hap'
-            require(filecmp.cmp(extract('app/SceneBoard/' + path),
-                                root / 'applications/standard/hap/sceneboard' / path, shallow=False), path)
+            original = root / 'applications/standard/hap/sceneboard' / path
+            actual = extract('app/SceneBoard/' + path)
+            if composed and name == 'SceneBoard':
+                panel_layout.check(original, actual)
+            else:
+                require(filecmp.cmp(actual, original, shallow=False), path)
         for lib in ('wm', 'wm_lite', 'inputmethod_service', 'dataobsms', 'pasteboard_service',
                     'platformsdk/dm_lite', 'platformsdk/screen_session_manager',
                     'platformsdk/scene_session_manager', 'platformsdk/session_manager_service',
@@ -67,6 +89,10 @@ def verify(root, image, *, composed=False):
                 expected_file = out / 'window/window_manager' / Path(path).name
             require(filecmp.cmp(extract(path), expected_file, shallow=False), path)
         if composed:
+            for name, content in configs().items():
+                require(extract('etc/' + name).read_text() == content, name)
+            require(filecmp.cmp(extract('bin/write_updater'), out / 'updater/updater/write_updater',
+                                shallow=False), 'write_updater')
             for path in ('etc/init/lcd2-guide.cfg', 'etc/lcd2-guide.sh'):
                 require(filecmp.cmp(extract(path), Path(__file__).with_name(Path(path).name),
                                     shallow=False), path)
@@ -99,8 +125,8 @@ def verify(root, image, *, composed=False):
             for expected in LCD2_PARAMS:
                 prefix = expected.split('=')[0] + '='
                 require([p for p in params if p.startswith(prefix)] == [expected], expected)
-            require('<rotationMode>screenRotation</rotationMode>' in
-                    extract('etc/window/resources/window_manager_config.xml').read_text(), 'screen rotation')
+            verify_image(extract)
+            check_window_config(extract('etc/window/resources/window_manager_config.xml').read_text())
             require(filecmp.cmp(extract('lib64/librender_service.z.so'),
                                 out / 'graphic/graphic_2d/librender_service.z.so', shallow=False), 'GL capture')
     subprocess.run(['sha256sum', image], check=True)

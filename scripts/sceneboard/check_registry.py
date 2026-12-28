@@ -1,4 +1,6 @@
 """Read the active registration of every preinstalled LCD2 HAP over HDC."""
+import json
+import zipfile
 import os
 from pathlib import Path
 import re
@@ -33,11 +35,35 @@ def verify(data, manifest):
     return failures
 
 
-if __name__ == '__main__':
+def manifest():
     rows = [s.split() for s in Path(__file__).with_name('installed_lcd2.txt').read_text().splitlines()]
+    if len(rows) != 69 or len({r[0] for r in rows}) != 63 or len({r[2] for r in rows}) != len(rows):
+        raise ValueError('Unexpected LCD2 registry manifest')
+    for bundle, version, path, cert in rows:
+        if not re.fullmatch(r'/system/app/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+[.]hap', path) or '..' in path:
+            raise ValueError('Unexpected HAP path: ' + path)
+    return rows
+
+
+def verify_image(extract):
+    """Check packaged identity before flash. Active registration still needs HDC."""
+    rows = manifest()
+    for bundle, version, path, _ in rows:
+        with zipfile.ZipFile(extract(path.removeprefix('/system/'))) as hap:
+            if 'module.json' in hap.namelist():
+                app = json.loads(hap.read('module.json'))['app']
+                code = app['versionCode']
+            else:
+                app = json.loads(hap.read('config.json'))['app']
+                code = app['version']['code']
+        if (app['bundleName'], str(code)) != (bundle, version):
+            raise ValueError(f"{path}: expected {bundle} {version}, got {app['bundleName']} {code}")
+    print(f'Image: {len(rows)} HAP paths, names and versions matched')
+
+
+if __name__ == '__main__':
+    rows = manifest()
     names = {r[0] for r in rows}
-    if len(rows) != 69 or len(names) != 63 or len({r[2] for r in rows}) != len(rows):
-        sys.exit('Unexpected LCD2 registry manifest')
     errors = verify(inspect(sys.argv[1], names), rows)
     for path, failed in errors:
         print(path, ', '.join(failed))

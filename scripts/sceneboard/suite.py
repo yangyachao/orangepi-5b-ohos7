@@ -4,7 +4,7 @@ import json
 import subprocess
 from pathlib import Path
 
-VERSION = 'opi5b.20261227.38-lcd2-scb-dev'
+VERSION = 'opi5b.20261228.43-lcd2-scb-dev'
 LEGACY = {'com.ohos.systemui', 'com.ohos.launcher'}
 NEW = {'com.kaiquan.lcd2.toggles', 'com.ohos.callrecorder', 'com.ohos.callsetting', 'com.ohos.communicationsetting',
        'com.ohos.emergencycommunication', 'com.ohos.intelligentscene', 'com.ohos.startup_guide',
@@ -25,8 +25,9 @@ EXTENSIONS = {
     'com.ohos.dhardwareui': 'D8B95864BA867BE8299BEB45CEC85B6905D59FD726D43C3AE60E051E9E658738',
     'com.ohos.dlpmanager': 'D2E890E59AFB0135A8ACF02558988F37A51F43E099368883DB235C04619CC31C',
 }
-# Share targets and window pickers require a caller. Keep their service entry points.
+# Keep callable extensions but omit empty activities, share targets and pickers from Home.
 HIDE_DESKTOP = {
+    'com.ohos.locationdialog': EXTENSIONS['com.ohos.locationdialog'],
     'com.ohos.bluetooth': EXTENSIONS['com.ohos.bluetooth'],
     'com.ohos.screenrecorder': '05BCE31A357F6E15E9BBD9B12F6EE40A4B9BFF3573B7ED5CBFA4D1AE3B904C93',
 }
@@ -67,7 +68,7 @@ def sources(root):
     yield 'com.kaiquan.lcd2.toggles/TabletToggles.hap', overlay
     # The upstream SceneBoard directory has no dedicated keyboard.
     ime = Path(__file__).parent / 'ime/kikaInput.hap'
-    if hashlib.sha256(ime.read_bytes()).hexdigest() != '19176216062872413a35f62813edbdc64af90dd3ab1ba0c610ea75d609dda113':
+    if hashlib.sha256(ime.read_bytes()).hexdigest() != '40ee9f5515195aec6c7f2470b56fd23405d7e468f1df9d97943a97c2f4cece78':
         raise ValueError('Unexpected tablet keyboard')
     yield 'com.example.kikakeyboard/SCB-kikaInput.hap', ime
 

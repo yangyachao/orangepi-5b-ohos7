@@ -21,11 +21,16 @@ for bin in "$AFPTOOL" "$RKIMAGEMAKER"; do
   fi
 done
 
-STAGE_DIR="$(mktemp -d)"
-VERIFY_DIR="$(mktemp -d)"
-trap 'rm -rf "$STAGE_DIR" "$VERIFY_DIR"' EXIT
-
+# Three multi-GB temporary copies can exhaust /tmp on tmpfs hosts.
+# Keep them next to the output and publish only after reverse verification.
 mkdir -p "$REL_DIR"
+IMG_DIR=$(cd "$IMG_DIR" && pwd -P)
+REL_DIR=$(cd "$REL_DIR" && pwd -P)
+WORK_DIR=$(mktemp -d "$REL_DIR/.rkpack.XXXXXXXX")
+trap 'rm -rf -- "$WORK_DIR"' EXIT
+STAGE_DIR="$WORK_DIR/stage"
+VERIFY_DIR="$WORK_DIR/verify"
+mkdir "$STAGE_DIR" "$VERIFY_DIR"
 
 cat > "$STAGE_DIR/package-file" << 'EOF'
 # NAME		Relative path
@@ -74,15 +79,14 @@ echo "=== Packing firmware.img with afptool ==="
 "$AFPTOOL" -pack "$STAGE_DIR" "$STAGE_DIR/firmware.img"
 
 echo "=== Wrapping update.img with rkImageMaker (-RK3588) ==="
-"$RKIMAGEMAKER" -RK3588 "$IMG_DIR/MiniLoaderAll.bin" "$STAGE_DIR/firmware.img" "$REL_DIR/update.img" -os_type:androidos
+"$RKIMAGEMAKER" -RK3588 "$IMG_DIR/MiniLoaderAll.bin" "$STAGE_DIR/firmware.img" "$WORK_DIR/update.img" -os_type:androidos
 
 echo "=== Reverse-unpacking & verifying SHA256 of every partition ==="
-"$RKIMAGEMAKER" -unpack "$REL_DIR/update.img" "$VERIFY_DIR"
+"$RKIMAGEMAKER" -unpack "$WORK_DIR/update.img" "$VERIFY_DIR"
 mkdir -p "$VERIFY_DIR/unpacked"
 "$AFPTOOL" -unpack "$VERIFY_DIR/firmware.img" "$VERIFY_DIR/unpacked"
 
 for f in "${PARTS[@]}"; do
-  [ "$f" = "MiniLoaderAll.bin" ] && continue
   src_hash=$(sha256sum "$IMG_DIR/$f" | awk '{print $1}')
   dst_hash=$(sha256sum "$VERIFY_DIR/unpacked/$f" | awk '{print $1}')
   if [ "$src_hash" != "$dst_hash" ]; then
@@ -91,6 +95,10 @@ for f in "${PARTS[@]}"; do
   fi
   echo "[OK] $f ($src_hash)"
 done
+
+cmp "$IMG_DIR/MiniLoaderAll.bin" "$VERIFY_DIR/boot.bin"
+echo "[OK] outer boot.bin"
+mv -f "$WORK_DIR/update.img" "$REL_DIR/update.img"
 
 echo "=== Done ==="
 ls -lh "$REL_DIR/update.img"

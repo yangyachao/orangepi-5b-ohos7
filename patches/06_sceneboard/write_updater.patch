@@ -1,0 +1,13 @@
+diff --git a/utils/write_updater.cpp b/utils/write_updater.cpp
+index 2006dd6..e3ed0ef 100644
+--- a/utils/write_updater.cpp
++++ b/utils/write_updater.cpp
+@@ -241,5 +241,6 @@ int main(int argc, char **argv)
+     }
+     HandleMiscInfo(argc, argv);
+-    _exit(-1);
+-    return 0;
++    // Report successful boot parameter sync to init. Preserve the existing
++    // termination behavior of other updater commands.
++    _exit(strcmp(argv[1], "updater_para") == 0 ? 0 : -1);
+ }

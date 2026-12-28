@@ -246,6 +246,7 @@ echo ""
 echo "============================================================"
 if $SCENEBOARD; then
   apply_patch "foundation/communication/netmanager_ext" "$REPO_ROOT/patches/06_sceneboard/vpn.patch"
+  apply_patch "base/update/updater" "$REPO_ROOT/patches/06_sceneboard/write_updater.patch"
   apply_patch "foundation/arkui/ace_engine" "$REPO_ROOT/patches/06_sceneboard/rawfile.patch"
   apply_patch "foundation/communication/wifi" "$REPO_ROOT/patches/06_sceneboard/wifi_roam.patch"
   apply_patch "foundation/window/window_manager" "$REPO_ROOT/patches/06_sceneboard/window_cfi.patch"

@@ -1,6 +1,8 @@
 """Assemble the LCD2 compatibility image offline. Does not access any device."""
 from pathlib import Path
+import panel_layout
 import hashlib
+from workspace import configs
 import shutil
 import subprocess
 import sys
@@ -31,7 +33,7 @@ def assemble(root, classic, target):
     require(not target.exists(), 'use a new output filename')
     verify(root, fresh)
     files = Path(__file__).with_name('lcd2_files.txt').read_text().splitlines()
-    require(len(files) == len(set(files)) == 43, 'LCD2 manifest')
+    require(len(files) == len(set(files)) == 44, 'LCD2 manifest')
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         work = Path(tmp).resolve()
         img = work / 'trial.img'
@@ -46,6 +48,12 @@ def assemble(root, classic, target):
             src = Path(__file__).with_name(Path(path).name)
             shutil.copyfile(src, work / src.name)
             commands += [f'write {src.name} /system/{path}', f'set_inode_field /system/{path} mode 0100644']
+        commands += ['mkdir /system/etc/desktop', 'set_inode_field /system/etc/desktop mode 040755']
+        for name, content in configs().items():
+            (work / name).parent.mkdir(exist_ok=True)
+            path = '/system/etc/' + name
+            (work / name).write_text(content)
+            commands += [f'write {name} {path}', f'set_inode_field {path} mode 0100644']
         for name in sorted(LEGACY):
             directory = '/system/app/' + name
             entries = subprocess.check_output(['debugfs', '-R', 'ls -p ' + directory, classic],
@@ -66,6 +74,7 @@ def assemble(root, classic, target):
             commands += [f'write {src.name} {path}', f'set_inode_field {path} mode 0100644']
         out = root / 'out/orangepi_5b'
         rebuilt = {
+            'write_updater': 'updater/updater',
             'libace_compatible.z.so': 'arkui/ace_engine',
             'libwifi_manager_service.z.so': 'communication/wifi',
             'LocationDialog.hap': str(Path(LOCATION).parent),
@@ -87,7 +96,13 @@ def assemble(root, classic, target):
                 extract(classic, path, dest)
                 xml = dest.read_text()
                 require(xml.count('<Configs>') == 1 and '<rotationMode>' not in xml, name)
+                # Fullscreen decor draws an extra title under the status bar.
+                decor = '<decor enable="true"></decor>'
+                require(xml.count(decor) == 1, 'unexpected classic decor configuration')
+                xml = xml.replace(decor, '<decor enable="true"><supportedMode>floating split pip fb</supportedMode></decor>')
                 dest.write_text(xml.replace('<Configs>', '<Configs>\n    <rotationMode>screenRotation</rotationMode>'))
+            elif name == 'SceneBoard.hap':
+                panel_layout.build(root, dest)
             elif name not in POLICY:
                 extract(fresh, path, dest)
             if name == 'screencapture_config.para':
@@ -108,8 +123,9 @@ def assemble(root, classic, target):
             if not (path.startswith('/system/app/SceneBoard/') or name in
                     ('unirender.config', 'sceneboard.config', 'libsessionmanagerservice_napi.z.so', 'libsession_manager_service.z.so')):
                 commands.append('rm ' + path)
-            mode = '0100500' if name == 'ohos.para' else '0100644'
+            mode = {'ohos.para': '0100500', 'write_updater': '0100755'}.get(name, '0100644')
             commands += [f'write {name} {path}', f'set_inode_field {path} mode {mode}']
+        commands.append('set_inode_field /system/bin/write_updater gid 2000')
         subprocess.run(['debugfs', '-w', '-f', '-', img], cwd=work, text=True,
                        input='\n'.join(commands) + '\n', check=True)
         for path in files:

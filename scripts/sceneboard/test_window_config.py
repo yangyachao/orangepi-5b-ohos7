@@ -1,0 +1,19 @@
+"""Check the fullscreen title policy without booting the tablet."""
+import unittest
+
+from readback import check_window_config
+
+
+class WindowConfigTest(unittest.TestCase):
+    def test_mode_scope(self):
+        xml = ('<Configs><rotationMode>screenRotation</rotationMode>'
+               '<decor enable="true"><supportedMode>floating split pip fb</supportedMode></decor>'
+               '</Configs>')
+        check_window_config(xml)
+        for bad in (xml.replace('floating ', 'fullscreen floating '),
+                    xml.replace('split ', ''), xml.replace('pip', 'invalid'),
+                    xml.replace('true', 'false'),
+                    xml.replace('</Configs>', '<freeMultiWindow enable="true"/></Configs>'),
+                    xml.replace('screenRotation', '')):
+            with self.subTest(xml=bad), self.assertRaises(SystemExit):
+                check_window_config(bad)
