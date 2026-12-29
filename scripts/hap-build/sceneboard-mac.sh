@@ -32,9 +32,11 @@ if [[ $# == 1 ]]; then
     GIT_CEILING_DIRECTORIES="$base" git apply --reverse --check "$patch"
     grep -q 'defaultScreenOrientation: number = 1;' staticcommon/basecommon/windowscene/src/main/ets/screen/session/SCBScreenSession.ts
 fi
-# The public SDK lacks system-only APIs, kit exports and WindowScene interfaces.
+# The public SDK lacks system-only APIs, kit exports and WindowScene interfaces,
+# and its oh-uni-package.json releaseType must match the sibling SceneBoard HAPs
+# (otherwise BMS rejects multi-HAP installation with RELEASETYPE_NOT_SAME).
 ets="$base/sdk/26.0.0/ets"
-ssh "$host" "cd $root/prebuilts/ohos-sdk/linux/26.0.0/ets && tar czf - api kits component build-tools/ets-loader/{kit_configs,components,declarations,tsconfig.json,sysResource.js}" | tar xzf - -C "$ets"
+ssh "$host" "cd $root/prebuilts/ohos-sdk/linux/26.0.0 && tar czf - {ets,js,native,previewer,toolchains}/oh-uni-package.json ets/api ets/kits ets/component ets/build-tools/ets-loader/{kit_configs,components,declarations,tsconfig.json,sysResource.js}" | tar xzf - -C "$base/sdk/26.0.0"
 python3 - "$ets/build-tools/ets-loader/tsconfig.json" <<'PY'
 from pathlib import Path
 import json, re, sys

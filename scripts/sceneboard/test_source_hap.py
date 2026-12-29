@@ -18,11 +18,13 @@ class SourceHapTest(unittest.TestCase):
         self.write(self.base)
 
     @staticmethod
-    def write(path, *, devices=('default', 'tablet'), permission='TEST', abc=b'original', native=True):
+    def write(path, *, devices=('default', 'tablet'), permission='TEST', abc=b'original', native=True,
+              api_release_type='Beta'):
         module = dict(name='phone_sceneboard', type='entry', mainElement='Main',
                       deviceTypes=devices, requestPermissions=[dict(name=permission)])
         app = dict(bundleName='com.ohos.sceneboard', versionCode=20000048,
-                   versionName="6.0.0.100", debug=False, minAPIVersion=23, targetAPIVersion=23)
+                   versionName="6.0.0.100", debug=False, minAPIVersion=23, targetAPIVersion=23,
+                   apiReleaseType=api_release_type)
         with ZipFile(path, 'w') as z:
             z.writestr('module.json', json.dumps(dict(app=app, module=module)))
             z.writestr('ets/modules.abc', abc)
@@ -35,7 +37,8 @@ class SourceHapTest(unittest.TestCase):
         check_contents(self.base, self.built)
 
     def test_incompatible_packages(self):
-        for options in (dict(devices=['default']), dict(permission='EXTRA'), dict(abc=b''), dict(native=False)):
+        for options in (dict(devices=['default']), dict(permission='EXTRA'), dict(abc=b''), dict(native=False),
+                        dict(api_release_type='Release')):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 self.write(self.built, **options)
                 check_contents(self.base, self.built)

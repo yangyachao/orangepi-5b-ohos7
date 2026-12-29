@@ -1,6 +1,6 @@
 # Orange Pi 5B · LCD2 SceneBoard 全量包
 
-当前实机基线为 `.47`，`OPI_RELEASE` 指向 `~/opi-fix/v47`，仅用于核对。打包 `.48` 前须先按 [SceneBoard 源码构建](#source-build) 准备签名主模块。打包不读取历史包。
+当前实机基线为 `.48`，`OPI_RELEASE` 指向 `~/opi-fix/v48`，仅用于核对。打包 `.48` 及后续版本前须先按 [SceneBoard 源码构建](#source-build) 准备签名主模块。打包不读取历史包。
 
 ## 编译与打包
 
@@ -44,15 +44,15 @@ bash scripts/tests/lcd2_pack.sh
 
 <a id="source-build"></a>
 
-## LCD2 .48 SceneBoard 主模块源码构建（2026-12-29）
+## LCD2 .48 SceneBoard 主模块源码构建与全量实机验收（2026-12-29）
 
-实机基线为 `.47`。分支 `feat/sceneboard-source-lcd2` 已生成离线候选 `opi5b.20261229.48-lcd2-scb-dev`。保留 `~/opi-fix/v47/update.img` 和原板数据。
+实机基线已升级至 `opi5b.20261229.48-lcd2-scb-dev`（合并自 `feat/sceneboard-source-lcd2` 并合入多包 `apiReleaseType` 一致性修复）。历史基线保留 `~/opi-fix/v47/update.img`。
 
 ### 构建与签名
 
 - 上游为 `applications/standard/window_scene_board` 的 `5289e9d97514c8ee5dc186f7570870d33caf0b96`。沿用支持 tablet 的 `phone_sceneboard`，补丁位于 `patches/06_sceneboard/window_scene_board.patch`。6 个 ArkTS/TS 文件处理逻辑横屏、左右分屏、最近任务、旧任务方向归零及控制中心卡片排布。桌面网格和原生 DMS 继续沿用 .47。通知管理和两个主题模块仍使用原版预编译包。
-- 在 Mac 仓库根目录运行 `BUILD_HOST=ohos-builder scripts/hap-build/sceneboard-mac.sh /tmp/lcd2-build-48`，将示例中的 `ohos-builder` 换成可通过 SSH 连接的编译机地址或别名。目标目录必须不存在。加 `--upstream` 可另建未打补丁的对照包。脚本按清单从编译机导出指定提交，忽略其未提交文件。需要先在主机上同步清单里的 window_scene_board 仓库。Mac 使用 DevEco、OpenHarmony 26.0.0 SDK 和 APFS 克隆副本，导入编译机系统接口与上游 SDK 补充声明。原版和横屏版均编译成功。
-- 将生成的 `SceneBoard-unsigned.hap` 传至编译机，使用下列命令签名。原版 HAP 用于核对身份和权限。脚本复用原证书链及 profile，并确认签名前后所有输入文件字节一致。签名会生成 .pages.info。请保留原有签名包，先将新包写到独立目录。每次重签可能改变摘要，验签通过后更新仓库的 `scripts/sceneboard/source_hap.sha256`，并将它同步至打包工作目录。
+- 在 Mac 仓库根目录运行 `BUILD_HOST=ohos-builder scripts/hap-build/sceneboard-mac.sh /tmp/lcd2-build-48`，将示例中的 `ohos-builder` 换成可通过 SSH 连接的编译机地址或别名。目标目录必须不存在。加 `--upstream` 可另建未打补丁的对照包。脚本按清单从编译机导出指定提交，忽略其未提交文件。需要先在主机上同步清单里的 window_scene_board 仓库。Mac 使用 DevEco、OpenHarmony 26.0.0 SDK 和 APFS 克隆副本，导入编译机系统接口、上游 SDK 补充声明及 5 份 `oh-uni-package.json`（保持 `apiReleaseType` 为 `Beta`，与同包其余 3 个预编译 HAP 一致，避免清空 `userdata` 全量刷机时 BMS 报 `ERR_APPEXECFWK_INSTALL_RELEASETYPE_NOT_SAME` 导致 SceneBoard 未安装与 `user 100` 未激活）。原版和横屏版均编译成功。
+- 将生成的 `SceneBoard-unsigned.hap` 传至编译机，使用下列命令签名。原版 HAP 用于核对身份、权限和 `apiReleaseType`。脚本复用原证书链及 profile，并确认签名前后所有输入文件字节一致。签名会生成 .pages.info。请保留原有签名包，先将新包写到独立目录。每次重签可能改变摘要，验签通过后更新仓库的 `scripts/sceneboard/source_hap.sha256`，并将它同步至打包工作目录。
 
 ```bash
 # 在编译机的仓库根目录执行，IN 指向本次 Mac 生成并已传输的未签名 HAP
@@ -68,12 +68,12 @@ install -m 0644 "$stage/SceneBoard.hap" "$out/SceneBoard.hap"
 
 - 全量合成只接受与清单一致的签名包，缺失或摘要不符时停止。Ninja 的 sceneboard_hap 仍负责基础镜像的预编译输入，最终合成时由源码包覆盖。已移除 panel_layout.py 的字节码改写路径。切换至 .46 旧树时，setup.sh 对窗口管理和计算器使用增量补丁，已验证新树、旧树、重复运行三种情况。
 
-### 离线验收
+### 离线校验与全量实机验收
 
-- `~/opi-fix/v48/update.img` 共 4,039,391,818 字节，SHA-256 为 `f34ff84247fa5a0b1958c483328bc70cd5e502dc878305bd952e93ae6f1507e0`。重新解包与 14 项摘要校验通过，system 文件系统只读检查及 70 个 HAP 的路径、包名和版本校验通过。
-- 从 system.img 回读的 SceneBoard.hap 与横屏签名包相同。其 SHA-256 为 `66a832be2fec813004694b313d67fd39f092791ba4246da026ea26d844a752b3`。其中 modules.abc 与编译输出逐字节相同，SHA-256 为 `ddaba964873aeee3c4c01f487d52994ea4ac57ee0bcb7737ede4406a64fe186f`。构建使用 SDK 26.0.0.38 Release，原包为 26.0.0.35 Beta，ABC 版本均为 13.0.1.0。
-- 单元测试 14 项、预装策略测试 2 项及打包脚本测试通过。构建器将 hgmnapi 和 fusionsearchclient 识别为外部依赖，原版也包含两者引用。镜像存在 libhgmnapi.z.so，未确认融合搜索服务可用。全局搜索暂缓验收。临时构建日志及签名对照包在 `~/opi-fix/work48`。
-- 在保留数据的 .47 原板上仅替换 SceneBoard 主模块并重启，回读包与候选签名包一致。解锁、8×4 桌面、控制中心、左右分屏、3×2 最近任务及分屏恢复、横屏软键盘均通过。无线投屏仅验证发现设备。尚未全量刷写 .48。
+- `~/opi-fix/v48/update.img` 共 4,039,391,818 字节，SHA-256 为 `711940b319e264a227a83bda243b5d7309cc7e72e8b1c23f23b070791d658b58`（`system.img`：`c4ef0897b1e1bd9f1b432ea0ea597ab790f7673f4f023a07873e6cf2fa62b77c`；`vendor.img`：`24c96a72534f6a4074c9c7a9a6dc794b5a533d6399a59bfd97ef627018c02727`）。重新解包与 14 项摘要校验通过，`system` 文件系统只读检查、70 个 HAP 的路径/包名/版本校验及 79 份 ALSA 配置回读通过。
+- 从 `system.img` 与实机回读的 `SceneBoard.hap` 与横屏签名包一致，SHA-256 为 `28b1d520f123ebccd2871a20e80e2f9fc4921c15625823cbcff3e29b30568d79`（`md5sum` `26e5bfb295595e4f4e5f84b6a3e2dfe3`）。其中 `modules.abc` 与编译输出逐字节相同，SHA-256 为 `ddaba964873aeee3c4c01f487d52994ea4ac57ee0bcb7737ede4406a64fe186f`。构建使用 SDK `26.0.0.38 Beta`（与原包 `26.0.0.35 Beta` 及同包其余 3 份 HAP 同为 `Beta`），ABC 版本均为 `13.0.1.0`。
+- 单元测试 14 项（含 `apiReleaseType` 失配拒绝测试）、预装策略测试 2 项及打包脚本测试通过。全局搜索按当前安排搁置。
+- **全量刷机实机回归（清空 `userdata`）**：经 Rockchip Loader 全量写入 `~/opi-fix/v48/update.img` 并串口自动恢复 Wi-Fi 后首启直入锁屏与首次引导；版本 `opi5b.20261229.48-lcd2-scb-dev`，`aplay -L` 枚举 `rockchipes8388`，DMS Server/Client 均为 `Rotation=0` / `DisplayOrientation=1 (LANDSCAPE)`；完成首次引导后确认 8×4 桌面网格（`DESKTOP_LAYOUT_INFO` `column=8, row=4`）、源码编译控制中心布局、浏览器/备忘录/文件管理/日历/IWS 均为正立 `1280×800`、设置与横屏软键盘（`1280×356`）、计算器全屏科学模式；通过一步分屏手势完成「计算器 + 时钟」左右分屏（计算器自动切普通标准模式 `[0,0,636,800]`，时钟 `[644,0,636,800]`）并在 3×2 最近任务中恢复分屏对（注：上游 `5289e9d9` 已移除桌面图标长按 `startSplitFromIcon` 菜单项，分屏走一步分屏手势）；无线投屏验证同意弹窗、开启蓝牙、关闭重开无白板回归，并对 Linux GNOME 临时接收端完成 P2P 建组、RTSP `PLAY OK`、连续 3 次 M16 心跳、1080p 解码帧目视核验与断连清理；全程 `SceneBoard` / `OHCast` / `sharing_service` 零崩溃。
 
 ## .46 实机回归（2026-12-29）
 

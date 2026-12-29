@@ -28,7 +28,7 @@ def check_contents(original, candidate):
                 raise ValueError('Empty SceneBoard entry: ' + entry)
         before, after = [json.loads(z.read('module.json')) for z in (base, built)]
         for section, keys in (
-            ('app', ('bundleName', 'versionCode', 'versionName', 'minAPIVersion', 'targetAPIVersion', 'debug')),
+            ('app', ('bundleName', 'versionCode', 'versionName', 'minAPIVersion', 'targetAPIVersion', 'apiReleaseType', 'debug')),
             ('module', ('name', 'type', 'mainElement', 'deviceTypes')),
         ):
             for key in keys:
