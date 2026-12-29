@@ -36,7 +36,7 @@ def assemble(root, target, fresh=None):
     require(not target.exists(), 'use a new output filename')
     verify(root, fresh)
     files = Path(__file__).with_name('lcd2_files.txt').read_text().splitlines()
-    require(len(files) == len(set(files)) == 50, 'LCD2 manifest')
+    require(len(files) == len(set(files)) == 51, 'LCD2 manifest')
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         work = Path(tmp).resolve()
         img = work / 'trial.img'
