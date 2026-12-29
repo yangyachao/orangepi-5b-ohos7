@@ -54,20 +54,60 @@ def patch(data):
         '60 00 42 00 63 82 '        # lda v0; ldobjbyname MEDIA_ITEM_NAME
         '28 02 04 d5'               # stricteq 2, a3; nop
     )
-    # SCBScenePanel.initDefaultSplit calls SCBRotateUtils.isVertical(rotation)
-    # (hardcoded 0/180 = vertical) instead of containerSession.isVertical(rotation),
-    # ignoring const.window.device.orientation_map=90,0,270,180 on landscape tablets.
-    # Replace SCBRotateUtils load with lda a3 (60 08); sta v3 (61 03); nop x4.
-    if out[0x1405a3a:0x1405a42] != bytes.fromhex('7e 62 61 03 fe 09 96 59'):
-        raise ValueError('Unexpected initDefaultSplit bytecode')
-    out[0x1405a3a:0x1405a42] = bytes.fromhex('60 08 61 03 d5 d5 d5 d5')
-    # SCBSceneContainerSession.updateSessionRectForSplit uses SCBScreenProperty.isScreenVertical()
-    # when rotate_policy==1, which hardcodes defaultScreenOrientation=0 (portrait).
-    # Change jnez (+0x29) to jmp (+0x29) so it falls through to this.isVertical(rotation),
-    # honoring const.window.device.orientation_map=90,0,270,180 for left-right split.
-    if out[0x1860e85:0x1860e8a] != bytes.fromhex('fb 14 3f 51 29'):
-        raise ValueError('Unexpected updateSessionRectForSplit bytecode')
-    out[0x1860e88] = 0x4d
+    # LCD2 runs phone_sceneboard with rotate_policy=1 and fixed_rotation=0 on a
+    # 1280x800 landscape display (phyrotation.offset=90, orientation_map=90,0,270,180).
+    # 1) Mark defaultScreenOrientation non-zero (landscape-at-0) in SCBScreenProperty
+    #    and SCBScreenSession constructors so isScreenVertical() and all 15
+    #    defaultScreenOrientation===0 checks (keyboard, split, navbar, desktop,
+    #    lockscreen, animations) treat rotation=0 as landscape.
+    if out[0x18ae1fc:0x18ae203] != bytes.fromhex('60 00 43 10 eb 4b 03'):
+        raise ValueError('Unexpected SCBScreenProperty defaultScreenOrientation bytecode')
+    out[0x18ae1fc:0x18ae1fe] = bytes.fromhex('02 d5')  # ldtrue; nop (preserves v0=0)
+    if out[0x18ae9b2:0x18ae9b9] != bytes.fromhex('60 01 43 04 eb 4b 00'):
+        raise ValueError('Unexpected SCBScreenSession defaultScreenOrientation bytecode')
+    out[0x18ae9b2:0x18ae9b4] = bytes.fromhex('02 d5')  # ldtrue; nop (preserves v1=0)
+    # 2) Align SCBRotateUtils.isVertical(rotation) with landscape-at-0 (vertical = 90|270)
+    #    so initDefaultSplit and panel animators treat rotation=0 as landscape.
+    if out[0x1460210:0x1460218] != bytes.fromhex('7e 02 61 00 fe 09 ac 44') or out[0x1460257] != 0x64:
+        raise ValueError('Unexpected SCBRotateUtils.isVertical bytecode')
+    rot_vert = bytes.fromhex(
+        '62 5a 00 00 00 '  # ldai 90
+        '28 02 04 '        # stricteq 0x2, a3
+        '61 00 '           # sta v0
+        'fb 13 03 '        # callruntime.istrue 0x3
+        '51 0c '           # jnez ret
+        '62 0e 01 00 00 '  # ldai 270
+        '28 06 04 '        # stricteq 0x6, a3
+        '61 00 '           # sta v0
+        '60 00 64'         # lda v0; return
+    )
+    out[0x1460210:0x1460258] = rot_vert + bytes([0xd5]) * (0x1460258 - 0x1460210 - len(rot_vert))
+    # 3) Align RecentDisplayManager.isScreenVertical() with landscape-at-0 (vertical = 90|270)
+    #    so Recents card scaling and layout use tablet landscape geometry.
+    if out[0xf0a3d4:0xf0a3dc] != bytes.fromhex('60 04 42 00 9b 8a 61 00') or out[0xf0a411] != 0x64:
+        raise ValueError('Unexpected RecentDisplayManager.isScreenVertical bytecode')
+    rec_vert = bytes.fromhex(
+        '60 04 42 00 9b 8a 61 01 '  # lda a2; ldobjbyname realRotateAngle; sta v1
+        '62 5a 00 00 00 '           # ldai 90
+        '28 04 01 '                 # stricteq 0x4, v1
+        '61 00 '                    # sta v0
+        'fb 13 05 '                 # callruntime.istrue 0x5
+        '51 0c '                    # jnez ret
+        '62 0e 01 00 00 '           # ldai 270
+        '28 0a 01 '                 # stricteq 0xa, v1
+        '61 00 '                    # sta v0
+        '60 00 64'                  # lda v0; return
+    )
+    out[0xf0a3d4:0xf0a412] = rec_vert + bytes([0xd5]) * (0xf0a412 - 0xf0a3d4 - len(rec_vert))
+    # 4) In SCBScenePersistent.recoverToContainerSession, ignore stale persisted
+    #    rotation (e.g. 270 from older builds/configs) on fixed-rotation LCD2 so
+    #    recovered missions inherit 1280x800 and currentRotation=0 instead of
+    #    staying permanently locked sideways when fixed_rotation=0 skips rotation.
+    if (out[0x186a916:0x186a920] != bytes.fromhex('60 01 42 18 d2 44 2e 1a 01 09') or
+            out[0x186a944:0x186a946] != bytes.fromhex('60 09')):
+        raise ValueError('Unexpected SCBScenePersistent.recoverToContainerSession bytecode')
+    out[0x186a916:0x186a920] = bytes.fromhex('62 00 00 00 00 61 02 d5 d5 d5')  # ldai 0; sta v2; nop x3
+    out[0x186a944:0x186a946] = bytes.fromhex('60 02')                          # lda v2 (0)
     struct.pack_into('<I', out, 8, zlib.adler32(out[12:]))
     return bytes(out)
 

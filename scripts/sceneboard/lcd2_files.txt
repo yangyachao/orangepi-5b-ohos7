@@ -35,6 +35,7 @@
 /system/etc/window/resources/window_manager_config.xml
 /system/lib64/librender_service.z.so
 /system/lib64/platformsdk/libscreen_session_manager.z.so
+/system/lib64/platformsdk/libscreen_session_manager_client.z.so
 /system/lib64/platformsdk/librender_service_base.z.so
 /system/app/VpnDialog/VpnDialog.hap
 /system/app/LocationDialog/LocationDialog.hap

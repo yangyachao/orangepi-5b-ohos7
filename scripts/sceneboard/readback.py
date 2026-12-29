@@ -22,6 +22,7 @@ const.window.phyrotation.offset=90
 const.window.device.default_screen_rotation=0
 const.window.device.fixed_rotation=0
 const.window.device.orientation_map=90,0,270,180
+const.window.device.rotatable=0
 const.window.device.rotation_optimization_switch=1
 const.window.device.rotate_policy=1
 const.window.screen.scan_type=1
@@ -81,13 +82,15 @@ def verify(root, image, *, composed=False):
                 require(filecmp.cmp(actual, original, shallow=False), path)
         for lib in ('wm', 'wm_lite', 'inputmethod_service', 'dataobsms', 'pasteboard_service',
                     'platformsdk/dm_lite', 'platformsdk/screen_session_manager',
+                    'platformsdk/screen_session_manager_client',
                     'platformsdk/scene_session_manager', 'platformsdk/session_manager_service',
                     'module/sessionmanagerservice_napi', 'module/scenesessionmanager_napi',
                     'module/screensessionmanager_napi', 'module/inputmethodengine'):
             folder, _, name = lib.rpartition('/')
             path = str(Path('lib64') / folder / ('lib' + name + '.z.so'))
             expected_file = out / 'packages/phone/system' / path
-            if composed and lib == 'platformsdk/screen_session_manager':
+            if composed and lib in ('platformsdk/screen_session_manager',
+                                    'platformsdk/screen_session_manager_client'):
                 expected_file = out / 'window/window_manager' / Path(path).name
             require(filecmp.cmp(extract(path), expected_file, shallow=False), path)
         if composed:

@@ -47,11 +47,11 @@ def defaults():
     if len(set(DOCK + DESKTOP)) != len(items):
         raise ValueError('duplicate launcher entry')
     return {
-        # LCD2's 90-degree panel uses VerticalPad, which swaps the policy axes.
+        # LCD2 runs landscape PadLayoutRulesController directly (defaultScreenOrientation != 0).
         'desktop/grid_layout_config.json': dict(
-            column=rows, row=columns, iconSize=58, space=64, spaceOfColumn=64,
-            spaceOfRow=64, verticalSpace=64,
-            portraitLayout=dict(spaceOfColumn=80, spaceOfRow=66)),
+            column=columns, row=rows, iconSize=58, space=64, spaceOfColumn=80,
+            spaceOfRow=66, verticalSpace=64,
+            portraitLayout=dict(spaceOfColumn=64, spaceOfRow=64)),
         'hw_launcher_default_workspace.json': dict(
             layoutDescription=dict(pageCount=1, row=rows, column=columns, maxPage=18, maxForm=80),
             layoutInfo=items),

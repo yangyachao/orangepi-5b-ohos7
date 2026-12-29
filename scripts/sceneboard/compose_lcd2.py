@@ -97,6 +97,7 @@ def assemble(root, target, fresh=None):
             'librender_service_base.z.so': 'graphic/graphic_2d',
             'librender_service.z.so': 'graphic/graphic_2d',
             'libscreen_session_manager.z.so': 'window/window_manager',
+            'libscreen_session_manager_client.z.so': 'window/window_manager',
         }
         for path in files:
             name = Path(path).name

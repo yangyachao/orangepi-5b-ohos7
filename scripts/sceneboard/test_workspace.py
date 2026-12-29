@@ -12,7 +12,7 @@ class WorkspaceTest(unittest.TestCase):
         items = files['hw_launcher_default_workspace.json']['layoutInfo']
         grid = files['desktop/grid_layout_config.json']
         layout = files['hw_launcher_default_workspace.json']['layoutDescription']
-        self.assertEqual((grid['row'], grid['column']), (8, 4))
+        self.assertEqual((grid['column'], grid['row']), (8, 4))
         self.assertEqual((layout['column'], layout['row']), (8, 4))
         desktop = [i for i in items if i['container'] == -100]
         self.assertEqual([(i['row'], i['column']) for i in desktop],

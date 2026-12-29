@@ -1,5 +1,5 @@
 diff --git a/window_scene/screen_session_manager/src/screen_session_manager.cpp b/window_scene/screen_session_manager/src/screen_session_manager.cpp
-index 2c15d318f4..b5a6d9dcfd 100644
+index 2c15d318f4..aac5504ec7 100644
 --- a/window_scene/screen_session_manager/src/screen_session_manager.cpp
 +++ b/window_scene/screen_session_manager/src/screen_session_manager.cpp
 @@ -1642,6 +1642,8 @@ void ScreenSessionManager::SetScreenCorrection()
@@ -19,14 +19,16 @@ index 2c15d318f4..b5a6d9dcfd 100644
      oss << "screenRotation: " << static_cast<int32_t>(screenRotation) << " ret value: " << ret;
      oss << "correctionRet:" << correctionRet;
      TLOGNFW(WmsLogTag::DMS, "%{public}s", oss.str().c_str());
-@@ -4947,6 +4948,19 @@ void ScreenSessionManager::CreateScreenProperty(ScreenId screenId, ScreenPropert
+@@ -4947,6 +4948,22 @@ void ScreenSessionManager::CreateScreenProperty(ScreenId screenId, ScreenPropert
      }
  #endif
      property.CalcDefaultDisplayOrientation();
-+    // LCD2 is a fixed portrait panel mounted clockwise. SCB applies the fixed
-+    // angle on connect, so it needs the logical landscape bounds on its first frame.
++    // LCD2 is a vertical-scan portrait panel (800x1280) mounted clockwise 90 deg
++    // (phyrotation.offset=90, scan_type=1). Provide logical landscape bounds and
++    // LANDSCAPE display orientation on the first frame before SceneBoard connects.
 +    if (screenId == SCREEN_ID_DEFAULT && screenMode.GetScreenWidth() == 800 &&
 +        screenMode.GetScreenHeight() == 1280 &&
++        SCREEN_SCAN_TYPE == SCAN_TYPE_VERTICAL &&
 +        system::GetParameter("const.window.phyrotation.offset", "") == "90") {
 +        const auto width = screenMode.GetScreenHeight();
 +        const auto height = screenMode.GetScreenWidth();
@@ -34,22 +36,45 @@ index 2c15d318f4..b5a6d9dcfd 100644
 +        property.SetValidWidth(width);
 +        property.SetValidHeight(height);
 +        property.SetAvailableArea({ 0, 0, width, height });
-+        property.SetRotationAndScreenRotationOnly(Rotation::ROTATION_90);
++        property.SetRotationAndScreenRotationOnly(Rotation::ROTATION_0);
++        property.CalcDefaultDisplayOrientation();
 +    }
      property.SetScreenShape(ScreenSettingHelper::GetScreenShape(screenId));
      DisplayGroupId groupId = DISPLAY_GROUP_ID_DEFAULT;
      ScreenId mainDisplayId = MAIN_SCREEN_ID_DEFAULT;
-@@ -13406,6 +13420,13 @@ void ScreenSessionManager::HandleScreenRotationAndBoundsWhenSetClient(sptr<Scree
+@@ -13406,6 +13423,14 @@ void ScreenSessionManager::HandleScreenRotationAndBoundsWhenSetClient(sptr<Scree
      ScreenId screenId = screenSession->GetScreenId();
      GetCurrentScreenPhyBounds(phyWidth, phyHeight, isReset, screenId);
      auto localRotation = screenSession->GetRotation();
-+    // Keep the configured LCD2 rotation across both initial and replacement
++    // Keep the configured LCD2 landscape bounds across both initial and replacement
 +    // SceneBoard connections. Resetting to native portrait here clips the UI.
-+    if (screenId == SCREEN_ID_DEFAULT && localRotation == Rotation::ROTATION_90 &&
++    if (screenId == SCREEN_ID_DEFAULT && localRotation == Rotation::ROTATION_0 &&
 +        phyWidth == 800.0f && phyHeight == 1280.0f &&
++        SCREEN_SCAN_TYPE == SCAN_TYPE_VERTICAL &&
 +        system::GetParameter("const.window.phyrotation.offset", "") == "90") {
 +        return;
 +    }
      if (FoldScreenStateInternel::IsSecondaryDisplayFoldDevice()) {
          FoldDisplayMode displayMode = GetFoldDisplayMode();
          if (displayMode == FoldDisplayMode::FULL) {
+diff --git a/window_scene/screen_session_manager_client/src/screen_session_manager_client.cpp b/window_scene/screen_session_manager_client/src/screen_session_manager_client.cpp
+index 8aa6688de9..dce8f99f76 100644
+--- a/window_scene/screen_session_manager_client/src/screen_session_manager_client.cpp
++++ b/window_scene/screen_session_manager_client/src/screen_session_manager_client.cpp
+@@ -530,6 +530,16 @@ void ScreenSessionManagerClient::UpdateScreenRotationProperty(ScreenId screenId,
+         TLOGE(WmsLogTag::DMS, "screenSessionManager_ is null");
+         return;
+     }
++    // Vertical-scan LCD2 mounted clockwise 90 deg uses phyrotation.offset=90
++    // (opposite upstream 270 deg vertical-scan convention). SceneBoard adds +90
++    // to displayRotation (90 -> 180), so normalize notifyRotation_ by +180 deg
++    // once at the client entry so both server DMS and client ScreenSession
++    // report Rotation::ROTATION_0 and DisplayOrientation::LANDSCAPE.
++    if (screenId == 0 &&
++        system::GetIntParameter("const.window.screen.scan_type", 0) == 1 &&
++        system::GetParameter("const.window.phyrotation.offset", "") == "90") {
++        directionInfo.notifyRotation_ = (((directionInfo.notifyRotation_ + 180) % 360) + 360) % 360;
++    }
+     screenSessionManager_->UpdateScreenDirectionInfo(screenId, directionInfo, screenPropertyChangeType, bounds);
+     screenSessionManager_->UpdateScreenRotationProperty(screenId, bounds, directionInfo.notifyRotation_,
+         screenPropertyChangeType);
