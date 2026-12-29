@@ -16,7 +16,7 @@ com.ohos.amsdialog 1000018 /system/app/com.ohos.amsdialog/intent_debug_app.hap A
 com.ohos.arkwebcore 700003800 /system/app/com.ohos.arkwebcore/ArkWebCore.hap 8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5
 com.ohos.backgroundtaskmgr.resources 5 /system/app/com.ohos.backgroundtaskmgr.resources/BackgroundTaskResources.hap EFDBE35DD45860CE04BA8DB3F38C0DA15233F6FDEC2B031D1721923FFA5E309C
 com.ohos.browser 10000001 /system/app/com.ohos.browser/Browser.hap 0CECFA7A75E1F7FE9B5382E0EF3E8D178510AF8A6D76EE624A9CCADB9FBC65B0
-com.ohos.calculator 180000116 /system/app/com.ohos.calculator/SCB-Calc_Demo.hap 6D2E474CE933386B461600B03B5930FF40CAE2933D1A731E370EC067ADCCA299
+com.ohos.calculator 180000117 /system/app/com.ohos.calculator/SCB-Calc_Demo.hap 6D2E474CE933386B461600B03B5930FF40CAE2933D1A731E370EC067ADCCA299
 com.ohos.calendar 1600113500 /system/app/com.ohos.calendar/Calendar.hap 8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5
 com.ohos.calendardata 140005130 /system/app/com.ohos.calendardata/CalendarData.hap 8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5
 com.ohos.callrecorder 60000319 /system/app/com.ohos.callrecorder/CallRecorder.hap DE99136A8BD141179B51EA3D8CF8402BBA4D6646063D7E35CA8E90E117D3F2CD

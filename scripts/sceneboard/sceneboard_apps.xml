@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <project groups="default,ohos:standard,ohos:system"
+           name="window_scene_board"
+           path="applications/standard/window_scene_board"
+           remote="gitcode"
+           revision="5289e9d97514c8ee5dc186f7570870d33caf0b96"/>
+  <project groups="default,ohos:standard,ohos:system"
+           name="applications_clock"
+           path="applications/standard/clock"
+           remote="gitcode"
+           revision="1e61633f6c84ec8aa295cb825f9ba89fc8fff59f"/>
+  <project groups="default,ohos:standard,ohos:system"
+           name="applications_intelligentscene"
+           path="applications/standard/intelligentscene"
+           remote="gitcode"
+           revision="cdd3cb0ff9d9d394c73267cf46a4b02c24f33084"/>
+  <project groups="default,ohos:standard,ohos:system"
+           name="applications_browser"
+           path="applications/standard/browser"
+           remote="gitcode"
+           revision="8eaf083566f33e1226d70a313940a0b53289198d"/>
+  <project groups="default,ohos:standard,ohos:system"
+           name="applications_players"
+           path="applications/standard/players"
+           remote="gitcode"
+           revision="6d1414107c3112c97502496d8330d1ec1fc9b529"/>
+  <project groups="default,ohos:standard,ohos:system"
+           name="applications_screenrecorder"
+           path="applications/standard/screenrecorder"
+           remote="gitcode"
+           revision="f8c5036cac28f08d4d24e1b77aa47a4c41e5d5b4"/>
+</manifest>

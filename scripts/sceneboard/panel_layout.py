@@ -54,6 +54,20 @@ def patch(data):
         '60 00 42 00 63 82 '        # lda v0; ldobjbyname MEDIA_ITEM_NAME
         '28 02 04 d5'               # stricteq 2, a3; nop
     )
+    # SCBScenePanel.initDefaultSplit calls SCBRotateUtils.isVertical(rotation)
+    # (hardcoded 0/180 = vertical) instead of containerSession.isVertical(rotation),
+    # ignoring const.window.device.orientation_map=90,0,270,180 on landscape tablets.
+    # Replace SCBRotateUtils load with lda a3 (60 08); sta v3 (61 03); nop x4.
+    if out[0x1405a3a:0x1405a42] != bytes.fromhex('7e 62 61 03 fe 09 96 59'):
+        raise ValueError('Unexpected initDefaultSplit bytecode')
+    out[0x1405a3a:0x1405a42] = bytes.fromhex('60 08 61 03 d5 d5 d5 d5')
+    # SCBSceneContainerSession.updateSessionRectForSplit uses SCBScreenProperty.isScreenVertical()
+    # when rotate_policy==1, which hardcodes defaultScreenOrientation=0 (portrait).
+    # Change jnez (+0x29) to jmp (+0x29) so it falls through to this.isVertical(rotation),
+    # honoring const.window.device.orientation_map=90,0,270,180 for left-right split.
+    if out[0x1860e85:0x1860e8a] != bytes.fromhex('fb 14 3f 51 29'):
+        raise ValueError('Unexpected updateSessionRectForSplit bytecode')
+    out[0x1860e88] = 0x4d
     struct.pack_into('<I', out, 8, zlib.adler32(out[12:]))
     return bytes(out)
 

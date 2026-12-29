@@ -21,6 +21,7 @@ const.window.multiWindowUIType=TabletSmartWindow
 const.window.phyrotation.offset=90
 const.window.device.default_screen_rotation=0
 const.window.device.fixed_rotation=0
+const.window.device.orientation_map=90,0,270,180
 const.window.device.rotation_optimization_switch=1
 const.window.device.rotate_policy=1
 const.window.screen.scan_type=1
