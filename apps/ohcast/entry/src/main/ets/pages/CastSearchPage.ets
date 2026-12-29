@@ -427,15 +427,21 @@ struct CastSearchPage {
             .fontSize(12)
             .fontColor('#86909C')
             .textAlign(TextAlign.Center)
-          Button('重新搜索')
-            .fontSize(13)
-            .height(34)
-            .backgroundColor('#0A59F7')
-            .fontColor('#FFFFFF')
-            .borderRadius(17)
-            .onClick(() => {
-              this.triggerDiscovery();
-            })
+          if (!this.isConnected()) {
+            Button(this.snapshot.connectionState === 'connecting' ? '取消连接' : '重新搜索')
+              .fontSize(13)
+              .height(34)
+              .backgroundColor('#0A59F7')
+              .fontColor('#FFFFFF')
+              .borderRadius(17)
+              .onClick(() => {
+                if (this.snapshot.connectionState === 'connecting') {
+                  this.disconnectDevice(this.snapshot.connectingDeviceId);
+                } else if (this.snapshot.connectionState === 'idle') {
+                  this.triggerDiscovery();
+                }
+              })
+          }
         }
         .width('100%')
         .layoutWeight(1)

@@ -120,8 +120,7 @@ class CastSourceController {
       if (!ev || !expected || (ev.deviceId && ev.deviceId !== expected)) {
         return;
       }
-      hilog.info(DOMAIN, TAG, 'connectionStateChange state=%{public}d dev=%{public}s ip=%{public}s',
-        ev.state, ev.deviceName || '', ev.ipAddr || '');
+      hilog.info(DOMAIN, TAG, 'connectionStateChange state=%{public}d', ev.state);
       if (ev.state === WFD_STATE_CONNECTED || ev.state === WFD_STATE_PLAYING) {
         this.snapshot.connectionState = (ev.state === WFD_STATE_PLAYING) ? 'playing' : 'connected';
         this.snapshot.isDiscovering = false;
@@ -149,7 +148,7 @@ class CastSourceController {
 
     this.source.on('error', (raw: Object) => {
       const ev = raw as WfdErrorEvent;
-      hilog.error(DOMAIN, TAG, 'wfd error code=%{public}d msg=%{public}s', ev?.code ?? -1, ev?.message ?? '');
+      hilog.error(DOMAIN, TAG, 'wfd error code=%{public}d', ev?.code ?? -1);
       if (ev?.mac && ev.mac !== this.snapshot.connectedDeviceId && ev.mac !== this.snapshot.connectingDeviceId) {
         return;
       }
@@ -236,7 +235,6 @@ class CastSourceController {
     this.snapshot.connectingDeviceId = deviceId;
     this.snapshot.connectingDeviceName = selected.deviceName || deviceId;
     this.broadcastInternalState();
-    hilog.info(DOMAIN, TAG, 'addDevice id=%{public}s name=%{public}s', deviceId, deviceName);
     const ret = await src.addDevice(0, deviceId, selected.deviceName, selected.primaryDeviceType).catch(() => -1);
     hilog.info(DOMAIN, TAG, 'addDevice ret=%{public}d', ret);
     if (ret !== 0 && this.snapshot.connectingDeviceId === deviceId) {
@@ -256,11 +254,11 @@ class CastSourceController {
       this.broadcastInternalState();
       return 0;
     }
-    const targetId = deviceId || this.snapshot.connectedDeviceId || '';
-    hilog.info(DOMAIN, TAG, 'removeDevice id=%{public}s', targetId);
+    const targetId = deviceId || this.snapshot.connectedDeviceId || this.snapshot.connectingDeviceId || '';
     const ret = await this.source.removeDevice(targetId).catch(() => -1);
     if (ret !== 0 && this.snapshot.connectionState !== 'idle') {
-      this.snapshot.lastError = '断开未确认，请重试并检查大屏';
+      this.snapshot.lastError = this.snapshot.connectionState === 'connecting' ?
+        '取消未确认，请重试' : '断开未确认，请重试并检查大屏';
       this.broadcastInternalState();
       return ret;
     }

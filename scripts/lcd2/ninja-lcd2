@@ -6,4 +6,10 @@ if [[ $# == 0 ]]; then set -- -n kernel images sceneboard_hap; fi
 exec podman run --rm --pull=never --security-opt label=disable \
   -v "$OHOS_ROOT:/home/openharmony" -w /home/openharmony localhost/ohos7-builder bash -ec '
 export PATH="$PWD/prebuilts/build-tools/linux-x86/bin:$PWD/prebuilts/python/linux-x86/current/bin:$PWD/prebuilts/build-tools/common/nodejs/node-v18.20.1-linux-x64/bin:$PATH"
+# Existing build trees may still have the old kernel action in toolchain.ninja.
+out=out/orangepi_5b
+if [[ " $* " == *" kernel "* ]] && { [[ device/board/orangepi/orangepi_5b/kernel/BUILD.gn -nt "$out/build.ninja.stamp" ]] ||
+    ! grep -q "^build ../kernel/src_tmp/linux-5.10/boot_linux .*bcmdhd.ko .*dhd_static_buf.ko:" "$out/toolchain.ninja"; }; then
+    (cd "$out" && ../../prebuilts/build-tools/linux-x86/bin/gn --root=../.. -q --regeneration gen .)
+fi
 exec ninja -w dupbuild=warn -C out/orangepi_5b "$@"' _ "$@"

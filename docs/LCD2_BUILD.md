@@ -1,6 +1,6 @@
 # Orange Pi 5B · LCD2 SceneBoard 全量包
 
-`.45` 使用 `yyc-pc:~/ohos7` 的平板编译树。当前实机测试基线为 `.45` 全量包。`OPI_RELEASE` 指向 `~/opi-fix/v45`，只用于核对产物，打包不读取历史包。
+`.46` 使用 `yyc-pc:~/ohos7` 的平板编译树。当前实机测试基线为 `.46` 全量包。`OPI_RELEASE` 指向 `~/opi-fix/v46`，只用于核对产物，打包不读取历史包。
 
 ## 编译与打包
 
@@ -18,7 +18,7 @@ scripts/lcd2/pack-lcd2 "$dest"
 (cd "$dest" && sha256sum -c SHA256SUMS)
 ```
 
-已完成编译时可直接执行打包步骤。打包不会触发源码重编。若修改了设备树或内核且 Ninja 未检测到变化，先移走生成目录 `~/ohos7/out/kernel/src_tmp/linux-5.10/boot_linux`，重新执行编译并核对日志中的内核目标。不要同时运行另一份构建。
+已完成编译时可直接执行打包步骤。打包不会触发源码重编。内核构建已跟踪 make-ohos.sh、defconfig 和两个 Wi-Fi 模块的产出。ninja-lcd2 在显式指定 kernel 时会检查旧构建图并按需重新生成。若修改未被跟踪的设备树文件后 Ninja 仍未检测到变化，可移走生成目录 `~/ohos7/out/kernel/src_tmp/linux-5.10/boot_linux`，重新执行编译并核对日志中的内核目标。不要同时运行另一份构建。
 
 - 从当前产品 `packages/phone/images` 取 11 个文件，包括 `boot_linux.img`、`resource.img`、`userdata.img`。引导加载器等沿用板厂预编译输入。缺少文件、文件为空或目标目录已存在时停止。
 - 从本次产品原生 `system.img` 合成平板系统，校验 70 个模块（含 `com.ohos.ohcast/OHCast.hap`）、50 项关键系统文件（含 `libsharing_service.z.so` / `libsharing_network.z.so`）和首次引导默认值。签名应用和预装策略位于 `scripts/sceneboard`。
@@ -30,6 +30,15 @@ scripts/lcd2/pack-lcd2 "$dest"
 部署时保持 `scripts/lcd2/`、`scripts/sceneboard/`、`scripts/pack_update_img.sh` 的相对位置。服务器根目录 `~/opi-fix` 中的三个快捷入口链接至 `scripts/lcd2/`。旧 `build-tools` 仅供旧版复核。在 macOS 或 Linux 执行 `bash scripts/tests/lcd2_pack.sh` 可用临时目录测试选取分区、拒绝覆盖及拒绝旧包回退，不访问开发板。实际镜像构建仍在 Linux 编译机上执行。
 
 上板后先核对 `const.product.incremental.version` 和 `uname -a`，再运行 `aplay -L` 和 `arecord -L`，确认不设置环境变量也能列出 rockchipes8388。另需实际播放和录音、冷启动 Logo、触控、首次引导及重启回归。
+
+## .46 实机回归（2026-12-29）
+
+原 Orange Pi 5B 经串口进入 MaskROM，刷入 `opi5b.20261229.46-lcd2-scb-dev` 完整包，覆盖 userdata。启动前按镜像长度逐字节回读 11 个分区，全部一致。启动后 84 个文件匹配，两个 Wi-Fi 模块均已加载。用户确认首次欢迎页自动出现并手动完成。已恢复 GL-MT3600BE-9de，HDC 与外网连通，IWS 登录页正常，未登录业务系统。
+
+- 产物位于 `yyc-pc:~/opi-fix/v46/update.img`，SHA-256 为 `1b7d69b03c988b17343f79259bc7a1aee5b3d822f95b22b41c2c967b7abb3814`。验证记录见 `~/opi-fix/work46/` 下的 verify.log、check46.log、rt1.log、rt2.log、decoded1.txt、decoded2.txt、can3.txt 和 cancelled3.txt。
+- 补齐内核构建依赖和模块输出，修复 OHCast NAPI 回调生命周期、M7 回复前误报成功、建组无法取消及设备标识明文日志。已重签 OHCast 并更新校验值。13 项 Python 测试、OHCast IPC 测试和模拟 NAPI 的 1000 轮 ASan 并发测试通过。
+
+投屏实测见 [Miracast 回归记录](MIRACAST_WFD.md#46-regression)。
 
 ## .45 实机回归（2026-12-28）
 

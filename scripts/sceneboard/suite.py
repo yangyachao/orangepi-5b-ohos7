@@ -4,7 +4,7 @@ import json
 import subprocess
 from pathlib import Path
 
-VERSION = 'opi5b.20261228.45-lcd2-scb-dev'
+VERSION = 'opi5b.20261229.46-lcd2-scb-dev'
 LEGACY = {'com.ohos.systemui', 'com.ohos.launcher'}
 NEW = {'com.ohos.ohcast', 'com.kaiquan.lcd2.toggles', 'com.ohos.callrecorder', 'com.ohos.callsetting', 'com.ohos.communicationsetting',
        'com.ohos.emergencycommunication', 'com.ohos.intelligentscene', 'com.ohos.startup_guide',
@@ -66,7 +66,7 @@ def sources(root):
         yield path, src
     # LCD2 media player, updater, calculator and release SettingsData (preserves first-run OOBE).
     for rel, expected in {
-        'com.ohos.ohcast/OHCast.hap': '2d3986854689585de735533a6cfdabfaabc7b62372cb7bafa15aa445917cdf91',
+        'com.ohos.ohcast/OHCast.hap': '385c9ad866fff8e86ac7162d8f7a08ceb9301692ffbec2d2d359bd77539127f3',
         'com.ohos.players/Players.hap': '25cddab06c45e9de2ba5d023aff69c15ed289973ea5270f5af03300e2750253a',
         'com.ohos.updateapp/UpdateApp.hap': 'e312a99278e820e4dd647940a930b909f04e77a534cad6f4a398b28c7731a0b6',
         'com.ohos.calculator/SCB-Calc_Demo.hap': '5603aad50fc204adfc06bc3be3638a4c2b4ec6ff5a610d3cb1bd56305ab0c6e5',

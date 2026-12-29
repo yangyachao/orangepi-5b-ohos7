@@ -59,7 +59,7 @@ SceneBoard 控制中心（「无线投屏」磁贴）
 ## 4. Linux / Fedora GNOME 笔记本临时 Miracast 接收端（Sink）测试方法
 
 > **为什么不用 `gnome-network-displays`？**  
-> GNOME 官方的 `gnome-network-displays` 只实现了 **Miracast Source（电脑投给电视）**，不支持作为 **Miracast Sink（电脑接收平板画面）**。在无空闲电视或需要抓取 EAPOL / DHCP / RTSP / RTP 协议报文与解码画面帧时，可在支持 Wi-Fi Direct 的 Linux / Fedora GNOME 笔记本（如 Intel `iwlwifi`）上按以下方法启动一个**零持久改动、不中断宿主 Wi-Fi** 的临时 Miracast Sink。
+> GNOME 官方的 `gnome-network-displays` 只实现了 **Miracast Source（电脑投给电视）**，不支持作为 **Miracast Sink（电脑接收平板画面）**。在无空闲电视或需要抓取 EAPOL / DHCP / RTSP / RTP 协议报文与解码画面帧时，可在支持 Wi-Fi Direct 的 Linux / Fedora GNOME 笔记本（如 Intel `iwlwifi`）上按以下方法启动一个**临时配置** 的临时 Miracast Sink。
 
 ### 4.1 前置依赖（Fedora）
 
@@ -76,9 +76,9 @@ iw list | grep -A 8 "valid interface combinations"
 
 ### 4.2 关键注意事项（Fedora / NetworkManager 坑点）
 
-1. **`NetworkManager` 会秒删外部创建的 `p2p-*` 接口**：当 `wpa_supplicant` 通过 D-Bus 建出 `p2p-wlp*-*` GO 接口时，NetworkManager 会认为它不受管并立刻调用 `RemoveInterface` 拆组。测试期间需用 `kill -STOP $(pidof NetworkManager)` 临时挂起 NM（**宿主 `wlp*` Wi-Fi 与 SSH 连接保持不断**），并用 `trap "kill -CONT $NMPID" EXIT` 确保退出时必恢复。
-2. **`firewalld` 会拦截新 `p2p-*` 接口上的 DHCP（UDP 67）与 RTP（UDP 1028）**：`GroupStarted` 回调拿到新接口名后，将其加入 `trusted` 区域并放行 `INPUT`。
-3. **测试结束务必还原**：清空 `WFDIEs`（设为空字节 `b""`）、恢复 `NetworkManager`、移除临时 `trusted` 接口与 `iptables` 规则、关闭 `dnsmasq` 与 `gst-launch-1.0`。
+1. **`NetworkManager` 会秒删外部创建的 `p2p-*` 接口**：当 `wpa_supplicant` 通过 D-Bus 建出 `p2p-wlp*-*` GO 接口时，NetworkManager 会认为它不受管并立刻调用 `RemoveInterface` 拆组。测试期间需用 `kill -STOP $(pidof NetworkManager)` 临时挂起 NM（宿主 Wi-Fi 和 SSH 存在中断风险），并用 `trap "kill -CONT $NMPID" EXIT` 确保退出时必恢复。
+2. 使用独立且未占用的防火墙区域，仅绑定本次 P2P 接口并临时放行 UDP 67、1028，设置规则超时。
+3. 退出时恢复原 WFDIEs、NetworkManager 和防火墙状态，停止临时 DHCP、解码进程并移除本次新建的组接口。暂停 NetworkManager 前应设置独立的超时恢复任务，SSH 可能中断。
 
 ### 4.3 临时 Miracast Sink 核心工作流
 
@@ -86,7 +86,7 @@ iw list | grep -A 8 "valid interface combinations"
 
 1. **广播 WFD Primary Sink IE**：向 `/fi/w1/wpa_supplicant1` 写入属性 `WFDIEs`（`00000600111c440032`，即 Primary Sink + Session Available + RTSP 端口 `7236` + 最大吞吐 `50 Mbps`）。
 2. **配置 P2P 设备信息与 WPS**：设置 `WPS.ConfigMethods = "push_button virtual_push_button ..."`、`P2PDeviceConfig`（`DeviceName = "GNOME-Sink"`、`PrimaryDeviceType = 00070050f2040001`、`GOIntent = 15`、`ListenRegClass = 81`、`ListenChannel = 11`），调用 `P2PDevice.Find({})`。
-3. **自动接受连接请求**：监听 `GONegotiationRequest` 信号，调用 `P2PDevice.Connect({"peer": peer_obj, "wps_method": "pbc", "go_intent": 15})`。
+3. **仅接受已核对的开发板**：监听 `GONegotiationRequest` 信号，核对请求方 P2P 地址，忽略其他设备，调用 `P2PDevice.Connect({"peer": peer_obj, "wps_method": "pbc", "go_intent": 15})`。
 4. **启动 GO 网络与 DHCP**：监听 `GroupStarted` 信号拿到新建接口名 `<ifname>`，配置 `192.168.49.1/24`、放行防火墙，并启动独立 `dnsmasq`（`--interface=<ifname> --bind-interfaces --port=0 --dhcp-range=192.168.49.10,192.168.49.50,12h --dhcp-leasefile=/tmp/sink.leases`）。
 5. **RTSP M1–M7 握手与 M16 保活**：从 `/tmp/sink.leases` 读到开发板 IP（如 `192.168.49.11`）后，TCP 连接 `<source_ip>:7236`：
    - 收到 `OPTIONS`（M1）→ 回 `200 OK` 并发送 M2 `OPTIONS * RTSP/1.0`；
@@ -111,3 +111,11 @@ iw list | grep -A 8 "valid interface combinations"
 - **GNOME 临时接收端**：全流程验证通过（控制中心发现列表无截断 → 点击建连 → UI 显示「已投屏 / 正在镜像画面」→ 控制中心磁贴蓝亮 → `openh264dec` 实时解码 `1920×1080@60fps` H.264 画面并导出清晰 1080p JPEG 帧 → 点击断开后可再次发现重连）。
 - **小米电视 S100 Pro 实机**：验证成功出画面；修复 `g_defaultEvents` 空转与 `OnRtcpTimeOut` 误断连后，`sharing_service` CPU 占用降至 ~3%（零 `OnSessionWriteable` / `OnClientWriteable` / `rtcp time out` 告警），RTSP M16 10 秒心跳稳定往返（~200ms），`HCODEC` 持续推流稳定运行。
 - **使用提示**：`RenderService` 在屏幕完全静止时不会主动向虚拟屏推送首帧，若刚建连时电视短暂黑屏，轻触或滑动一次开发板屏幕即可立刻出画面。
+
+<a id="46-regression"></a>
+### 4.5 .46 全量刷机回归（2026-12-29）
+
+本次按上述流程在 yyc-pc 临时重建接收端。使用 GStreamer 无窗口解码和限量 JPEG 采样，未播放音频。60/1 为解码协商帧率，未测持续帧率。M7 响应发送成功后才通知播放状态，验收仍需检查解码帧。
+
+- Fedora GNOME 临时接收端仅允许原板。第一轮解码 1920×1080 后接收端等待后续心跳超时，原因未定。第二轮重新发现并连接，面板显示正在镜像，完成 PLAY，收到连续 3 次 GET_PARAMETER，解码 1080p，手动断开后板端 P2P 接口消失。第三轮接收端不应答，建组中取消后回到可搜索状态。已清除测试帧并恢复网络、广播和防火墙。
+- 待测为长时间稳定性、音频和本版电视兼容性。没有连接会议室电视，未发布固件。

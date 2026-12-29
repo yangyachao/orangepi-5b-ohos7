@@ -155,10 +155,10 @@ index df2d714..93717d0 100755
 +} // namespace Sharing
 +} // namespace OHOS
 diff --git a/frameworks/kitsimpl/js/wfd/wfd_napi_source.cpp b/frameworks/kitsimpl/js/wfd/wfd_napi_source.cpp
-index 472012d..b9bfde1 100755
+index 472012d..c6ea149 100755
 --- a/frameworks/kitsimpl/js/wfd/wfd_napi_source.cpp
 +++ b/frameworks/kitsimpl/js/wfd/wfd_napi_source.cpp
-@@ -13,439 +13,536 @@
+@@ -13,439 +13,537 @@
   * limitations under the License.
   */
  
@@ -279,7 +279,11 @@ index 472012d..b9bfde1 100755
  {
 -    SHARING_LOGD("trace.");
 -    napi_status status;
--    napi_value result = nullptr;
++    auto *ctx = static_cast<AsyncOpContext *>(data);
++    if (ctx == nullptr) {
++        return;
++    }
+     napi_value result = nullptr;
 -    napi_value jsThis = nullptr;
 -
 -    status = napi_get_cb_info(env, info, nullptr, nullptr, &jsThis, nullptr);
@@ -287,55 +291,18 @@ index 472012d..b9bfde1 100755
 -        napi_get_undefined(env, &result);
 -        SHARING_LOGE("Failed to retrieve details about the call.");
 -        return result;
-+    auto *ctx = static_cast<AsyncOpContext *>(data);
-+    if (ctx == nullptr) {
-+        return;
-     }
--
--    WfdSourceNapi *jsCast = new (std::nothrow) WfdSourceNapi();
--    SHARING_CHECK_AND_RETURN_RET_LOG(jsCast != nullptr, result, "No memory.");
--
--    jsCast->env_ = env;
--    InitializeWfdSource(jsCast);
--
--    status = napi_wrap(env, jsThis, reinterpret_cast<void *>(jsCast), FinalizeCallback, nullptr, nullptr);
--    if (status != napi_ok) {
--        napi_get_undefined(env, &result);
--        delete jsCast;
--        SHARING_LOGE("Fail to wrapping js to native napi.");
--        return result;
-+    napi_value result = nullptr;
 +    napi_create_int32(env, (status == napi_ok) ? ctx->ret : -1, &result);
 +    napi_resolve_deferred(env, ctx->deferred, result);
 +    if (ctx->work != nullptr) {
 +        napi_delete_async_work(env, ctx->work);
      }
--
--    SHARING_LOGD("success.");
--    return jsThis;
 +    delete ctx;
- }
++}
  
--void InitializeWfdSource(WfdSourceNapi *jsCast)
+-    WfdSourceNapi *jsCast = new (std::nothrow) WfdSourceNapi();
+-    SHARING_CHECK_AND_RETURN_RET_LOG(jsCast != nullptr, result, "No memory.");
 +napi_value CreateAsyncIntPromise(napi_env env, const char *name, std::function<int32_t()> op)
- {
--    std::vector<AAFwk::AbilityRunningInfo> outInfo;
--    AAFwk::AbilityManagerClient::GetInstance()->GetAbilityRunningInfos(outInfo);
--
--    if (outInfo.empty() || outInfo.size() > 1) {
--        SHARING_LOGE("get ability size error: %zu.", outInfo.size());
--        jsCast->bundleName_ = BUNDLE_NAME;
--        jsCast->abilityName_ = ABILITY_NAME;
--    } else {
--        jsCast->bundleName_ = outInfo[0].ability.GetBundleName();
--        jsCast->abilityName_ = outInfo[0].ability.GetAbilityName();
--        SHARING_LOGI("get app, bundle: %s, ability: %s.", jsCast->bundleName_.c_str(), jsCast->abilityName_.c_str());
--    }
--
--    DmKit::InitDeviceManager();
--    for (const auto &item : DmKit::GetTrustedDevicesInfo()) {
--        SHARING_LOGI("remote trusted device: %s.", item.deviceId);
--    }
++{
 +    auto *ctx = new AsyncOpContext();
 +    ctx->op = std::move(op);
 +    napi_value promise = nullptr;
@@ -347,91 +314,97 @@ index 472012d..b9bfde1 100755
 +    return promise;
 +}
  
--    RpcKeyParser parser;
--    jsCast->localKey_ =
--        parser.GetRpcKey(jsCast->bundleName_, jsCast->abilityName_, DmKit::GetLocalDevicesInfo().deviceId, CLASS_NAME);
+-    jsCast->env_ = env;
+-    InitializeWfdSource(jsCast);
 +struct EventPayload {
 +    std::string eventName;
 +    std::shared_ptr<BaseMsg> msg;
 +};
  
--    jsCast->nativeWfdSource_ = WfdSourceFactory::CreateSource(0, jsCast->localKey_);
--    SHARING_CHECK_AND_RETURN_LOG(jsCast->nativeWfdSource_ != nullptr, "failed to WfdSourceImpl.");
+-    status = napi_wrap(env, jsThis, reinterpret_cast<void *>(jsCast), FinalizeCallback, nullptr, nullptr);
+-    if (status != napi_ok) {
+-        napi_get_undefined(env, &result);
+-        delete jsCast;
+-        SHARING_LOGE("Fail to wrapping js to native napi.");
+-        return result;
+-    }
 +} // namespace
  
--    jsCast->jsCallback_ = std::make_shared<WfdSourceCallbackNapi>(jsCast->env_);
--    jsCast->jsCallback_->SetWfdSourceNapi(jsCast);
--    jsCast->nativeWfdSource_->SetListener(jsCast->jsCallback_);
+-    SHARING_LOGD("success.");
+-    return jsThis;
 -}
 +thread_local napi_ref WfdSourceNapi::constructor_ = nullptr;
  
--void FinalizeCallback(napi_env env, void *data, void * /*hint*/)
+-void InitializeWfdSource(WfdSourceNapi *jsCast)
 +void WfdSourceEventListener::Detach()
+ {
+-    std::vector<AAFwk::AbilityRunningInfo> outInfo;
+-    AAFwk::AbilityManagerClient::GetInstance()->GetAbilityRunningInfos(outInfo);
++    std::lock_guard<std::mutex> lock(mutex_);
++    owner_.reset();
++}
+ 
+-    if (outInfo.empty() || outInfo.size() > 1) {
+-        SHARING_LOGE("get ability size error: %zu.", outInfo.size());
+-        jsCast->bundleName_ = BUNDLE_NAME;
+-        jsCast->abilityName_ = ABILITY_NAME;
+-    } else {
+-        jsCast->bundleName_ = outInfo[0].ability.GetBundleName();
+-        jsCast->abilityName_ = outInfo[0].ability.GetAbilityName();
+-        SHARING_LOGI("get app, bundle: %s, ability: %s.", jsCast->bundleName_.c_str(), jsCast->abilityName_.c_str());
++void WfdSourceEventListener::OnInfo(std::shared_ptr<BaseMsg> &info)
++{
++    std::shared_ptr<WfdSourceNapi> owner;
++    {
++        std::lock_guard<std::mutex> lock(mutex_);
++        owner = owner_.lock();
+     }
+-
+-    DmKit::InitDeviceManager();
+-    for (const auto &item : DmKit::GetTrustedDevicesInfo()) {
+-        SHARING_LOGI("remote trusted device: %s.", item.deviceId);
++    if (owner != nullptr && info != nullptr) {
++        owner->HandleInfo(info);
+     }
+-
+-    RpcKeyParser parser;
+-    jsCast->localKey_ =
+-        parser.GetRpcKey(jsCast->bundleName_, jsCast->abilityName_, DmKit::GetLocalDevicesInfo().deviceId, CLASS_NAME);
+-
+-    jsCast->nativeWfdSource_ = WfdSourceFactory::CreateSource(0, jsCast->localKey_);
+-    SHARING_CHECK_AND_RETURN_LOG(jsCast->nativeWfdSource_ != nullptr, "failed to WfdSourceImpl.");
+-
+-    jsCast->jsCallback_ = std::make_shared<WfdSourceCallbackNapi>(jsCast->env_);
+-    jsCast->jsCallback_->SetWfdSourceNapi(jsCast);
+-    jsCast->nativeWfdSource_->SetListener(jsCast->jsCallback_);
+ }
+ 
+-void FinalizeCallback(napi_env env, void *data, void * /*hint*/)
++WfdSourceNapi::WfdSourceNapi()
  {
 -    SHARING_LOGD("Destructor in.");
 -    auto *wfdSourceNapi = reinterpret_cast<WfdSourceNapi *>(data);
 -    wfdSourceNapi->CancelCallbackReference();
 -    delete wfdSourceNapi;
 -    SHARING_LOGD("Destructor out.");
-+    std::lock_guard<std::mutex> lock(mutex_);
-+    owner_ = nullptr;
++    SHARING_LOGI("WfdSourceNapi constructed.");
  }
  
 -napi_value WfdSourceNapi::CreateSource(napi_env env, napi_callback_info info)
-+void WfdSourceEventListener::OnInfo(std::shared_ptr<BaseMsg> &info)
++WfdSourceNapi::~WfdSourceNapi()
  {
 -    SHARING_LOGD("trace.");
 -    napi_value result = nullptr;
 -    napi_value constructor = nullptr;
--
++    SHARING_LOGI("WfdSourceNapi destructed.");
++    ReleaseInternal();
++}
+ 
 -    napi_status status = napi_get_reference_value(env, constructor_, &constructor);
 -    if (status != napi_ok) {
 -        SHARING_LOGE("Fail to get the representation of constructor object.");
 -        napi_get_undefined(env, &result);
 -        return result;
-+    WfdSourceNapi *owner = nullptr;
-+    {
-+        std::lock_guard<std::mutex> lock(mutex_);
-+        owner = owner_;
-     }
--
--    status = napi_new_instance(env, constructor, 0, nullptr, &result);
--    if (status != napi_ok) {
--        SHARING_LOGE("Fail to instantiate js cast instance.");
--        napi_get_undefined(env, &result);
--        return result;
-+    if (owner != nullptr && info != nullptr) {
-+        owner->HandleInfo(info);
-     }
--
--    SHARING_LOGD("success.");
--    return result;
- }
- 
--napi_value WfdSourceNapi::StartDiscovery(napi_env env, napi_callback_info info)
-+WfdSourceNapi::WfdSourceNapi()
- {
--    SHARING_LOGD("trace.");
--    napi_value result = nullptr;
--    napi_value jsThis = nullptr;
--    napi_value args[ARGS_ONE] = {nullptr};
--    size_t argCount = ARGS_ONE;
-+    SHARING_LOGI("WfdSourceNapi constructed.");
-+}
- 
--    napi_get_undefined(env, &result);
--    auto asyncContext = std::make_unique<WfdSourceAsyncContext>(env);
--    asyncContext->asyncWorkType = AsyncWorkType::ASYNC_WORK_START_DISCOVERY;
-+WfdSourceNapi::~WfdSourceNapi()
-+{
-+    SHARING_LOGI("WfdSourceNapi destructed.");
-+    ReleaseInternal();
-+}
- 
--    napi_status status = napi_get_cb_info(env, info, &argCount, args, &jsThis, nullptr);
--    if (status != napi_ok || jsThis == nullptr) {
--        SHARING_LOGE("Failed to retrieve details about the call.");
--        asyncContext->SignError(SharingErrorCode::ERR_BAD_PARAMETER, "Failed to retrieve details about the call");
 +void WfdSourceNapi::ReleaseInternal()
 +{
 +    std::shared_ptr<WfdSourceEventListener> listener;
@@ -444,18 +417,14 @@ index 472012d..b9bfde1 100755
 +        tsfns.swap(tsfnMap_);
      }
 -
--    napi_valuetype valueType = napi_undefined;
--    if (args[0] == nullptr && napi_typeof(env, args[0], &valueType) != napi_ok && valueType != napi_function) {
--        SHARING_LOGW("no callback here.");
+-    status = napi_new_instance(env, constructor, 0, nullptr, &result);
+-    if (status != napi_ok) {
+-        SHARING_LOGE("Fail to instantiate js cast instance.");
+-        napi_get_undefined(env, &result);
+-        return result;
 +    if (listener != nullptr) {
 +        listener->Detach();
-     }
--
--    napi_create_reference(env, args[0], 1, &(asyncContext->callbackRef));
--
--    if (asyncContext->callbackRef == nullptr) {
--        SHARING_LOGD("napi_create_promise.");
--        napi_create_promise(env, &(asyncContext->deferred), &result);
++    }
 +    for (auto &kv : tsfns) {
 +        if (kv.second != nullptr) {
 +            napi_release_threadsafe_function(kv.second, napi_tsfn_abort);
@@ -464,20 +433,34 @@ index 472012d..b9bfde1 100755
 +    if (source != nullptr) {
 +        source->SetListener(nullptr);
      }
-+}
+-
+-    SHARING_LOGD("success.");
+-    return result;
+ }
  
--    (void)napi_unwrap(env, jsThis, reinterpret_cast<void **>(&asyncContext->napi));
--    SHARING_CHECK_AND_RETURN_RET_LOG(asyncContext->napi != nullptr, result, "failed to GetJsInstance.");
+-napi_value WfdSourceNapi::StartDiscovery(napi_env env, napi_callback_info info)
 +void WfdSourceNapi::Finalize(napi_env env, void *data, void *hint)
-+{
+ {
+-    SHARING_LOGD("trace.");
+-    napi_value result = nullptr;
+-    napi_value jsThis = nullptr;
+-    napi_value args[ARGS_ONE] = {nullptr};
+-    size_t argCount = ARGS_ONE;
+-
+-    napi_get_undefined(env, &result);
+-    auto asyncContext = std::make_unique<WfdSourceAsyncContext>(env);
+-    asyncContext->asyncWorkType = AsyncWorkType::ASYNC_WORK_START_DISCOVERY;
 +    (void)env;
-+    (void)hint;
-+    auto *self = static_cast<WfdSourceNapi *>(data);
-+    delete self;
++    (void)data;
++    auto *holder = static_cast<std::shared_ptr<WfdSourceNapi> *>(hint);
++    (*holder)->ReleaseInternal();
++    delete holder;
 +}
  
--    napi_value resource = nullptr;
--    napi_create_string_utf8(env, "StartDiscovery", NAPI_AUTO_LENGTH, &resource);
+-    napi_status status = napi_get_cb_info(env, info, &argCount, args, &jsThis, nullptr);
+-    if (status != napi_ok || jsThis == nullptr) {
+-        SHARING_LOGE("Failed to retrieve details about the call.");
+-        asyncContext->SignError(SharingErrorCode::ERR_BAD_PARAMETER, "Failed to retrieve details about the call");
 +napi_value WfdSourceNapi::Init(napi_env env, napi_value exports)
 +{
 +    napi_property_descriptor methods[] = {
@@ -496,26 +479,60 @@ index 472012d..b9bfde1 100755
 +    if (status != napi_ok) {
 +        SHARING_LOGE("napi_define_class WfdSource failed: %{public}d.", status);
 +        return exports;
-+    }
+     }
  
--    NAPI_CALL(env, napi_create_async_work(env, nullptr, resource, WfdSourceNapi::AsyncWork,
--                                          WfdSourceNapi::CompleteCallback, static_cast<void *>(asyncContext.get()),
--                                          &asyncContext->work));
--    NAPI_CALL(env, napi_queue_async_work(env, asyncContext->work));
+-    napi_valuetype valueType = napi_undefined;
+-    if (args[0] == nullptr && napi_typeof(env, args[0], &valueType) != napi_ok && valueType != napi_function) {
+-        SHARING_LOGW("no callback here.");
+-    }
 +    napi_create_reference(env, ctor, 1, &constructor_);
  
--    asyncContext.release();
--    SHARING_LOGD("success.");
--    return result;
+-    napi_create_reference(env, args[0], 1, &(asyncContext->callbackRef));
 +    napi_property_descriptor moduleProps[] = {
 +        DECLARE_NAPI_FUNCTION("createSource", CreateSource),
 +    };
 +    napi_define_properties(env, exports, sizeof(moduleProps) / sizeof(moduleProps[0]), moduleProps);
 +    return exports;
++}
+ 
+-    if (asyncContext->callbackRef == nullptr) {
+-        SHARING_LOGD("napi_create_promise.");
+-        napi_create_promise(env, &(asyncContext->deferred), &result);
++napi_value WfdSourceNapi::CreateSource(napi_env env, napi_callback_info info)
++{
++    (void)info;
++    napi_value ctor = nullptr;
++    napi_value instance = nullptr;
++    if (constructor_ == nullptr || napi_get_reference_value(env, constructor_, &ctor) != napi_ok) {
++        SHARING_LOGE("CreateSource failed: constructor ref missing.");
++        napi_get_undefined(env, &instance);
++        return instance;
+     }
+-
+-    (void)napi_unwrap(env, jsThis, reinterpret_cast<void **>(&asyncContext->napi));
+-    SHARING_CHECK_AND_RETURN_RET_LOG(asyncContext->napi != nullptr, result, "failed to GetJsInstance.");
+-
+-    napi_value resource = nullptr;
+-    napi_create_string_utf8(env, "StartDiscovery", NAPI_AUTO_LENGTH, &resource);
+-
+-    NAPI_CALL(env, napi_create_async_work(env, nullptr, resource, WfdSourceNapi::AsyncWork,
+-                                          WfdSourceNapi::CompleteCallback, static_cast<void *>(asyncContext.get()),
+-                                          &asyncContext->work));
+-    NAPI_CALL(env, napi_queue_async_work(env, asyncContext->work));
+-
+-    asyncContext.release();
+-    SHARING_LOGD("success.");
+-    return result;
++    if (napi_new_instance(env, ctor, 0, nullptr, &instance) != napi_ok) {
++        SHARING_LOGE("CreateSource failed: napi_new_instance error.");
++        napi_get_undefined(env, &instance);
++        return instance;
++    }
++    return instance;
  }
  
 -napi_value WfdSourceNapi::StopDiscovery(napi_env env, napi_callback_info info)
-+napi_value WfdSourceNapi::CreateSource(napi_env env, napi_callback_info info)
++napi_value WfdSourceNapi::Constructor(napi_env env, napi_callback_info info)
  {
 -    SHARING_LOGD("trace.");
 -    napi_value result = nullptr;
@@ -531,45 +548,41 @@ index 472012d..b9bfde1 100755
 -    if (status != napi_ok || jsThis == nullptr) {
 -        SHARING_LOGE("Failed to retrieve details about the call.");
 -        asyncContext->SignError(SharingErrorCode::ERR_BAD_PARAMETER, "Failed to retrieve details about the call");
-+    (void)info;
-+    napi_value ctor = nullptr;
-+    napi_value instance = nullptr;
-+    if (constructor_ == nullptr || napi_get_reference_value(env, constructor_, &ctor) != napi_ok) {
-+        SHARING_LOGE("CreateSource failed: constructor ref missing.");
-+        napi_get_undefined(env, &instance);
-+        return instance;
++    napi_value thisVar = nullptr;
++    napi_get_cb_info(env, info, nullptr, nullptr, &thisVar, nullptr);
++
++    auto self = std::make_shared<WfdSourceNapi>();
++    auto source = WfdSourceFactory::CreateSource(0, "ohcast_wfd_source");
++    if (source == nullptr) {
++        SHARING_LOGE("WfdSourceFactory::CreateSource returned nullptr.");
++        napi_throw_error(env, nullptr, "Failed to create WfdSource");
++        return nullptr;
      }
--
+ 
 -    napi_valuetype valueType = napi_undefined;
 -    if (args[0] == nullptr && napi_typeof(env, args[0], &valueType) != napi_ok && valueType != napi_function) {
 -        SHARING_LOGW("no callback here.");
-+    if (napi_new_instance(env, ctor, 0, nullptr, &instance) != napi_ok) {
-+        SHARING_LOGE("CreateSource failed: napi_new_instance error.");
-+        napi_get_undefined(env, &instance);
-+        return instance;
++    auto listener = std::make_shared<WfdSourceEventListener>(self);
++    source->SetListener(listener);
++    {
++        std::lock_guard<std::mutex> lock(self->mutex_);
++        self->nativeSource_ = std::move(source);
++        self->listener_ = std::move(listener);
      }
-+    return instance;
-+}
  
 -    napi_create_reference(env, args[0], 1, &(asyncContext->callbackRef));
 -
 -    if (asyncContext->callbackRef == nullptr) {
 -        SHARING_LOGD("napi_create_promise.");
 -        napi_create_promise(env, &(asyncContext->deferred), &result);
-+napi_value WfdSourceNapi::Constructor(napi_env env, napi_callback_info info)
-+{
-+    napi_value thisVar = nullptr;
-+    napi_get_cb_info(env, info, nullptr, nullptr, &thisVar, nullptr);
-+
-+    auto *self = new WfdSourceNapi();
-+    auto source = WfdSourceFactory::CreateSource(0, "ohcast_wfd_source");
-+    if (source == nullptr) {
-+        SHARING_LOGE("WfdSourceFactory::CreateSource returned nullptr.");
-+        delete self;
-+        napi_throw_error(env, nullptr, "Failed to create WfdSource");
++    // JS owns one strong reference. IPC callbacks only pin the owner during dispatch.
++    auto *holder = new std::shared_ptr<WfdSourceNapi>(self);
++    if (napi_wrap(env, thisVar, self.get(), Finalize, holder, nullptr) != napi_ok) {
++        delete holder;
++        napi_throw_error(env, nullptr, "Failed to wrap WfdSource");
 +        return nullptr;
      }
- 
+-
 -    (void)napi_unwrap(env, jsThis, reinterpret_cast<void **>(&asyncContext->napi));
 -    SHARING_CHECK_AND_RETURN_RET_LOG(asyncContext->napi != nullptr, result, "failed to GetJsInstance.");
 -
@@ -579,18 +592,10 @@ index 472012d..b9bfde1 100755
 -    NAPI_CALL(env, napi_create_async_work(env, nullptr, resource, WfdSourceNapi::AsyncWork,
 -        WfdSourceNapi::CompleteCallback, static_cast<void *>(asyncContext.get()), &asyncContext->work));
 -    NAPI_CALL(env, napi_queue_async_work(env, asyncContext->work));
-+    auto listener = std::make_shared<WfdSourceEventListener>(self);
-+    source->SetListener(listener);
-+    {
-+        std::lock_guard<std::mutex> lock(self->mutex_);
-+        self->nativeSource_ = std::move(source);
-+        self->listener_ = std::move(listener);
-+    }
- 
+-
 -    asyncContext.release();
 -    SHARING_LOGD("success.");
 -    return result;
-+    napi_wrap(env, thisVar, self, Finalize, nullptr, nullptr);
 +    return thisVar;
  }
  
@@ -849,10 +854,10 @@ index 472012d..b9bfde1 100755
 +            oldTsfn = it->second;
 +        }
 +        self->tsfnMap_[eventName] = tsfn;
-+    }
+     }
 +    if (oldTsfn != nullptr) {
 +        napi_release_threadsafe_function(oldTsfn, napi_tsfn_abort);
-     }
++    }
 +    return undef;
 +}
  
@@ -888,10 +893,10 @@ index 472012d..b9bfde1 100755
 +            oldTsfn = it->second;
 +            self->tsfnMap_.erase(it);
 +        }
-+    }
+     }
 +    if (oldTsfn != nullptr) {
 +        napi_release_threadsafe_function(oldTsfn, napi_tsfn_abort);
-     }
++    }
 +    return undef;
 +}
  
@@ -945,18 +950,13 @@ index 472012d..b9bfde1 100755
 -    napi_status status = CreateString(env, key, &keyVal);
 -    if (status != napi_ok) {
 -        return status;
-+    napi_threadsafe_function tsfn = nullptr;
-+    {
-+        std::lock_guard<std::mutex> lock(mutex_);
-+        auto it = tsfnMap_.find(eventName);
-+        if (it == tsfnMap_.end()) {
-+            return;
-+        }
-+        tsfn = it->second;
-+    }
-+    if (tsfn == nullptr) {
++    // Serialize nonblocking enqueue with off(), replacement and release.
++    std::lock_guard<std::mutex> lock(mutex_);
++    auto it = tsfnMap_.find(eventName);
++    if (it == tsfnMap_.end() || !it->second) {
 +        return;
 +    }
++    auto tsfn = it->second;
 +    auto *payload = new EventPayload{eventName, std::move(msg)};
 +    if (napi_call_threadsafe_function(tsfn, payload, napi_tsfn_nonblocking) != napi_ok) {
 +        delete payload;
@@ -1124,7 +1124,7 @@ index 348b09f..a644e99 100755
 +
 +#endif
 diff --git a/interfaces/kits/js/wfd/include/wfd_napi_source.h b/interfaces/kits/js/wfd/include/wfd_napi_source.h
-index 5a131ea..1e9864d 100755
+index 5a131ea..02dfa3c 100755
 --- a/interfaces/kits/js/wfd/include/wfd_napi_source.h
 +++ b/interfaces/kits/js/wfd/include/wfd_napi_source.h
 @@ -16,20 +16,32 @@
@@ -1152,7 +1152,7 @@ index 5a131ea..1e9864d 100755
 +
 +class WfdSourceEventListener : public IWfdEventListener {
 +public:
-+    explicit WfdSourceEventListener(WfdSourceNapi *owner) : owner_(owner) {}
++    explicit WfdSourceEventListener(const std::shared_ptr<WfdSourceNapi> &owner) : owner_(owner) {}
 +    ~WfdSourceEventListener() override = default;
 +
 +    void Detach();
@@ -1160,7 +1160,7 @@ index 5a131ea..1e9864d 100755
 +
 +private:
 +    std::mutex mutex_;
-+    WfdSourceNapi *owner_ = nullptr;
++    std::weak_ptr<WfdSourceNapi> owner_;
 +};
 +
  class WfdSourceNapi {
@@ -1505,7 +1505,7 @@ index 96c17b1..9b2420f 100755
                                       AppExecFwk::FILE_DESCRIPTOR_EXCEPTION_EVENT;
  class DataBuffer;
 diff --git a/services/source/impl/scene/wfd/wfd_source_scene.cpp b/services/source/impl/scene/wfd/wfd_source_scene.cpp
-index 1f5ef88..2703758 100644
+index 1f5ef88..7e68132 100644
 --- a/services/source/impl/scene/wfd/wfd_source_scene.cpp
 +++ b/services/source/impl/scene/wfd/wfd_source_scene.cpp
 @@ -14,6 +14,7 @@
@@ -1846,18 +1846,39 @@ index 1f5ef88..2703758 100644
      return ret;
  }
  
-@@ -530,8 +637,8 @@ int32_t WfdSourceScene::HandleRemoveDevice(std::shared_ptr<BaseMsg> &baseMsg,
+@@ -530,8 +637,29 @@ int32_t WfdSourceScene::HandleRemoveDevice(std::shared_ptr<BaseMsg> &baseMsg,
  
      std::shared_ptr<WfdSourceRemoveDeviceReq> msg = std::static_pointer_cast<WfdSourceRemoveDeviceReq>(baseMsg);
  
 -    std::lock_guard<std::mutex> lock(mutex_);
 -    if ((connDev_ == nullptr) || (connDev_->mac != msg->deviceId) || connDev_->state != ConnectionState::CONNECTED) {
 +    std::unique_lock<std::mutex> lock(mutex_);
++    if (!connDev_ && !requestedPeer_.empty() && requestedPeer_ == msg->deviceId) {
++        auto peer = requestedPeer_;
++        auto p2p = p2pInstance_;
++        if (!p2p) {
++            return -1;
++        }
++        lock.unlock();
++        auto result = p2p->P2pCancelConnect();
++        lock.lock();
++        if (!connDev_) {
++            if (result != Wifi::ErrCode::WIFI_OPT_SUCCESS && !requestedPeer_.empty()) {
++                return -1;
++            }
++            if (requestedPeer_ == peer) {
++                requestedPeer_.clear();
++                ResetCheckWfdConnectionTimer();
++            }
++            return 0;
++        }
++        // Group formation won the race. Tear down the matching session below.
++    }
 +    if ((connDev_ == nullptr) || (!msg->deviceId.empty() && connDev_->mac != msg->deviceId)) {
          SHARING_LOGE("can not find dev, deviceId: %{public}s.", GetAnonyString(msg->deviceId).c_str());
          return -1;
      }
-@@ -541,16 +648,24 @@ int32_t WfdSourceScene::HandleRemoveDevice(std::shared_ptr<BaseMsg> &baseMsg,
+@@ -541,16 +669,24 @@ int32_t WfdSourceScene::HandleRemoveDevice(std::shared_ptr<BaseMsg> &baseMsg,
      sessionMsg->dstId = connDev_->contextId;
      sessionMsg->agentId = connDev_->agentId;
  
@@ -1886,7 +1907,7 @@ index 1f5ef88..2703758 100644
      }
      return ret;
  }
-@@ -738,12 +853,14 @@ void WfdSourceScene::OnP2pPeerConnected(ConnectionInfo &connectionInfo)
+@@ -738,12 +874,14 @@ void WfdSourceScene::OnP2pPeerConnected(ConnectionInfo &connectionInfo)
      }
  
      auto sharingAdapter = sharingAdapter_.lock();
@@ -1903,7 +1924,7 @@ index 1f5ef88..2703758 100644
          connectionInfo.videoCodecId = videoCodecId_;
          connectionInfo.videoFormatId = videoFormat_;
          connectionInfo.audioCodecId = audioCodecId_;
-@@ -861,6 +978,7 @@ void WfdSourceScene::OnInnerDestroy(uint32_t contextId, uint32_t agentId, AgentT
+@@ -861,6 +999,7 @@ void WfdSourceScene::OnInnerDestroy(uint32_t contextId, uint32_t agentId, AgentT
      if ((contextId == connDev_->contextId) && ((agentId == connDev_->agentId) || agentId == agentId_)) {
          connDev_->state = ConnectionState::DISCONNECTED;
          OnConnectionChanged(*connDev_);
@@ -2003,7 +2024,7 @@ index 7fde5ca..5d2cce8 100644
          tsRtcpUdpClient_->SendDataBuffer(rtcpSendContext_->CreateRtcpSR(ssrc_));
      }
 diff --git a/services/source/impl/wfd/wfd_source/wfd_source_session.cpp b/services/source/impl/wfd/wfd_source/wfd_source_session.cpp
-index af26dd4..44e35b6 100644
+index af26dd4..57f0b33 100644
 --- a/services/source/impl/wfd/wfd_source/wfd_source_session.cpp
 +++ b/services/source/impl/wfd/wfd_source/wfd_source_session.cpp
 @@ -75,7 +75,8 @@ void WfdSourceSession::WfdSourceNetworkSession::OnSessionReadData(int32_t fd, Da
@@ -2016,10 +2037,21 @@ index af26dd4..44e35b6 100644
  }
  
  void WfdSourceSession::WfdSourceNetworkSession::OnSessionClose(int32_t fd)
-@@ -501,6 +502,17 @@ bool WfdSourceSession::HandlePlayRequest(const RtspRequest &request, int32_t cse
+@@ -477,6 +478,9 @@ bool WfdSourceSession::HandlePlayRequest(const RtspRequest &request, int32_t cse
+ {
+     SHARING_LOGI("%{public}s.", __FUNCTION__);
+     sysEvent_->Report(__func__, BIZSceneStage::WFD_SOURCE_PLAY_RECV_M7_REQ);
++    if (!SendM7Response(session, cseq)) {
++        return false;
++    }
+     auto statusMsg = std::make_shared<SessionStatusMsg>();
+     auto eventMsg = std::make_shared<ScreenCaptureSessionEventMsg>();
+     eventMsg->agentId = sinkAgentId_;
+@@ -501,7 +505,18 @@ bool WfdSourceSession::HandlePlayRequest(const RtspRequest &request, int32_t cse
          prosumerState_ = ERR_PROSUMER_START;
      }
      NotifyAgentSessionStatus(statusMsg);
+-    return SendM7Response(session, cseq);
 +
 +    // notify wfd scene rtsp played
 +    auto sceneStatusMsg = std::make_shared<SessionStatusMsg>();
@@ -2031,6 +2063,15 @@ index af26dd4..44e35b6 100644
 +    sceneStatusMsg->status = NOTIFY_SESSION_PRIVATE_EVENT;
 +    NotifyAgentSessionStatus(sceneStatusMsg);
 +
-     return SendM7Response(session, cseq);
++    return true;
  }
  
+ bool WfdSourceSession::HandlePauseRequest(const RtspRequest &request, int32_t cseq, INetworkSession::Ptr &session)
+@@ -876,6 +891,7 @@ bool WfdSourceSession::SendM7Response(INetworkSession::Ptr &session, int32_t cse
+     if (!ret) {
+         SHARING_LOGE("Failed to send M7 response.");
+         sysEvent_->ReportEnd(__func__, BIZSceneStage::WFD_SOURCE_PLAY_SEND_M7_RSP, BlzErrorCode::ERROR_FAIL);
++        return false;
+     }
+     wfdState_ = WfdSessionState::M7;
+     sysEvent_->ReportEnd(__func__, BIZSceneStage::WFD_SOURCE_PLAY_SEND_M7_RSP);

@@ -29,3 +29,33 @@ diff --git a/orangepi_5b/kernel/make-ohos.sh b/orangepi_5b/kernel/make-ohos.sh
 +		${OBJ_PATH}drivers/net/wireless/rockchip_wlan/rkwifi/bcmdhd/dhd_static_buf.ko
  	return 0
  }
+diff --git a/orangepi_5b/kernel/BUILD.gn b/orangepi_5b/kernel/BUILD.gn
+index a3b8b92..8834243 100755
+--- a/orangepi_5b/kernel/BUILD.gn
++++ b/orangepi_5b/kernel/BUILD.gn
+@@ -19,9 +19,24 @@ kernel_source_dir = "//kernel/linux/linux-5.10_rockchip"
+ action("kernel") {
+   script = "build_kernel.sh"
+   sources = [ kernel_source_dir ]
++  dhd = "drivers/net/wireless/rockchip_wlan/rkwifi/bcmdhd"
++  inputs = [
++    "make-ohos.sh",
++    "make-boot.sh",
++    "patch_hdf.sh",
++    "config/rk3588s_standard_defconfig",
++    "logo.bmp",
++    "logo_kernel.bmp",
++    "brand.ppm",
++    "$kernel_source_dir/$dhd/Makefile",
++  ]
+ 
+   product_path = "vendor/$product_company/$product_name"
+-  outputs = [ "$root_build_dir/../kernel/src_tmp/linux-5.10/boot_linux" ]
++  outputs = [
++    "$root_build_dir/../kernel/src_tmp/linux-5.10/boot_linux",
++    "$root_build_dir/../kernel/OBJ/linux-5.10/$dhd/bcmdhd.ko",
++    "$root_build_dir/../kernel/OBJ/linux-5.10/$dhd/dhd_static_buf.ko",
++  ]
+   args = [
+     rebase_path(kernel_build_script_dir, root_build_dir),
+     rebase_path("$root_build_dir/packages/phone/images"),

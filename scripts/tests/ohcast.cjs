@@ -6,12 +6,13 @@ const ts = require(process.env.TYPESCRIPT || path.join(process.env.HOME,
   'Library/OpenHarmony/Sdk/23/ets/build-tools/ets-loader/node_modules/typescript'));
 const base = path.join(__dirname, '../../apps/ohcast/entry/src/main/ets');
 const events = [], handlers = {};
+let removed;
 let uid = 31, scans = 0, removeResult = 1;
 const source = {
   on: (name, callback) => { handlers[name] = callback; },
   startDiscovery: async () => { scans++; return 0; },
   addDevice: async () => 0,
-  removeDevice: async () => removeResult,
+  removeDevice: async id => { removed = id; return removeResult; },
 };
 const mocks = {
   '@ohos.rpc': { RemoteObject: class {}, IPCSkeleton: { getCallingUid: () => uid } },
@@ -82,6 +83,17 @@ async function test() {
   handlers.deviceFound([dev]);
   await call(p.CMD_CONNECT_DEVICE, JSON.stringify(dev));
   handlers.error({ mac: 'tv', message: 'timeout', code: -1 });
+  assert.equal((await state()).connectionState, 'idle');
+  await call(p.CMD_START_DISCOVERY);
+  handlers.deviceFound([dev]);
+  await call(p.CMD_CONNECT_DEVICE, JSON.stringify(dev));
+  removeResult = -1;
+  await call(p.CMD_DISCONNECT_DEVICE, '');
+  assert.equal(removed, 'tv');
+  assert.equal((await state()).connectionState, 'connecting');
+  removeResult = 0;
+  await call(p.CMD_DISCONNECT_DEVICE, 'tv');
+  handlers.connectionStateChange({ ...dev, state: p.WFD_STATE_CONNECTED });
   assert.equal((await state()).connectionState, 'idle');
   console.log('OHCast IPC and connection state checks passed');
 }
