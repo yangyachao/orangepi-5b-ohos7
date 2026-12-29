@@ -28,6 +28,7 @@ interface ConnectableContext {
     options: common.ConnectOptions
   ): number;
   disconnectServiceExtensionAbility(connection: number): Promise<void>;
+  terminateSelf?(): Promise<void>;
 }
 
 @Entry(localStorage)
@@ -75,8 +76,20 @@ struct CastSearchPage {
     this.remoteProxy = null;
   }
 
+  private getPageStorage(): LocalStorage | undefined {
+    try {
+      const shared = this.getUIContext().getSharedLocalStorage();
+      if (shared) {
+        return shared;
+      }
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, 'getSharedLocalStorage error: %{public}s', String(e));
+    }
+    return localStorage;
+  }
+
   private getConnectableContext(): ConnectableContext | null {
-    const stored = localStorage?.get<Object>('abilityContext');
+    const stored = this.getPageStorage()?.get<Object>('abilityContext');
     if (stored) {
       return stored as ConnectableContext;
     }
@@ -248,14 +261,19 @@ struct CastSearchPage {
   }
 
   private closePanel(): void {
+    const session = this.getPageStorage()?.get<UIExtensionContentSession>('uiExtSession');
     commonEventManager.publish(EVENT_CLOSE_SUB_WINDOW, () => {});
-    const session = localStorage?.get<UIExtensionContentSession>('uiExtSession');
     if (session) {
-      try {
-        session.terminateSelf();
-      } catch (e) {
+      // Let SceneBoard's SubPageLayout own the UIExtension lifecycle during its ~1.6s close animation.
+      // Calling session.terminateSelf() here kills the session before SubPageLayout unmounts,
+      // leaving a blank card if the user reopens the tile before the close animation finishes.
+      return;
+    }
+    const ctx = this.getConnectableContext();
+    if (ctx && ctx.terminateSelf) {
+      ctx.terminateSelf().catch((e: Object) => {
         hilog.warn(DOMAIN, TAG, 'terminateSelf error: %{public}s', String(e));
-      }
+      });
     }
   }
 
