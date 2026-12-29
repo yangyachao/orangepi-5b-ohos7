@@ -4,7 +4,8 @@ set -euo pipefail
 [[ $# == 1 || ( $# == 2 && $2 == --upstream ) ]] || { echo "Usage: $0 NEW_DIRECTORY [--upstream]" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd -P)
 repo=$(cd "$here/../.." && pwd -P)
-host=${BUILD_HOST:-yyc-pc}
+host=${BUILD_HOST:?Set BUILD_HOST to the SSH host of your OpenHarmony build machine}
+[[ $host != -* && $host != *[[:space:]]* ]] || { echo "Invalid BUILD_HOST" >&2; exit 2; }
 root=${OHOS_DIR:-ohos7}
 [[ $root =~ ^[a-zA-Z0-9_./-]+$ ]] || exit 2
 revision=$(python3 - "$repo/scripts/sceneboard/sceneboard_apps.xml" <<'PY'

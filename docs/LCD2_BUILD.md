@@ -21,13 +21,24 @@ scripts/lcd2/pack-lcd2 "$dest"
 已完成编译时可直接执行打包步骤。打包不会触发源码重编。内核构建已跟踪 make-ohos.sh、defconfig 和两个 Wi-Fi 模块的产出。ninja-lcd2 在显式指定 kernel 时会检查旧构建图并按需重新生成。若修改未被跟踪的设备树文件后 Ninja 仍未检测到变化，可移走生成目录 `~/ohos7/out/kernel/src_tmp/linux-5.10/boot_linux`，重新执行编译并核对日志中的内核目标。不要同时运行另一份构建。
 
 - 从当前产品 `packages/phone/images` 取 11 个文件，包括 `boot_linux.img`、`resource.img`、`userdata.img`。引导加载器等沿用板厂预编译输入。缺少文件、文件为空或目标目录已存在时停止。
-- 从本次产品原生 `system.img` 合成平板系统，校验 70 个模块（含 `com.ohos.ohcast/OHCast.hap`）、50 项关键系统文件（含 `libsharing_service.z.so` / `libsharing_network.z.so`）和首次引导默认值。签名应用和预装策略位于 `scripts/sceneboard`。
+- 从本次产品原生 `system.img` 合成平板系统，校验 70 个模块（含 `com.ohos.ohcast/OHCast.hap`）、51 项关键系统文件（含 `libsharing_service.z.so` / `libsharing_network.z.so`）和首次引导默认值。签名应用和预装策略位于 `scripts/sceneboard`。
 - 从 `packages/phone/vendor` 的独立副本生成 `vendor.img`。合入重编的 `libwpa.z.so`、随内核编译并 strip 的 `bcmdhd.ko`（`101.10.591.68.32`）与 `dhd_static_buf.ko`、小写 `nvram_ap6275p.txt` 以及 `third_party/alsa-lib/src/conf` 下的 79 个配置，使用产品原生镜像工具及权限配置，执行文件系统检查并逐文件回读。上游文件数量变化时需复核清单。无线投屏适配与 GNOME 接收端测试方法另见 `docs/MIRACAST_WFD.md`。
 - 反向解包比对 13 个输入文件及外层引导文件。仅在脚本成功退出且 `SHA256SUMS` 含 14 条并全部通过后使用产物。全量包含 userdata，刷写会覆盖用户数据。
 
 ## 服务器部署和回归
 
-部署时保持 `scripts/lcd2/`、`scripts/sceneboard/`、`scripts/pack_update_img.sh` 的相对位置。服务器根目录 `~/opi-fix` 中的三个快捷入口链接至 `scripts/lcd2/`。旧 `build-tools` 仅供旧版复核。在 macOS 或 Linux 执行 `bash scripts/tests/lcd2_pack.sh` 可用临时目录测试选取分区、拒绝覆盖及拒绝旧包回退，不访问开发板。实际镜像构建仍在 Linux 编译机上执行。
+部署时保持 `scripts/lcd2/`、`scripts/sceneboard/`、`scripts/pack_update_img.sh` 的相对位置。服务器根目录 `~/opi-fix` 中的三个快捷入口链接至 `scripts/lcd2/`。同步时使用同一提交的整个工具目录，移除旧版 `panel_layout.py` 和 `test_panel_layout.py`。从部署根目录运行以下命令检查签名包和打包入口。旧 `build-tools` 仅供旧版复核。
+
+```bash
+set -e
+source scripts/lcd2/env.sh
+test -s scripts/sceneboard/source_hap.py
+manifest="$PWD/scripts/sceneboard/source_hap.sha256"
+(cd "$OPI_BUILD/lcd2-sceneboard" && sha256sum -c "$manifest")
+bash scripts/tests/lcd2_pack.sh
+```
+
+在 macOS 或 Linux 执行 `bash scripts/tests/lcd2_pack.sh` 可用临时目录测试选取分区、拒绝覆盖及拒绝旧包回退，不访问开发板。实际镜像构建仍在 Linux 编译机上执行。
 
 上板后先核对 `const.product.incremental.version` 和 `uname -a`，再运行 `aplay -L` 和 `arecord -L`，确认不设置环境变量也能列出 rockchipes8388。另需实际播放和录音、冷启动 Logo、触控、首次引导及重启回归。
 
@@ -35,16 +46,16 @@ scripts/lcd2/pack-lcd2 "$dest"
 
 ## LCD2 .48 SceneBoard 主模块源码构建（2026-12-29）
 
-实机基线为 `.47`。分支 `feat/sceneboard-source-lcd2` 已生成离线候选 `opi5b.20261229.48-lcd2-scb-dev`。保留 `yyc-pc:~/opi-fix/v47/update.img` 和原板数据。
+实机基线为 `.47`。分支 `feat/sceneboard-source-lcd2` 已生成离线候选 `opi5b.20261229.48-lcd2-scb-dev`。保留 `~/opi-fix/v47/update.img` 和原板数据。
 
 ### 构建与签名
 
 - 上游为 `applications/standard/window_scene_board` 的 `5289e9d97514c8ee5dc186f7570870d33caf0b96`。沿用支持 tablet 的 `phone_sceneboard`，补丁位于 `patches/06_sceneboard/window_scene_board.patch`。6 个 ArkTS/TS 文件处理逻辑横屏、左右分屏、最近任务、旧任务方向归零及控制中心卡片排布。桌面网格和原生 DMS 继续沿用 .47。通知管理和两个主题模块仍使用原版预编译包。
-- 在 Mac 仓库根目录运行 `scripts/hap-build/sceneboard-mac.sh /tmp/lcd2-build-48`，目标目录必须不存在。加 `--upstream` 可另建未打补丁的对照包。脚本按清单从 yyc-pc 导出指定提交，忽略其未提交文件。需要先在主机上同步清单里的 window_scene_board 仓库。Mac 使用 DevEco、OpenHarmony 26.0.0 SDK 和 APFS 克隆副本，导入 yyc-pc 系统接口与上游 SDK 补充声明。原版和横屏版均编译成功。
-- 将生成的 `SceneBoard-unsigned.hap` 传至 yyc-pc，使用下列命令签名。原版 HAP 用于核对身份和权限。脚本复用原证书链及 profile，并确认签名前后所有输入文件字节一致。签名会生成 .pages.info。请保留原有签名包，先将新包写到独立目录。每次重签可能改变摘要，验签通过后更新仓库的 `scripts/sceneboard/source_hap.sha256`，并将它同步至打包工作目录。
+- 在 Mac 仓库根目录运行 `BUILD_HOST=ohos-builder scripts/hap-build/sceneboard-mac.sh /tmp/lcd2-build-48`，将示例中的 `ohos-builder` 换成可通过 SSH 连接的编译机地址或别名。目标目录必须不存在。加 `--upstream` 可另建未打补丁的对照包。脚本按清单从编译机导出指定提交，忽略其未提交文件。需要先在主机上同步清单里的 window_scene_board 仓库。Mac 使用 DevEco、OpenHarmony 26.0.0 SDK 和 APFS 克隆副本，导入编译机系统接口与上游 SDK 补充声明。原版和横屏版均编译成功。
+- 将生成的 `SceneBoard-unsigned.hap` 传至编译机，使用下列命令签名。原版 HAP 用于核对身份和权限。脚本复用原证书链及 profile，并确认签名前后所有输入文件字节一致。签名会生成 .pages.info。请保留原有签名包，先将新包写到独立目录。每次重签可能改变摘要，验签通过后更新仓库的 `scripts/sceneboard/source_hap.sha256`，并将它同步至打包工作目录。
 
 ```bash
-# 在 yyc-pc 的仓库根目录执行，IN 指向本次 Mac 生成并已传输的未签名 HAP
+# 在编译机的仓库根目录执行，IN 指向本次 Mac 生成并已传输的未签名 HAP
 set -eu
 out="$HOME/ohos7/out/orangepi_5b/lcd2-sceneboard"
 stage=$(mktemp -d)
@@ -59,15 +70,16 @@ install -m 0644 "$stage/SceneBoard.hap" "$out/SceneBoard.hap"
 
 ### 离线验收
 
-- `yyc-pc:~/opi-fix/v48/update.img` 共 4,039,391,818 字节，SHA-256 为 `f34ff84247fa5a0b1958c483328bc70cd5e502dc878305bd952e93ae6f1507e0`。重新解包与 14 项摘要校验通过，system 文件系统只读检查及 70 个 HAP 的路径、包名和版本校验通过。
+- `~/opi-fix/v48/update.img` 共 4,039,391,818 字节，SHA-256 为 `f34ff84247fa5a0b1958c483328bc70cd5e502dc878305bd952e93ae6f1507e0`。重新解包与 14 项摘要校验通过，system 文件系统只读检查及 70 个 HAP 的路径、包名和版本校验通过。
 - 从 system.img 回读的 SceneBoard.hap 与横屏签名包相同。其 SHA-256 为 `66a832be2fec813004694b313d67fd39f092791ba4246da026ea26d844a752b3`。其中 modules.abc 与编译输出逐字节相同，SHA-256 为 `ddaba964873aeee3c4c01f487d52994ea4ac57ee0bcb7737ede4406a64fe186f`。构建使用 SDK 26.0.0.38 Release，原包为 26.0.0.35 Beta，ABC 版本均为 13.0.1.0。
-- 单元测试 14 项、预装策略测试 2 项及打包脚本测试通过。构建器将 hgmnapi 和 fusionsearchclient 识别为外部依赖，原版也包含两者引用。镜像存在 libhgmnapi.z.so，未确认融合搜索服务可用。仍需实机检查桌面启动、锁屏、8×4 网格、左右分屏、多任务恢复、控制中心和搜索。临时构建日志及签名对照包在 `yyc-pc:~/opi-fix/work48`。
+- 单元测试 14 项、预装策略测试 2 项及打包脚本测试通过。构建器将 hgmnapi 和 fusionsearchclient 识别为外部依赖，原版也包含两者引用。镜像存在 libhgmnapi.z.so，未确认融合搜索服务可用。全局搜索暂缓验收。临时构建日志及签名对照包在 `~/opi-fix/work48`。
+- 在保留数据的 .47 原板上仅替换 SceneBoard 主模块并重启，回读包与候选签名包一致。解锁、8×4 桌面、控制中心、左右分屏、3×2 最近任务及分屏恢复、横屏软键盘均通过。无线投屏仅验证发现设备。尚未全量刷写 .48。
 
 ## .46 实机回归（2026-12-29）
 
 原 Orange Pi 5B 经串口进入 MaskROM，刷入 `opi5b.20261229.46-lcd2-scb-dev` 完整包，覆盖 userdata。启动前按镜像长度逐字节回读 11 个分区，全部一致。启动后 84 个文件匹配，两个 Wi-Fi 模块均已加载。用户确认首次欢迎页自动出现并手动完成。已恢复 GL-MT3600BE-9de，HDC 与外网连通，IWS 登录页正常，未登录业务系统。
 
-- 产物位于 `yyc-pc:~/opi-fix/v46/update.img`，SHA-256 为 `1b7d69b03c988b17343f79259bc7a1aee5b3d822f95b22b41c2c967b7abb3814`。验证记录见 `~/opi-fix/work46/` 下的 verify.log、check46.log、rt1.log、rt2.log、decoded1.txt、decoded2.txt、can3.txt 和 cancelled3.txt。
+- 产物位于 `~/opi-fix/v46/update.img`，SHA-256 为 `1b7d69b03c988b17343f79259bc7a1aee5b3d822f95b22b41c2c967b7abb3814`。验证记录见 `~/opi-fix/work46/` 下的 verify.log、check46.log、rt1.log、rt2.log、decoded1.txt、decoded2.txt、can3.txt 和 cancelled3.txt。
 - 补齐内核构建依赖和模块输出，修复 OHCast NAPI 回调生命周期、M7 回复前误报成功、建组无法取消及设备标识明文日志。已重签 OHCast 并更新校验值。13 项 Python 测试、OHCast IPC 测试和模拟 NAPI 的 1000 轮 ASan 并发测试通过。
 
 投屏实测见 [Miracast 回归记录](MIRACAST_WFD.md#46-regression)。
