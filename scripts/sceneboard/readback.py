@@ -90,6 +90,18 @@ def verify(root, image, *, composed=False):
                 expected_file = out / 'window/window_manager' / Path(path).name
             require(filecmp.cmp(extract(path), expected_file, shallow=False), path)
         if composed:
+            cast = out / 'castplus/sharing_framework'
+            cast_services = root / 'foundation/CastEngine/castengine_wifi_display/services'
+            for path, src in {
+                'lib64/libsharing_service.z.so': cast / 'libsharing_service.z.so',
+                'lib64/libsharing_network.z.so': cast / 'libsharing_network.z.so',
+                'lib64/libsharingwfd_client.z.so': cast / 'libsharingwfd_client.z.so',
+                'lib64/module/multimedia/libsharingwfd.z.so': cast / 'libsharingwfd.z.so',
+                'etc/init/sharing_service.cfg': cast_services / 'etc/sharing_service.cfg',
+                'etc/sharing_config.json': cast_services / 'configuration/sharing_config.json',
+                'lib64/libwifi_manager_service.z.so': out / 'communication/wifi/libwifi_manager_service.z.so',
+            }.items():
+                require(filecmp.cmp(extract(path), src, shallow=False), path)
             for name, content in configs().items():
                 require(extract('etc/' + name).read_text() == content, name)
             require(filecmp.cmp(extract('bin/write_updater'), out / 'updater/updater/write_updater',

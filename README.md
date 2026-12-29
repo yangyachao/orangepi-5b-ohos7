@@ -20,7 +20,8 @@
 | **USB 触控屏（ILITEK-TP）** | ✅ | 点击、滑动、多点交互正常 |
 | **锁屏 & 秒醒** | ✅ | 拦截 BL31 S3 深度休眠 PLL 死锁，电源键 / 触控 / 鼠标均可稳定唤醒 |
 | **AP6275P Wi-Fi 6** | ✅ | 完整打通 OH 7.0 HDI Chip 2.0 + nl80211 原生 `libwifi_hal_default.z.so`，扫描 & 联网正常 |
-| **蓝牙 / BLE HID** | ✅ | `blue_host` + `bluetooth_service` + 设置页 BLE HID 键鼠扫描支持 |
+| **蓝牙 / BLE HID** | ✅ | `blue_host` + `bluetooth_service` + 设置页 BLE HID 键鼠扫描与冷启动回连支持 |
+| **无线投屏（Miracast / WFD）** | ✅ | 控制中心「无线投屏」(`com.ohos.ohcast`) + `sharing_service` + 重编 `bcmdhd.ko` (`101.10.591.68.32`)，实测 1080p@60fps H.264 投屏小米电视与 Linux/GNOME 接收端（见 [docs/MIRACAST_WFD.md](docs/MIRACAST_WFD.md)） |
 | **浏览器（ArkWebCore）** | ✅ | 修正预装配置为 `com.ohos.arkwebcore`，ArkWeb 渲染引擎正常加载，HTTPS 返回 200 |
 | **联网校时 & 状态栏时间** | ✅ | `ntp.aliyun.com` / `ntp.tencent.com` / `1.cn.pool.ntp.org` 三源 NTP 校时 + 状态栏整分钟自动刷新 |
 | **横屏下拉控制中心 & 导航栏** | ✅ | 1080p 横屏响应式布局（960vp 居中、双列无线卡片、4~6 列快捷键）+ 三键/手势导航切换 |
@@ -52,10 +53,13 @@ orangepi-5b-ohos7/
 ├── README.md
 ├── docs/
 │   ├── HANDOVER_AND_ISSUES.md        # 完整编译、真机点亮、串口排障与修复实录
+│   ├── LCD2_BUILD.md                 # LCD2 SceneBoard 全量编译、打包与回读校验说明
 │   ├── SCENEBOARD_MIGRATION.md       # LCD2 SceneBoard 迁移与组件说明
+│   ├── MIRACAST_WFD.md               # 无线投屏（Miracast）修复细节与 Linux/GNOME 接收端测试方法
 │   └── BLUETOOTH_MX_ANYWHERE_3S.md   # BLE HID 鼠标调试记录
-├── apps/                             # 本地外部应用源码（已在 .gitignore 忽略，不入库）
-│   └── applications_calculator/      # OpenHarmony 计算器 18.0.0.116 源码工作区（复现见 scripts/sceneboard/calculator.xml + 补丁）
+├── apps/
+│   ├── ohcast/                       # SceneBoard 控制中心「无线投屏」系统应用源码（com.ohos.ohcast）
+│   └── applications_calculator/      # 本地外部计算器 18.0.0.116 工作区（已在 .gitignore 忽略）
 ├── patches/
 │   ├── 01_build/                     # OH 7.0 构建白名单、deps_guard、taihe、hdc、toybox、libjpeg-turbo
 │   ├── 02_system/                    # libselinux Double-Free、selinux_adapter、appspawn、time_service、storage_service、bundle_framework (EXDEV)、battery (100%)、teecd

@@ -37,7 +37,7 @@ def verify(data, manifest):
 
 def manifest():
     rows = [s.split() for s in Path(__file__).with_name('installed_lcd2.txt').read_text().splitlines()]
-    if len(rows) != 69 or len({r[0] for r in rows}) != 63 or len({r[2] for r in rows}) != len(rows):
+    if len(rows) != 70 or len({r[0] for r in rows}) != 64 or len({r[2] for r in rows}) != len(rows):
         raise ValueError('Unexpected LCD2 registry manifest')
     for bundle, version, path, cert in rows:
         if not re.fullmatch(r'/system/app/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+[.]hap', path) or '..' in path:

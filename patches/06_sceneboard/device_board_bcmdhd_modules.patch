@@ -1,0 +1,31 @@
+diff --git a/orangepi_5b/kernel/config/rk3588s_standard_defconfig b/orangepi_5b/kernel/config/rk3588s_standard_defconfig
+--- a/orangepi_5b/kernel/config/rk3588s_standard_defconfig
++++ b/orangepi_5b/kernel/config/rk3588s_standard_defconfig
+@@ -2088,6 +2088,8 @@ CONFIG_BCMDHD=y
+ CONFIG_AP6XXX=m
+ # CONFIG_BCMDHD_SDIO is not set
+ CONFIG_BCMDHD_PCIE=y
++# CONFIG_BCMDHD_STATIC_BUF_IN_DHD is not set
++# CONFIG_BCMDHD_REQUEST_FW is not set
+ CONFIG_BCMDHD_FW_PATH="/vendor/etc/firmware/fw_bcmdhd.bin"
+ CONFIG_BCMDHD_NVRAM_PATH="/vendor/etc/firmware/nvram.txt"
+ # CONFIG_BCMDHD_STATIC_IF is not set
+diff --git a/orangepi_5b/kernel/make-ohos.sh b/orangepi_5b/kernel/make-ohos.sh
+--- a/orangepi_5b/kernel/make-ohos.sh
++++ b/orangepi_5b/kernel/make-ohos.sh
+@@ -85,5 +85,15 @@ function make_kernel_image()
+ 		return -2
+ 	fi
+ 
++	# Build matched AP6275P Wi-Fi kernel modules (bcmdhd.ko + dhd_static_buf.ko)
++	# so vendor.img never falls back to stale prebuilt OH4.0 modules.
++	${MAKE} ARCH=${arch} modules_prepare -j${CPUs}
++	cp -f ${OBJ_PATH}vmlinux.symvers ${OBJ_PATH}Module.symvers
++	${MAKE} ARCH=${arch} M=drivers/net/wireless/rockchip_wlan/rkwifi/bcmdhd \
++		CONFIG_AP6XXX=m CONFIG_BCMDHD_PCIE=y \
++		CONFIG_BCMDHD_STATIC_BUF_IN_DHD=n CONFIG_BCMDHD_REQUEST_FW=n \
++		modules -j${CPUs}
++	llvm-strip --strip-debug ${OBJ_PATH}drivers/net/wireless/rockchip_wlan/rkwifi/bcmdhd/bcmdhd.ko \
++		${OBJ_PATH}drivers/net/wireless/rockchip_wlan/rkwifi/bcmdhd/dhd_static_buf.ko
+ 	return 0
+ }

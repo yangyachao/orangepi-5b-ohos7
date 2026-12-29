@@ -1,0 +1,13 @@
+diff --git a/wifi/services/wifi_standard/wifi_framework/wifi_manage/wifi_common/wifi_internal_event_dispatcher.cpp b/wifi/services/wifi_standard/wifi_framework/wifi_manage/wifi_common/wifi_internal_event_dispatcher.cpp
+index 7f0d8f734..2f0beeb6f 100644
+--- a/wifi/services/wifi_standard/wifi_framework/wifi_manage/wifi_common/wifi_internal_event_dispatcher.cpp
++++ b/wifi/services/wifi_standard/wifi_framework/wifi_manage/wifi_common/wifi_internal_event_dispatcher.cpp
+@@ -964,7 +964,7 @@ void WifiInternalEventDispatcher::SendP2pCallbackMsg(sptr<IWifiP2pCallback> &cal
+                 WIFI_LOGD("%{public}s pid: %{public}d, uid: %{public}d, tokenId: %{private}d",
+                     __func__, pid, uid, tokenId);
+             #ifdef SUPPORT_RANDOM_MAC_ADDR
+-                if ((pid != 0) && (uid != 0)) {
++                if ((pid != 0 || tokenId != 0) && (uid != 0)) {
+                     std::vector<WifiP2pDevice> deviceVec = msg.device;
+                     if (WifiPermissionUtils::VerifyGetWifiPeersMacPermissionEx(pid, uid, tokenId) == PERMISSION_DENIED) {
+                         WIFI_LOGD("%{public}s: GET_WIFI_PEERS_MAC PERMISSION_DENIED, pid: %{public}d, uid: %{public}d",

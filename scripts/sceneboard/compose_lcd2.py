@@ -36,7 +36,7 @@ def assemble(root, target, fresh=None):
     require(not target.exists(), 'use a new output filename')
     verify(root, fresh)
     files = Path(__file__).with_name('lcd2_files.txt').read_text().splitlines()
-    require(len(files) == len(set(files)) == 44, 'LCD2 manifest')
+    require(len(files) == len(set(files)) == 50, 'LCD2 manifest')
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         work = Path(tmp).resolve()
         img = work / 'trial.img'
@@ -81,7 +81,14 @@ def assemble(root, target, fresh=None):
             shutil.copyfile(src, work / src.name)
             commands += [f'write {src.name} {app}{rel}', f'set_inode_field {app}{rel} mode 0100644']
         out = root / 'out/orangepi_5b'
+        sharing = root / 'foundation/CastEngine/castengine_wifi_display/services'
         rebuilt = {
+            'libsharing_service.z.so': 'castplus/sharing_framework',
+            'libsharing_network.z.so': 'castplus/sharing_framework',
+            'libsharingwfd_client.z.so': 'castplus/sharing_framework',
+            'libsharingwfd.z.so': 'castplus/sharing_framework',
+            'sharing_service.cfg': sharing / 'etc',
+            'sharing_config.json': sharing / 'configuration',
             'write_updater': 'updater/updater',
             'libace_compatible.z.so': 'arkui/ace_engine',
             'libwifi_manager_service.z.so': 'communication/wifi',
@@ -127,7 +134,8 @@ def assemble(root, target, fresh=None):
                 require('const.window.' not in params, 'unexpected window parameters')
                 dest.write_text(params.rstrip() + '\n' + '\n'.join(LCD2_PARAMS) + '\n')
             if not path.startswith('/system/app/SceneBoard/') and name != 'unirender.config':
-                commands.append('rm ' + path)
+                if name in entries(str(Path(path).parent)):
+                    commands.append('rm ' + path)
             mode = {'ohos.para': '0100500', 'write_updater': '0100755'}.get(name, '0100644')
             commands += [f'write {name} {path}', f'set_inode_field {path} mode {mode}']
         commands.append('set_inode_field /system/bin/write_updater gid 2000')

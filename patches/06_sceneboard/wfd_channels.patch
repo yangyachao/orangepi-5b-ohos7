@@ -1,0 +1,41 @@
+diff --git a/wpa_supplicant-2.9_standard/wpa_supplicant/scan.c b/wpa_supplicant-2.9_standard/wpa_supplicant/scan.c
+index 5912499..82cca41 100644
+--- a/wpa_supplicant-2.9_standard/wpa_supplicant/scan.c
++++ b/wpa_supplicant-2.9_standard/wpa_supplicant/scan.c
+@@ -471,8 +471,26 @@ static void wpa_supplicant_optimize_freqs(
+ #ifdef CONFIG_P2P
+ 	if (params->freqs == NULL && wpa_s->p2p_in_provisioning &&
+ 	    wpa_s->go_params) {
++		int single_limit = 5, common_limit = 8;
++#ifdef CONFIG_WIFI_DISPLAY
++		const struct wpabuf *device = wpa_s->global->wfd_subelem[0];
++
++		/* WFD Device Information: ID, BE16 length, BE16 flags.
++		 * A display can move off its advertised frequency after GO
++		 * negotiation. Leave time for a full scan before WPS expires.
++		 * Keep the normal policy for non-WFD clients and receivers. */
++		if (wpa_s->global->wifi_display && device &&
++		    wpabuf_len(device) >= 9 &&
++		    (WPA_GET_BE16(wpabuf_head_u8(device) + 3) & 3) == 0) {
++			single_limit = 3;
++			common_limit = 5;
++			wpa_dbg(wpa_s, MSG_DEBUG,
++				"WFD source: group scan %d, negotiated %d MHz",
++				wpa_s->p2p_in_provisioning, wpa_s->go_params->freq);
++		}
++#endif
+ 		/* Optimize provisioning state scan based on GO information */
+-		if (wpa_s->p2p_in_provisioning < 5 &&
++		if (wpa_s->p2p_in_provisioning < single_limit &&
+ 		    wpa_s->go_params->freq > 0) {
+ 			wpa_dbg(wpa_s, MSG_DEBUG, "P2P: Scan only GO "
+ 				"preferred frequency %d MHz",
+@@ -480,7 +498,7 @@ static void wpa_supplicant_optimize_freqs(
+ 			params->freqs = os_calloc(2, sizeof(int));
+ 			if (params->freqs)
+ 				params->freqs[0] = wpa_s->go_params->freq;
+-		} else if (wpa_s->p2p_in_provisioning < 8 &&
++		} else if (wpa_s->p2p_in_provisioning < common_limit &&
+ 			   wpa_s->go_params->freq_list[0]) {
+ 			wpa_dbg(wpa_s, MSG_DEBUG, "P2P: Scan only common "
+ 				"channels");

@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "无线投屏模块"
+    },
+    {
+      "name": "main_ability_desc",
+      "value": "无线投屏主入口"
+    },
+    {
+      "name": "search_ability_desc",
+      "value": "无线投屏设备搜索界面"
+    },
+    {
+      "name": "service_ability_desc",
+      "value": "无线投屏后台服务"
+    }
+  ]
+}

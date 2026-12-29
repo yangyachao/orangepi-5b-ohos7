@@ -1,0 +1,8 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "ohcast",
+  "version": "1.0.0",
+  "description": "OpenHarmony Wi-Fi Display (Miracast) Source Cast App",
+  "dependencies": {},
+  "devDependencies": {}
+}

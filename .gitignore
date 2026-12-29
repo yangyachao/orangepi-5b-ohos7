@@ -4,4 +4,9 @@
 *.log
 *.tmp
 __pycache__/
-apps/
+/apps/*
+!/apps/ohcast/
+/apps/ohcast/**/build/
+/apps/ohcast/**/.hvigor/
+/apps/ohcast/**/oh_modules/
+/apps/ohcast/local.properties

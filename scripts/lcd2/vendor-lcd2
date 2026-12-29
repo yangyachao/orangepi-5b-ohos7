@@ -6,6 +6,20 @@ source "$(dirname "$(realpath "$0")")/env.sh"
 stage=$(mktemp -d "$OPI_BUILD/lcd2.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 cp -a --reflink=auto "$OPI_BUILD/packages/phone/vendor" "$stage/vendor"
+wpa="$OPI_BUILD/thirdparty/wpa_supplicant/libwpa.z.so"
+LC_ALL=C grep -aFq 'WFD source: group scan' "$wpa" || { echo 'Rebuild wpa before packaging vendor' >&2; exit 1; }
+install -m 0644 "$wpa" "$stage/vendor/lib64/libwpa.z.so"
+bcmdhd_dir="$OHOS_ROOT/out/kernel/OBJ/linux-5.10/drivers/net/wireless/rockchip_wlan/rkwifi/bcmdhd"
+strip_tool="$OHOS_ROOT/prebuilts/clang/ohos/linux-x86_64/llvm/bin/llvm-strip"
+for ko in dhd_static_buf.ko bcmdhd.ko; do
+    [[ -s "$bcmdhd_dir/$ko" ]] || { echo "Rebuild kernel bcmdhd modules before packaging vendor: $bcmdhd_dir/$ko" >&2; exit 1; }
+    install -m 0644 "$bcmdhd_dir/$ko" "$stage/$ko"
+    "$strip_tool" --strip-debug "$stage/$ko"
+    install -m 0644 "$stage/$ko" "$stage/vendor/etc/modules/$ko"
+done
+LC_ALL=C grep -aFq '101.10.591.68.32' "$stage/bcmdhd.ko" || { echo 'Stale bcmdhd.ko detected (expected 101.10.591.68.32)' >&2; exit 1; }
+# bcmdhd 101.10.591.68.32 auto-select opens lowercase nvram_ap6275p.txt
+install -m 0644 "$stage/vendor/etc/firmware/nvram_AP6275P.txt" "$stage/vendor/etc/firmware/nvram_ap6275p.txt"
 share="$stage/vendor/etc/audio/alsa/share"
 conf="$OHOS_ROOT/third_party/alsa-lib/src/conf"
 test -s "$conf/alsa.conf"
@@ -29,6 +43,14 @@ mkdir "$stage/check"
 # dump without -p compares bytes without trying to chown host files to root.
 (
     cd "$stage/check"
+    debugfs -R 'dump /lib64/libwpa.z.so libwpa.z.so' ../vendor.img
+    cmp "$wpa" libwpa.z.so
+    for ko in dhd_static_buf.ko bcmdhd.ko; do
+        debugfs -R "dump /etc/modules/$ko $ko" ../vendor.img
+        cmp "../$ko" "$ko"
+    done
+    debugfs -R 'dump /etc/firmware/nvram_ap6275p.txt nvram_ap6275p.txt' ../vendor.img
+    cmp "../vendor/etc/firmware/nvram_AP6275P.txt" nvram_ap6275p.txt
     while read -r hash path; do
         mkdir -p "$(dirname "$path")"
         printf 'dump /etc/audio/alsa/share/%s %s\n' "${path#./}" "$path"

@@ -1,0 +1,2036 @@
+diff --git a/bundle.json b/bundle.json
+index ba09143..f9f75fa 100644
+--- a/bundle.json
++++ b/bundle.json
+@@ -80,7 +80,8 @@
+         "service_group": [
+           "//foundation/CastEngine/castengine_wifi_display/sa_profile:sharing_sa_profile",
+           "//foundation/CastEngine/castengine_wifi_display/services:sharing_services_package",
+-          "//foundation/CastEngine/castengine_wifi_display/services/etc:sharing_service.rc"
++          "//foundation/CastEngine/castengine_wifi_display/services/etc:sharing_service.rc",
++          "//foundation/CastEngine/castengine_wifi_display/services/etc:sharing_config_json"
+         ]
+       },
+       "inner_kits": [
+diff --git a/frameworks/innerkitsimpl/native/wfd/wfd_source_impl.cpp b/frameworks/innerkitsimpl/native/wfd/wfd_source_impl.cpp
+index 6c9f1d2..f354390 100644
+--- a/frameworks/innerkitsimpl/native/wfd/wfd_source_impl.cpp
++++ b/frameworks/innerkitsimpl/native/wfd/wfd_source_impl.cpp
+@@ -124,10 +124,14 @@ int32_t WfdSourceImpl::AddDevice(uint64_t screenId, WfdCastDeviceInfo &deviceInf
+     auto ret = ipcAdapter->SendRequest(msg, reply);
+     if (ret != 0) {
+         SHARING_LOGE("ipc sendRequest failed: %{public}d.", ret);
+-    } else {
++        return ret;
++    }
++    // IPC delivery alone does not mean the scene accepted the request.
++    const auto result = std::static_pointer_cast<WfdCommonRsp>(reply)->ret;
++    if (result == 0) {
+         deviceAdded_ = true;
+     }
+-    return ret;
++    return result;
+ }
+ 
+ int32_t WfdSourceImpl::RemoveDevice(std::string deviceId)
+@@ -149,12 +153,12 @@ int32_t WfdSourceImpl::RemoveDevice(std::string deviceId)
+     if (ret != 0) {
+         SHARING_LOGE("ipc sendRequest failed: %{public}d.", ret);
+         return ret;
+-    } else {
++    }
++    const auto result = std::static_pointer_cast<WfdCommonRsp>(reply)->ret;
++    if (result == 0) {
+         deviceAdded_ = false;
+     }
+-
+-    auto replyMsg = std::static_pointer_cast<WfdCommonRsp>(reply);
+-    return replyMsg->ret;
++    return result;
+ }
+ 
+ int32_t WfdSourceImpl::SetListener(const std::shared_ptr<IWfdEventListener> &callback)
+diff --git a/frameworks/kitsimpl/js/wfd/native_module_ohos_wfd.cpp b/frameworks/kitsimpl/js/wfd/native_module_ohos_wfd.cpp
+index df2d714..93717d0 100755
+--- a/frameworks/kitsimpl/js/wfd/native_module_ohos_wfd.cpp
++++ b/frameworks/kitsimpl/js/wfd/native_module_ohos_wfd.cpp
+@@ -1,52 +1,46 @@
+-/*
+- * Copyright (c) 2023 Shenzhen Kaihong Digital Industry Development Co., Ltd.
+- * Licensed under the Apache License, Version 2.0 (the "License");
+- * you may not use this file except in compliance with the License.
+- * You may obtain a copy of the License at
+- *
+- *     http://www.apache.org/licenses/LICENSE-2.0
+- *
+- * Unless required by applicable law or agreed to in writing, software
+- * distributed under the License is distributed on an "AS IS" BASIS,
+- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+- * See the License for the specific language governing permissions and
+- * limitations under the License.
+- */
+-
+-#include "native_module_ohos_wfd.h"
+-
+-namespace OHOS {
+-namespace Sharing {
+-/*
+- * Function registering all props and functions of ohos.camera module
+- */
+-static napi_value Export(napi_env env, napi_value exports)
+-{
+-    SHARING_LOGI("called() WfdSinkNapi::Init().");
+-    InitEnums(env, exports);
+-    WfdSinkNapi::Init(env, exports);
+-    return exports;
+-}
+-
+-/*
+- * module define
+- */
+-static napi_module g_module = {.nm_version = 1,
+-                               .nm_flags = 0,
+-                               .nm_filename = nullptr,
+-                               .nm_register_func = Export,
+-                               .nm_modname = "multimedia.SharingWfd",
+-                               .nm_priv = ((void *)0),
+-                               .reserved = {0}};
+-
+-/*
+- * module register
+- */
+-extern "C" __attribute__((constructor)) void RegisterModule(void)
+-{
+-    SHARING_LOGI("called() multimedia.SharingWfd.");
+-    napi_module_register(&g_module);
+-}
+-
+-} // namespace Sharing
+-} // namespace OHOS
+\ No newline at end of file
++/*
++ * Copyright (c) 2023 Shenzhen Kaihong Digital Industry Development Co., Ltd.
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *     http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++#include "native_module_ohos_wfd.h"
++#include "common/sharing_log.h"
++
++namespace OHOS {
++namespace Sharing {
++
++static napi_value Export(napi_env env, napi_value exports)
++{
++    SHARING_LOGI("multimedia.sharingwfd Export.");
++    WfdSourceNapi::Init(env, exports);
++    return exports;
++}
++
++static napi_module g_module = {
++    .nm_version = 1,
++    .nm_flags = 0,
++    .nm_filename = nullptr,
++    .nm_register_func = Export,
++    .nm_modname = "multimedia.sharingwfd",
++    .nm_priv = nullptr,
++    .reserved = {0},
++};
++
++extern "C" __attribute__((constructor)) void RegisterModule(void)
++{
++    SHARING_LOGI("RegisterModule multimedia.sharingwfd.");
++    napi_module_register(&g_module);
++}
++
++} // namespace Sharing
++} // namespace OHOS
+diff --git a/frameworks/kitsimpl/js/wfd/wfd_napi_source.cpp b/frameworks/kitsimpl/js/wfd/wfd_napi_source.cpp
+index 472012d..b9bfde1 100755
+--- a/frameworks/kitsimpl/js/wfd/wfd_napi_source.cpp
++++ b/frameworks/kitsimpl/js/wfd/wfd_napi_source.cpp
+@@ -13,439 +13,536 @@
+  * limitations under the License.
+  */
+ 
+-#include "wfd_source_napi.h"
+-#include "ability_manager/include/ability_manager_client.h"
++#include "wfd_napi_source.h"
++#include <functional>
++#include <vector>
+ #include "common/sharing_log.h"
+-#include "surface_utils.h"
+-#include "utils.h"
+-#include "wfd.h"
++#include "impl/scene/wfd/wfd_msg.h"
+ 
+ namespace OHOS {
+ namespace Sharing {
+ 
+-napi_ref WfdSourceNapi::constructor_ = nullptr;
+-const std::string BUNDLE_NAME = "com.example.player";
+-const std::string ABILITY_NAME = "MainAbility";
+-const std::string CLASS_NAME = "WfdSourceImpl";
+-const int32_t ARGS_ONE = 1;
+-const int32_t ARGS_TWO = 2;
+-const int32_t STRING_MAX_SIZE = 255;
+-const char* CODE "code";
+-const char* MSG_KEY = "msg";
+-const char* NAME_KEY = "name";
+-const char* ERROR_NAME = "BusinessError";
++namespace {
+ 
+-WfdSourceNapi::WfdSourceNapi()
++constexpr const char *CLASS_NAME = "WfdSource";
++
++std::string GetStringArg(napi_env env, napi_value val)
+ {
+-    SHARING_LOGI("ctor %{public}p.", this);
++    size_t len = 0;
++    if (napi_get_value_string_utf8(env, val, nullptr, 0, &len) != napi_ok) {
++        return "";
++    }
++    std::string out(len, '\0');
++    size_t copied = 0;
++    if (len > 0) {
++        napi_get_value_string_utf8(env, val, &out[0], len + 1, &copied);
++        out.resize(copied);
++    }
++    return out;
+ }
+ 
+-WfdSourceNapi::~WfdSourceNapi()
++void SetStringProp(napi_env env, napi_value obj, const char *key, const std::string &value)
+ {
+-    SHARING_LOGI("dtor %{public}p.", this);
+-    CancelCallbackReference();
+-    nativeWfdSource_.reset();
++    napi_value v = nullptr;
++    napi_create_string_utf8(env, value.c_str(), value.size(), &v);
++    napi_set_named_property(env, obj, key, v);
+ }
+ 
+-napi_value WfdSourceNapi::Init(napi_env env, napi_value exports)
++void SetInt32Prop(napi_env env, napi_value obj, const char *key, int32_t value)
+ {
+-    SHARING_LOGD("trace.");
+-    napi_property_descriptor staticProperty[] = {DECLARE_NAPI_STATIC_FUNCTION("createSource", CreateSource)};
+-
+-    napi_property_descriptor properties[] = {DECLARE_NAPI_FUNCTION("startDiscovery", StartDiscovery),
+-                                             DECLARE_NAPI_FUNCTION("stopDiscovery", StopDiscovery)};
+-
+-    napi_value constructor = nullptr;
+-    napi_status status = napi_define_class(env, CLASS_NAME.c_str(), NAPI_AUTO_LENGTH, Constructor, nullptr,
+-                                           sizeof(properties) / sizeof(properties[0]), properties, &constructor);
+-
+-    SHARING_CHECK_AND_RETURN_RET_LOG(status == napi_ok, nullptr, "Failed to define WfdSourceClient class.");
+-
+-    status = napi_create_reference(env, constructor, 1, &constructor_);
+-    SHARING_CHECK_AND_RETURN_RET_LOG(status == napi_ok, nullptr, "Failed to create reference of constructor.");
+-
+-    status = napi_set_named_property(env, exports, CLASS_NAME.c_str(), constructor);
+-    SHARING_CHECK_AND_RETURN_RET_LOG(status == napi_ok, nullptr, "Failed to set constructor.");
+-
+-    status = napi_define_properties(env, exports, sizeof(staticProperty) / sizeof(staticProperty[0]), staticProperty);
+-    SHARING_CHECK_AND_RETURN_RET_LOG(status == napi_ok, nullptr, "Failed to define static function.");
+-
+-    SHARING_LOGD("success.");
+-    return exports;
++    napi_value v = nullptr;
++    napi_create_int32(env, value, &v);
++    napi_set_named_property(env, obj, key, v);
+ }
+ 
+-void WfdSourceNapi::CancelCallbackReference()
++struct AsyncOpContext {
++    napi_async_work work = nullptr;
++    napi_deferred deferred = nullptr;
++    std::function<int32_t()> op;
++    int32_t ret = -1;
++};
++
++void ExecuteAsyncOp(napi_env env, void *data)
+ {
+-    SHARING_LOGD("trace.");
+-    std::lock_guard<std::mutex> lock(refMutex_);
+-    if (jsCallback_ != nullptr) {
+-        jsCallback_->ClearCallbackReference();
+-        jsCallback_.reset();
++    (void)env;
++    auto *ctx = static_cast<AsyncOpContext *>(data);
++    if (ctx != nullptr && ctx->op) {
++        ctx->ret = ctx->op();
+     }
+-
+-    refMap_.clear();
+ }
+ 
+-napi_value WfdSourceNapi::Constructor(napi_env env, napi_callback_info info)
++void CompleteAsyncOp(napi_env env, napi_status status, void *data)
+ {
+-    SHARING_LOGD("trace.");
+-    napi_status status;
+-    napi_value result = nullptr;
+-    napi_value jsThis = nullptr;
+-
+-    status = napi_get_cb_info(env, info, nullptr, nullptr, &jsThis, nullptr);
+-    if (status != napi_ok || jsThis == nullptr) {
+-        napi_get_undefined(env, &result);
+-        SHARING_LOGE("Failed to retrieve details about the call.");
+-        return result;
++    auto *ctx = static_cast<AsyncOpContext *>(data);
++    if (ctx == nullptr) {
++        return;
+     }
+-
+-    WfdSourceNapi *jsCast = new (std::nothrow) WfdSourceNapi();
+-    SHARING_CHECK_AND_RETURN_RET_LOG(jsCast != nullptr, result, "No memory.");
+-
+-    jsCast->env_ = env;
+-    InitializeWfdSource(jsCast);
+-
+-    status = napi_wrap(env, jsThis, reinterpret_cast<void *>(jsCast), FinalizeCallback, nullptr, nullptr);
+-    if (status != napi_ok) {
+-        napi_get_undefined(env, &result);
+-        delete jsCast;
+-        SHARING_LOGE("Fail to wrapping js to native napi.");
+-        return result;
++    napi_value result = nullptr;
++    napi_create_int32(env, (status == napi_ok) ? ctx->ret : -1, &result);
++    napi_resolve_deferred(env, ctx->deferred, result);
++    if (ctx->work != nullptr) {
++        napi_delete_async_work(env, ctx->work);
+     }
+-
+-    SHARING_LOGD("success.");
+-    return jsThis;
++    delete ctx;
+ }
+ 
+-void InitializeWfdSource(WfdSourceNapi *jsCast)
++napi_value CreateAsyncIntPromise(napi_env env, const char *name, std::function<int32_t()> op)
+ {
+-    std::vector<AAFwk::AbilityRunningInfo> outInfo;
+-    AAFwk::AbilityManagerClient::GetInstance()->GetAbilityRunningInfos(outInfo);
+-
+-    if (outInfo.empty() || outInfo.size() > 1) {
+-        SHARING_LOGE("get ability size error: %zu.", outInfo.size());
+-        jsCast->bundleName_ = BUNDLE_NAME;
+-        jsCast->abilityName_ = ABILITY_NAME;
+-    } else {
+-        jsCast->bundleName_ = outInfo[0].ability.GetBundleName();
+-        jsCast->abilityName_ = outInfo[0].ability.GetAbilityName();
+-        SHARING_LOGI("get app, bundle: %s, ability: %s.", jsCast->bundleName_.c_str(), jsCast->abilityName_.c_str());
+-    }
+-
+-    DmKit::InitDeviceManager();
+-    for (const auto &item : DmKit::GetTrustedDevicesInfo()) {
+-        SHARING_LOGI("remote trusted device: %s.", item.deviceId);
+-    }
++    auto *ctx = new AsyncOpContext();
++    ctx->op = std::move(op);
++    napi_value promise = nullptr;
++    napi_create_promise(env, &ctx->deferred, &promise);
++    napi_value resourceName = nullptr;
++    napi_create_string_utf8(env, name, NAPI_AUTO_LENGTH, &resourceName);
++    napi_create_async_work(env, nullptr, resourceName, ExecuteAsyncOp, CompleteAsyncOp, ctx, &ctx->work);
++    napi_queue_async_work(env, ctx->work);
++    return promise;
++}
+ 
+-    RpcKeyParser parser;
+-    jsCast->localKey_ =
+-        parser.GetRpcKey(jsCast->bundleName_, jsCast->abilityName_, DmKit::GetLocalDevicesInfo().deviceId, CLASS_NAME);
++struct EventPayload {
++    std::string eventName;
++    std::shared_ptr<BaseMsg> msg;
++};
+ 
+-    jsCast->nativeWfdSource_ = WfdSourceFactory::CreateSource(0, jsCast->localKey_);
+-    SHARING_CHECK_AND_RETURN_LOG(jsCast->nativeWfdSource_ != nullptr, "failed to WfdSourceImpl.");
++} // namespace
+ 
+-    jsCast->jsCallback_ = std::make_shared<WfdSourceCallbackNapi>(jsCast->env_);
+-    jsCast->jsCallback_->SetWfdSourceNapi(jsCast);
+-    jsCast->nativeWfdSource_->SetListener(jsCast->jsCallback_);
+-}
++thread_local napi_ref WfdSourceNapi::constructor_ = nullptr;
+ 
+-void FinalizeCallback(napi_env env, void *data, void * /*hint*/)
++void WfdSourceEventListener::Detach()
+ {
+-    SHARING_LOGD("Destructor in.");
+-    auto *wfdSourceNapi = reinterpret_cast<WfdSourceNapi *>(data);
+-    wfdSourceNapi->CancelCallbackReference();
+-    delete wfdSourceNapi;
+-    SHARING_LOGD("Destructor out.");
++    std::lock_guard<std::mutex> lock(mutex_);
++    owner_ = nullptr;
+ }
+ 
+-napi_value WfdSourceNapi::CreateSource(napi_env env, napi_callback_info info)
++void WfdSourceEventListener::OnInfo(std::shared_ptr<BaseMsg> &info)
+ {
+-    SHARING_LOGD("trace.");
+-    napi_value result = nullptr;
+-    napi_value constructor = nullptr;
+-
+-    napi_status status = napi_get_reference_value(env, constructor_, &constructor);
+-    if (status != napi_ok) {
+-        SHARING_LOGE("Fail to get the representation of constructor object.");
+-        napi_get_undefined(env, &result);
+-        return result;
++    WfdSourceNapi *owner = nullptr;
++    {
++        std::lock_guard<std::mutex> lock(mutex_);
++        owner = owner_;
+     }
+-
+-    status = napi_new_instance(env, constructor, 0, nullptr, &result);
+-    if (status != napi_ok) {
+-        SHARING_LOGE("Fail to instantiate js cast instance.");
+-        napi_get_undefined(env, &result);
+-        return result;
++    if (owner != nullptr && info != nullptr) {
++        owner->HandleInfo(info);
+     }
+-
+-    SHARING_LOGD("success.");
+-    return result;
+ }
+ 
+-napi_value WfdSourceNapi::StartDiscovery(napi_env env, napi_callback_info info)
++WfdSourceNapi::WfdSourceNapi()
+ {
+-    SHARING_LOGD("trace.");
+-    napi_value result = nullptr;
+-    napi_value jsThis = nullptr;
+-    napi_value args[ARGS_ONE] = {nullptr};
+-    size_t argCount = ARGS_ONE;
++    SHARING_LOGI("WfdSourceNapi constructed.");
++}
+ 
+-    napi_get_undefined(env, &result);
+-    auto asyncContext = std::make_unique<WfdSourceAsyncContext>(env);
+-    asyncContext->asyncWorkType = AsyncWorkType::ASYNC_WORK_START_DISCOVERY;
++WfdSourceNapi::~WfdSourceNapi()
++{
++    SHARING_LOGI("WfdSourceNapi destructed.");
++    ReleaseInternal();
++}
+ 
+-    napi_status status = napi_get_cb_info(env, info, &argCount, args, &jsThis, nullptr);
+-    if (status != napi_ok || jsThis == nullptr) {
+-        SHARING_LOGE("Failed to retrieve details about the call.");
+-        asyncContext->SignError(SharingErrorCode::ERR_BAD_PARAMETER, "Failed to retrieve details about the call");
++void WfdSourceNapi::ReleaseInternal()
++{
++    std::shared_ptr<WfdSourceEventListener> listener;
++    std::shared_ptr<WfdSource> source;
++    std::unordered_map<std::string, napi_threadsafe_function> tsfns;
++    {
++        std::lock_guard<std::mutex> lock(mutex_);
++        listener = std::move(listener_);
++        source = std::move(nativeSource_);
++        tsfns.swap(tsfnMap_);
+     }
+-
+-    napi_valuetype valueType = napi_undefined;
+-    if (args[0] == nullptr && napi_typeof(env, args[0], &valueType) != napi_ok && valueType != napi_function) {
+-        SHARING_LOGW("no callback here.");
++    if (listener != nullptr) {
++        listener->Detach();
+     }
+-
+-    napi_create_reference(env, args[0], 1, &(asyncContext->callbackRef));
+-
+-    if (asyncContext->callbackRef == nullptr) {
+-        SHARING_LOGD("napi_create_promise.");
+-        napi_create_promise(env, &(asyncContext->deferred), &result);
++    for (auto &kv : tsfns) {
++        if (kv.second != nullptr) {
++            napi_release_threadsafe_function(kv.second, napi_tsfn_abort);
++        }
++    }
++    if (source != nullptr) {
++        source->SetListener(nullptr);
+     }
++}
+ 
+-    (void)napi_unwrap(env, jsThis, reinterpret_cast<void **>(&asyncContext->napi));
+-    SHARING_CHECK_AND_RETURN_RET_LOG(asyncContext->napi != nullptr, result, "failed to GetJsInstance.");
++void WfdSourceNapi::Finalize(napi_env env, void *data, void *hint)
++{
++    (void)env;
++    (void)hint;
++    auto *self = static_cast<WfdSourceNapi *>(data);
++    delete self;
++}
+ 
+-    napi_value resource = nullptr;
+-    napi_create_string_utf8(env, "StartDiscovery", NAPI_AUTO_LENGTH, &resource);
++napi_value WfdSourceNapi::Init(napi_env env, napi_value exports)
++{
++    napi_property_descriptor methods[] = {
++        DECLARE_NAPI_FUNCTION("startDiscovery", StartDiscovery),
++        DECLARE_NAPI_FUNCTION("stopDiscovery", StopDiscovery),
++        DECLARE_NAPI_FUNCTION("addDevice", AddDevice),
++        DECLARE_NAPI_FUNCTION("removeDevice", RemoveDevice),
++        DECLARE_NAPI_FUNCTION("on", On),
++        DECLARE_NAPI_FUNCTION("off", Off),
++        DECLARE_NAPI_FUNCTION("release", Release),
++    };
++
++    napi_value ctor = nullptr;
++    napi_status status = napi_define_class(env, CLASS_NAME, NAPI_AUTO_LENGTH, Constructor, nullptr,
++                                           sizeof(methods) / sizeof(methods[0]), methods, &ctor);
++    if (status != napi_ok) {
++        SHARING_LOGE("napi_define_class WfdSource failed: %{public}d.", status);
++        return exports;
++    }
+ 
+-    NAPI_CALL(env, napi_create_async_work(env, nullptr, resource, WfdSourceNapi::AsyncWork,
+-                                          WfdSourceNapi::CompleteCallback, static_cast<void *>(asyncContext.get()),
+-                                          &asyncContext->work));
+-    NAPI_CALL(env, napi_queue_async_work(env, asyncContext->work));
++    napi_create_reference(env, ctor, 1, &constructor_);
+ 
+-    asyncContext.release();
+-    SHARING_LOGD("success.");
+-    return result;
++    napi_property_descriptor moduleProps[] = {
++        DECLARE_NAPI_FUNCTION("createSource", CreateSource),
++    };
++    napi_define_properties(env, exports, sizeof(moduleProps) / sizeof(moduleProps[0]), moduleProps);
++    return exports;
+ }
+ 
+-napi_value WfdSourceNapi::StopDiscovery(napi_env env, napi_callback_info info)
++napi_value WfdSourceNapi::CreateSource(napi_env env, napi_callback_info info)
+ {
+-    SHARING_LOGD("trace.");
+-    napi_value result = nullptr;
+-    napi_value jsThis = nullptr;
+-    napi_value args[ARGS_ONE] = {nullptr};
+-    size_t argCount = ARGS_ONE;
+-
+-    napi_get_undefined(env, &result);
+-    auto asyncContext = std::make_unique<WfdSourceAsyncContext>(env);
+-    asyncContext->asyncWorkType = AsyncWorkType::ASYNC_WORK_STOP_DISCOVERY;
+-
+-    napi_status status = napi_get_cb_info(env, info, &argCount, args, &jsThis, nullptr);
+-    if (status != napi_ok || jsThis == nullptr) {
+-        SHARING_LOGE("Failed to retrieve details about the call.");
+-        asyncContext->SignError(SharingErrorCode::ERR_BAD_PARAMETER, "Failed to retrieve details about the call");
++    (void)info;
++    napi_value ctor = nullptr;
++    napi_value instance = nullptr;
++    if (constructor_ == nullptr || napi_get_reference_value(env, constructor_, &ctor) != napi_ok) {
++        SHARING_LOGE("CreateSource failed: constructor ref missing.");
++        napi_get_undefined(env, &instance);
++        return instance;
+     }
+-
+-    napi_valuetype valueType = napi_undefined;
+-    if (args[0] == nullptr && napi_typeof(env, args[0], &valueType) != napi_ok && valueType != napi_function) {
+-        SHARING_LOGW("no callback here.");
++    if (napi_new_instance(env, ctor, 0, nullptr, &instance) != napi_ok) {
++        SHARING_LOGE("CreateSource failed: napi_new_instance error.");
++        napi_get_undefined(env, &instance);
++        return instance;
+     }
++    return instance;
++}
+ 
+-    napi_create_reference(env, args[0], 1, &(asyncContext->callbackRef));
+-
+-    if (asyncContext->callbackRef == nullptr) {
+-        SHARING_LOGD("napi_create_promise.");
+-        napi_create_promise(env, &(asyncContext->deferred), &result);
++napi_value WfdSourceNapi::Constructor(napi_env env, napi_callback_info info)
++{
++    napi_value thisVar = nullptr;
++    napi_get_cb_info(env, info, nullptr, nullptr, &thisVar, nullptr);
++
++    auto *self = new WfdSourceNapi();
++    auto source = WfdSourceFactory::CreateSource(0, "ohcast_wfd_source");
++    if (source == nullptr) {
++        SHARING_LOGE("WfdSourceFactory::CreateSource returned nullptr.");
++        delete self;
++        napi_throw_error(env, nullptr, "Failed to create WfdSource");
++        return nullptr;
+     }
+ 
+-    (void)napi_unwrap(env, jsThis, reinterpret_cast<void **>(&asyncContext->napi));
+-    SHARING_CHECK_AND_RETURN_RET_LOG(asyncContext->napi != nullptr, result, "failed to GetJsInstance.");
+-
+-    napi_value resource = nullptr;
+-    napi_create_string_utf8(env, "StopDiscovery", NAPI_AUTO_LENGTH, &resource);
+-
+-    NAPI_CALL(env, napi_create_async_work(env, nullptr, resource, WfdSourceNapi::AsyncWork,
+-        WfdSourceNapi::CompleteCallback, static_cast<void *>(asyncContext.get()), &asyncContext->work));
+-    NAPI_CALL(env, napi_queue_async_work(env, asyncContext->work));
++    auto listener = std::make_shared<WfdSourceEventListener>(self);
++    source->SetListener(listener);
++    {
++        std::lock_guard<std::mutex> lock(self->mutex_);
++        self->nativeSource_ = std::move(source);
++        self->listener_ = std::move(listener);
++    }
+ 
+-    asyncContext.release();
+-    SHARING_LOGD("success.");
+-    return result;
++    napi_wrap(env, thisVar, self, Finalize, nullptr, nullptr);
++    return thisVar;
+ }
+ 
+-void WfdSourceNapi::AsyncWork(napi_env env, void *data)
++napi_value WfdSourceNapi::StartDiscovery(napi_env env, napi_callback_info info)
+ {
+-    SHARING_LOGD("trace.");
+-    auto asyncContext = reinterpret_cast<WfdSourceAsyncContext *>(data);
+-    if (asyncContext == nullptr) {
+-        SHARING_LOGE("WfdSourceAsyncContext is nullptr.");
+-        return;
++    napi_value thisVar = nullptr;
++    napi_get_cb_info(env, info, nullptr, nullptr, &thisVar, nullptr);
++    WfdSourceNapi *self = nullptr;
++    napi_unwrap(env, thisVar, reinterpret_cast<void **>(&self));
++
++    std::shared_ptr<WfdSource> source;
++    if (self != nullptr) {
++        std::lock_guard<std::mutex> lock(self->mutex_);
++        source = self->nativeSource_;
+     }
+-    SHARING_LOGD("workType: %{public}d.", asyncContext->asyncWorkType);
+-    if (asyncContext->napi == nullptr || asyncContext->napi->nativeWfdSource_ == nullptr) {
+-        if (asyncContext->napi == nullptr) {
+-            SHARING_LOGE("WfdSourceAsyncContext->napi is nullptr.");
+-        } else {
+-            SHARING_LOGE("WfdSourceAsyncContext->nativeWfdSource_ is nullptr.");
++    return CreateAsyncIntPromise(env, "WfdStartDiscovery", [source]() -> int32_t {
++        if (source == nullptr) {
++            return -1;
+         }
++        return source->StartDiscover();
++    });
++}
+ 
+-        asyncContext->SignError(CommonErrorCode, "native instance is null");
+-        return;
++napi_value WfdSourceNapi::StopDiscovery(napi_env env, napi_callback_info info)
++{
++    napi_value thisVar = nullptr;
++    napi_get_cb_info(env, info, nullptr, nullptr, &thisVar, nullptr);
++    WfdSourceNapi *self = nullptr;
++    napi_unwrap(env, thisVar, reinterpret_cast<void **>(&self));
++
++    std::shared_ptr<WfdSource> source;
++    if (self != nullptr) {
++        std::lock_guard<std::mutex> lock(self->mutex_);
++        source = self->nativeSource_;
+     }
+-
+-    auto jsCast = asyncContext->napi;
+-    auto nativeWfdSource = jsCast->nativeWfdSource_;
+-    int32_t ret = 0;
+-
+-    switch (asyncContext->asyncWorkType) {
+-        case AsyncWorkType::ASYNC_WORK_START_DISCOVERY: {
+-            ret = nativeWfdSource->StartDiscover();
+-            if (ret < 0) {
+-                SHARING_LOGE("nativeWfdSource->StartDiscovery error, %{public}d.", ret);
+-                asyncContext->SignError(CommonErrorCode, "native instance StartDiscovery error");
+-                return;
+-            }
+-            asyncContext->JsResult = std::make_unique<WfdJsResult>(ret);
+-            break;
+-        }
+-        case AsyncWorkType::ASYNC_WORK_STOP_DISCOVERY: {
+-            ret = nativeWfdSource->StopDiscover();
+-            if (ret < 0) {
+-                SHARING_LOGE("nativeWfdSource->StopDiscovery error, %{public}d.", ret);
+-                asyncContext->SignError(CommonErrorCode, "native instance StopDiscovery error");
+-                return;
+-            }
+-            asyncContext->JsResult = std::make_unique<WfdJsResult>(ret);
+-            break;
++    return CreateAsyncIntPromise(env, "WfdStopDiscovery", [source]() -> int32_t {
++        if (source == nullptr) {
++            return -1;
+         }
+-        default:
+-            SHARING_LOGE("error unknown operation (%{public}d).", (int32_t)asyncContext->asyncWorkType);
+-            break;
+-    }
++        return source->StopDiscover();
++    });
+ }
+ 
+-void WfdSourceNapi::CompleteCallback(napi_env env, napi_status status, void *data)
++napi_value WfdSourceNapi::AddDevice(napi_env env, napi_callback_info info)
+ {
+-    SHARING_LOGD("trace.");
+-    auto asyncContext = static_cast<WfdSourceAsyncContext *>(data);
+-    SHARING_CHECK_AND_RETURN_LOG(asyncContext != nullptr, "asyncContext is nullptr!");
++    size_t argc = 4;
++    napi_value argv[4] = {nullptr};
++    napi_value thisVar = nullptr;
++    napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
++
++    WfdSourceNapi *self = nullptr;
++    napi_unwrap(env, thisVar, reinterpret_cast<void **>(&self));
++
++    uint64_t screenId = 0;
++    WfdCastDeviceInfo devInfo;
++    if (argc >= 1) {
++        int64_t sid = 0;
++        if (napi_get_value_int64(env, argv[0], &sid) == napi_ok && sid >= 0) {
++            screenId = static_cast<uint64_t>(sid);
++        }
++    }
++    if (argc >= 2) {
++        devInfo.deviceId = GetStringArg(env, argv[1]);
++    }
++    if (argc >= 3) {
++        devInfo.deviceName = GetStringArg(env, argv[2]);
++    }
++    if (argc >= 4) {
++        devInfo.primaryDeviceType = GetStringArg(env, argv[3]);
++    }
+ 
+-    if (status != napi_ok) {
+-        asyncContext->SignError(CommonErrorCode, "napi_create_async_work status != napi_ok");
++    std::shared_ptr<WfdSource> source;
++    if (self != nullptr) {
++        std::lock_guard<std::mutex> lock(self->mutex_);
++        source = self->nativeSource_;
+     }
+-    napi_value undefined;
+-    napi_get_undefined(env, &undefined);
+-    napi_value result = undefined;
+-    napi_value args[2] = {undefined, undefined};
++    return CreateAsyncIntPromise(env, "WfdAddDevice", [source, screenId, devInfo]() mutable -> int32_t {
++        if (source == nullptr || devInfo.deviceId.empty()) {
++            return -1;
++        }
++        return source->AddDevice(screenId, devInfo);
++    });
++}
+ 
+-    if (asyncContext->errFlag) {
+-        SHARING_LOGE("async callback failed.");
+-        CreateError(env, asyncContext->errCode, asyncContext->errMessage, result);
+-        args[0] = result;
+-    } else {
+-        if (asyncContext->JsResult != nullptr) {
+-            auto res = asyncContext->JsResult->GetJsResult(env, result);
+-            if (res == napi_ok) {
+-                args[1] = result;
+-            } else {
+-                SHARING_LOGE("asyncContext->JsResult->GetJsResult error, %{public}d.", (int32_t)res);
+-                asyncContext->SignError(CommonErrorCode, "failed to get return data");
+-                CreateError(env, asyncContext->errCode, asyncContext->errMessage, result);
+-                args[0] = result;
+-            }
++napi_value WfdSourceNapi::RemoveDevice(napi_env env, napi_callback_info info)
++{
++    size_t argc = 1;
++    napi_value argv[1] = {nullptr};
++    napi_value thisVar = nullptr;
++    napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
++
++    WfdSourceNapi *self = nullptr;
++    napi_unwrap(env, thisVar, reinterpret_cast<void **>(&self));
++
++    std::string deviceId;
++    if (argc >= 1) {
++        napi_valuetype type = napi_undefined;
++        napi_typeof(env, argv[0], &type);
++        if (type == napi_string) {
++            deviceId = GetStringArg(env, argv[0]);
+         }
+     }
+ 
+-    if (asyncContext->deferred) {
+-        if (asyncContext->errFlag) {
+-            napi_reject_deferred(env, asyncContext->deferred, args[0]);
+-        } else {
+-            napi_resolve_deferred(env, asyncContext->deferred, args[1]);
++    std::shared_ptr<WfdSource> source;
++    if (self != nullptr) {
++        std::lock_guard<std::mutex> lock(self->mutex_);
++        source = self->nativeSource_;
++    }
++    return CreateAsyncIntPromise(env, "WfdRemoveDevice", [source, deviceId]() -> int32_t {
++        if (source == nullptr) {
++            return -1;
+         }
+-    } else {
+-        napi_value callback;
+-        napi_get_reference_value(env, asyncContext->callbackRef, &callback);
+-        SHARING_CHECK_AND_RETURN_LOG(callback != nullptr, "callbackRef is nullptr!");
+-        napi_value retVal = undefined;
+-        constexpr size_t argCount = ARGS_TWO;
+-        napi_call_function(env, nullptr, callback, argCount, args, &retVal);
+-        napi_delete_reference(env, asyncContext->callbackRef);
+-    }
+-    napi_delete_async_work(env, asyncContext->work);
+-    delete asyncContext;
+-    SHARING_LOGD("success.");
++        return source->RemoveDevice(deviceId);
++    });
+ }
+ 
+-napi_status WfdSourceNapi::CreateError(napi_env env, int32_t errCode, const std::string &errMsg, napi_value &errVal)
++napi_value WfdSourceNapi::On(napi_env env, napi_callback_info info)
+ {
+-    SHARING_LOGD("trace.");
+-    napi_value msgValStr = nullptr;
+-    napi_status nstatus = CreateString(env, errMsg.c_str(), &msgValStr);
+-    if (HandleError(env, "create error message str fail.", nstatus, &errVal) != napi_ok) {
+-        return napi_invalid_arg;
++    size_t argc = 2;
++    napi_value argv[2] = {nullptr};
++    napi_value thisVar = nullptr;
++    napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
++
++    napi_value undef = nullptr;
++    napi_get_undefined(env, &undef);
++
++    WfdSourceNapi *self = nullptr;
++    napi_unwrap(env, thisVar, reinterpret_cast<void **>(&self));
++    if (self == nullptr || argc < 2) {
++        return undef;
+     }
+ 
+-    nstatus = napi_create_error(env, nullptr, msgValStr, &errVal);
+-    if (HandleError(env, "create error fail.", nstatus, &errVal) != napi_ok) {
+-        return napi_invalid_arg;
++    std::string eventName = GetStringArg(env, argv[0]);
++    napi_valuetype fnType = napi_undefined;
++    napi_typeof(env, argv[1], &fnType);
++    if (eventName.empty() || fnType != napi_function) {
++        return undef;
+     }
+ 
+-    napi_value errCodeVal = nullptr;
+-    nstatus = napi_create_int32(env, errCode, &errCodeVal);
+-    if (HandleError(env, "create error code number val fail.", nstatus, &errVal) != napi_ok) {
+-        return napi_invalid_arg;
++    napi_value resourceName = nullptr;
++    napi_create_string_utf8(env, eventName.c_str(), eventName.size(), &resourceName);
++    napi_threadsafe_function tsfn = nullptr;
++    napi_status st = napi_create_threadsafe_function(
++        env, argv[1], nullptr, resourceName, 0, 1, nullptr, nullptr, nullptr, CallJsCallback, &tsfn);
++    if (st != napi_ok || tsfn == nullptr) {
++        SHARING_LOGE("napi_create_threadsafe_function failed for %{public}s: %{public}d.", eventName.c_str(), st);
++        return undef;
+     }
+ 
+-    nstatus = SetProperty(env, errVal, CODE, errCodeVal);
+-    if (HandleError(env, "set error code property fail.", nstatus, &errVal) != napi_ok) {
+-        return napi_invalid_arg;
++    napi_threadsafe_function oldTsfn = nullptr;
++    {
++        std::lock_guard<std::mutex> lock(self->mutex_);
++        auto it = self->tsfnMap_.find(eventName);
++        if (it != self->tsfnMap_.end()) {
++            oldTsfn = it->second;
++        }
++        self->tsfnMap_[eventName] = tsfn;
++    }
++    if (oldTsfn != nullptr) {
++        napi_release_threadsafe_function(oldTsfn, napi_tsfn_abort);
+     }
++    return undef;
++}
+ 
+-    nstatus = SetProperty(env, errVal, MSG_KEY, msgValStr);
+-    if (HandleError(env, "set error msg property fail.", nstatus, &errVal) != napi_ok) {
+-        return napi_invalid_arg;
++napi_value WfdSourceNapi::Off(napi_env env, napi_callback_info info)
++{
++    size_t argc = 1;
++    napi_value argv[1] = {nullptr};
++    napi_value thisVar = nullptr;
++    napi_get_cb_info(env, info, &argc, argv, &thisVar, nullptr);
++
++    napi_value undef = nullptr;
++    napi_get_undefined(env, &undef);
++
++    WfdSourceNapi *self = nullptr;
++    napi_unwrap(env, thisVar, reinterpret_cast<void **>(&self));
++    if (self == nullptr || argc < 1) {
++        return undef;
+     }
+ 
+-    napi_value errNameVal = nullptr;
+-    nstatus = CreateString(env, ERROR_NAME, &errNameVal);
+-    if (HandleError(env, "create BusinessError str fail.", nstatus, &errVal) != napi_ok) {
+-        return napi_invalid_arg;
++    std::string eventName = GetStringArg(env, argv[0]);
++    napi_threadsafe_function oldTsfn = nullptr;
++    {
++        std::lock_guard<std::mutex> lock(self->mutex_);
++        auto it = self->tsfnMap_.find(eventName);
++        if (it != self->tsfnMap_.end()) {
++            oldTsfn = it->second;
++            self->tsfnMap_.erase(it);
++        }
++    }
++    if (oldTsfn != nullptr) {
++        napi_release_threadsafe_function(oldTsfn, napi_tsfn_abort);
+     }
++    return undef;
++}
+ 
+-    nstatus = SetProperty(env, errVal, NAME_KEY, errNameVal);
+-    if (HandleError(env, "set error name property fail.", nstatus, &errVal) != napi_ok) {
+-        return napi_invalid_arg;
++napi_value WfdSourceNapi::Release(napi_env env, napi_callback_info info)
++{
++    napi_value thisVar = nullptr;
++    napi_get_cb_info(env, info, nullptr, nullptr, &thisVar, nullptr);
++    WfdSourceNapi *self = nullptr;
++    napi_unwrap(env, thisVar, reinterpret_cast<void **>(&self));
++    if (self != nullptr) {
++        self->ReleaseInternal();
+     }
+-    SHARING_LOGD("success.");
+-    return napi_ok;
++    napi_value undef = nullptr;
++    napi_get_undefined(env, &undef);
++    return undef;
+ }
+ 
+-static napi_status CreateString(napi_env env, const char* str, napi_value* result)
++void WfdSourceNapi::HandleInfo(std::shared_ptr<BaseMsg> &info)
+ {
+-    return napi_create_string_utf8(env, str, NAPI_AUTO_LENGTH, result);
++    if (info == nullptr) {
++        return;
++    }
++    int32_t msgId = info->GetMsgId();
++    SHARING_LOGI("WfdSourceNapi HandleInfo msgId: %{public}d.", msgId);
++    switch (msgId) {
++        case WfdSourceDeviceFoundMsg::MSG_ID:
++            EmitEvent("deviceFound", info);
++            break;
++        case WfdConnectionChangedMsg::MSG_ID:
++            EmitEvent("connectionStateChange", info);
++            break;
++        case WfdErrorMsg::MSG_ID:
++            EmitEvent("error", info);
++            break;
++        default:
++            break;
++    }
+ }
+ 
+-static napi_status SetProperty(napi_env env, napi_value object, const char* key, napi_value value)
++void WfdSourceNapi::EmitEvent(const std::string &eventName, std::shared_ptr<BaseMsg> msg)
+ {
+-    napi_value keyVal;
+-    napi_status status = CreateString(env, key, &keyVal);
+-    if (status != napi_ok) {
+-        return status;
++    napi_threadsafe_function tsfn = nullptr;
++    {
++        std::lock_guard<std::mutex> lock(mutex_);
++        auto it = tsfnMap_.find(eventName);
++        if (it == tsfnMap_.end()) {
++            return;
++        }
++        tsfn = it->second;
++    }
++    if (tsfn == nullptr) {
++        return;
++    }
++    auto *payload = new EventPayload{eventName, std::move(msg)};
++    if (napi_call_threadsafe_function(tsfn, payload, napi_tsfn_nonblocking) != napi_ok) {
++        delete payload;
+     }
+-    return napi_set_property(env, object, keyVal, value);
+ }
+ 
+-static napi_status HandleError(napi_env env, const char* message, napi_status status, napi_value* errVal)
++void WfdSourceNapi::CallJsCallback(napi_env env, napi_value jsCallback, void *context, void *data)
+ {
+-    if (status != napi_ok) {
+-        SHARING_LOGE("%s: %d", message, status);
+-        if (errVal != nullptr) {
+-            *errVal = nullptr;
++    (void)context;
++    auto *payload = static_cast<EventPayload *>(data);
++    if (payload == nullptr) {
++        return;
++    }
++    if (env == nullptr || jsCallback == nullptr) {
++        delete payload;
++        return;
++    }
++
++    napi_value arg = nullptr;
++    int32_t msgId = payload->msg ? payload->msg->GetMsgId() : -1;
++    if (msgId == WfdSourceDeviceFoundMsg::MSG_ID) {
++        auto foundMsg = std::static_pointer_cast<WfdSourceDeviceFoundMsg>(payload->msg);
++        napi_create_array_with_length(env, foundMsg->deviceInfos.size(), &arg);
++        for (size_t i = 0; i < foundMsg->deviceInfos.size(); ++i) {
++            const auto &d = foundMsg->deviceInfos[i];
++            napi_value item = nullptr;
++            napi_create_object(env, &item);
++            SetStringProp(env, item, "deviceId", d.deviceId);
++            SetStringProp(env, item, "deviceName", d.deviceName);
++            SetStringProp(env, item, "ipAddr", d.ipAddr);
++            SetStringProp(env, item, "primaryDeviceType", d.primaryDeviceType);
++            SetStringProp(env, item, "secondaryDeviceType", d.secondaryDeviceType);
++            napi_set_element(env, arg, static_cast<uint32_t>(i), item);
+         }
+-        return napi_invalid_arg;
++    } else if (msgId == WfdConnectionChangedMsg::MSG_ID) {
++        auto connMsg = std::static_pointer_cast<WfdConnectionChangedMsg>(payload->msg);
++        napi_create_object(env, &arg);
++        SetStringProp(env, arg, "deviceId", connMsg->mac);
++        SetStringProp(env, arg, "deviceName", connMsg->deviceName);
++        SetStringProp(env, arg, "ipAddr", connMsg->ip);
++        SetInt32Prop(env, arg, "state", connMsg->state);
++        SetStringProp(env, arg, "primaryDeviceType", connMsg->primaryDeviceType);
++    } else if (msgId == WfdErrorMsg::MSG_ID) {
++        auto errMsg = std::static_pointer_cast<WfdErrorMsg>(payload->msg);
++        napi_create_object(env, &arg);
++        SetInt32Prop(env, arg, "code", errMsg->errorCode);
++        SetStringProp(env, arg, "message", errMsg->message);
++        SetStringProp(env, arg, "mac", errMsg->mac);
++    } else {
++        napi_get_undefined(env, &arg);
+     }
+-    return napi_ok;
++
++    napi_value undef = nullptr;
++    napi_get_undefined(env, &undef);
++    napi_value ret = nullptr;
++    napi_call_function(env, undef, jsCallback, 1, &arg, &ret);
++    delete payload;
+ }
++
+ } // namespace Sharing
+-} // namespace OHOS
+\ No newline at end of file
++} // namespace OHOS
+diff --git a/interfaces/kits/js/wfd/BUILD.gn b/interfaces/kits/js/wfd/BUILD.gn
+index a3255be..4c51081 100755
+--- a/interfaces/kits/js/wfd/BUILD.gn
++++ b/interfaces/kits/js/wfd/BUILD.gn
+@@ -29,6 +29,8 @@ config("sharing_service_config") {
+ 
+ ohos_shared_library("sharingwfd_napi") {
+   install_enable = true
++  output_name = "sharingwfd"
++  relative_install_dir = "module/multimedia"
+ 
+   sanitize = {
+     cfi = true
+@@ -46,7 +48,7 @@ ohos_shared_library("sharingwfd_napi") {
+ 
+   sources = [
+     "$SHARING_ROOT_DIR/frameworks/kitsimpl/js/wfd/native_module_ohos_wfd.cpp",
+-    "$SHARING_ROOT_DIR/frameworks/kitsimpl/js/wfd/wfd_napi_sink.cpp",
++    "$SHARING_ROOT_DIR/frameworks/kitsimpl/js/wfd/wfd_napi_source.cpp",
+   ]
+ 
+   public_configs = [
+@@ -56,23 +58,14 @@ ohos_shared_library("sharingwfd_napi") {
+ 
+   deps = [
+     "$SHARING_ROOT_DIR/interfaces/innerkits/native/wfd:sharingwfd_client",
+-    "$SHARING_ROOT_DIR/services/interaction/device_kit:dmkit",
+     "$SHARING_ROOT_DIR/services/utils:sharing_utils",
+   ]
+ 
+   external_deps = [
+-    "ability_base:base",
+-    "ability_base:want",
+-    "ability_runtime:app_manager",
+-    "bundle_framework:appexecfwk_base",
+-    "bundle_framework:appexecfwk_core",
+     "c_utils:utils",
+-    "device_manager:devicemanagersdk",
+     "graphic_surface:surface",
+     "hilog:libhilog",
+-    "ipc:ipc_core",
+     "napi:ace_napi",
+-    "safwk:system_ability_fwk",
+   ]
+ 
+   subsystem_name = "castplus"
+diff --git a/interfaces/kits/js/wfd/include/native_module_ohos_wfd.h b/interfaces/kits/js/wfd/include/native_module_ohos_wfd.h
+index 348b09f..a644e99 100755
+--- a/interfaces/kits/js/wfd/include/native_module_ohos_wfd.h
++++ b/interfaces/kits/js/wfd/include/native_module_ohos_wfd.h
+@@ -1,22 +1,21 @@
+-/*
+- * Copyright (c) 2023 Shenzhen Kaihong Digital Industry Development Co., Ltd.
+- * Licensed under the Apache License, Version 2.0 (the "License");
+- * you may not use this file except in compliance with the License.
+- * You may obtain a copy of the License at
+- *
+- *     http://www.apache.org/licenses/LICENSE-2.0
+- *
+- * Unless required by applicable law or agreed to in writing, software
+- * distributed under the License is distributed on an "AS IS" BASIS,
+- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+- * See the License for the specific language governing permissions and
+- * limitations under the License.
+- */
+-
+-#ifndef OHOS_SHARING_NATIVE_MODULE_OHOS_SHARINGWFD_H
+-#define OHOS_SHARING_NATIVE_MODULE_OHOS_SHARINGWFD_H
+-
+-#include "wfd_enum_napi.h"
+-#include "wfd_napi.h"
+-
+-#endif
+\ No newline at end of file
++/*
++ * Copyright (c) 2023 Shenzhen Kaihong Digital Industry Development Co., Ltd.
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *     http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++#ifndef OHOS_SHARING_NATIVE_MODULE_OHOS_SHARINGWFD_H
++#define OHOS_SHARING_NATIVE_MODULE_OHOS_SHARINGWFD_H
++
++#include "wfd_napi_source.h"
++
++#endif
+diff --git a/interfaces/kits/js/wfd/include/wfd_napi_source.h b/interfaces/kits/js/wfd/include/wfd_napi_source.h
+index 5a131ea..1e9864d 100755
+--- a/interfaces/kits/js/wfd/include/wfd_napi_source.h
++++ b/interfaces/kits/js/wfd/include/wfd_napi_source.h
+@@ -16,20 +16,32 @@
+ #ifndef OHOS_SHARING_WFD_NAPI_SOURCE_H
+ #define OHOS_SHARING_WFD_NAPI_SOURCE_H
+ 
++#include <memory>
+ #include <mutex>
++#include <string>
+ #include <unordered_map>
+-#include <unordered_set>
+-#include "interaction/device_kit/dm_kit.h"
+ #include "napi/native_api.h"
+ #include "napi/native_node_api.h"
+-#include "wfd_callback_napi.h"
+-#include "wfd_enum_napi.h"
+-#include "wfd_impl.h"
+-#include "wfd_js_result.h"
++#include "wfd_source.h"
+ 
+ namespace OHOS {
+ namespace Sharing {
+ 
++class WfdSourceNapi;
++
++class WfdSourceEventListener : public IWfdEventListener {
++public:
++    explicit WfdSourceEventListener(WfdSourceNapi *owner) : owner_(owner) {}
++    ~WfdSourceEventListener() override = default;
++
++    void Detach();
++    void OnInfo(std::shared_ptr<BaseMsg> &info) override;
++
++private:
++    std::mutex mutex_;
++    WfdSourceNapi *owner_ = nullptr;
++};
++
+ class WfdSourceNapi {
+ public:
+     WfdSourceNapi();
+@@ -37,38 +49,35 @@ public:
+ 
+     static napi_value Init(napi_env env, napi_value exports);
+ 
+-    void CancelCallbackReference();
+-    static napi_value StartDiscovery(napi_env env, napi_callback_info info);
+-    static napi_value StopDiscovery(napi_env env, napi_callback_info info);
++    void HandleInfo(std::shared_ptr<BaseMsg> &info);
++    void ReleaseInternal();
+ 
+ private:
+     static napi_value CreateSource(napi_env env, napi_callback_info info);
+     static napi_value Constructor(napi_env env, napi_callback_info info);
++    static void Finalize(napi_env env, void *data, void *hint);
+ 
+-    static void AsyncWork(napi_env env, void *data);
+-    static void CompleteCallback(napi_env env, napi_status status, void *data);
++    static napi_value StartDiscovery(napi_env env, napi_callback_info info);
++    static napi_value StopDiscovery(napi_env env, napi_callback_info info);
++    static napi_value AddDevice(napi_env env, napi_callback_info info);
++    static napi_value RemoveDevice(napi_env env, napi_callback_info info);
++    static napi_value On(napi_env env, napi_callback_info info);
++    static napi_value Off(napi_env env, napi_callback_info info);
++    static napi_value Release(napi_env env, napi_callback_info info);
+ 
+-    static napi_status CreateError(napi_env env, int32_t errCode, const std::string &errMsg, napi_value &errVal);
++    void EmitEvent(const std::string &eventName, std::shared_ptr<BaseMsg> msg);
++    static void CallJsCallback(napi_env env, napi_value jsCallback, void *context, void *data);
+ 
+ private:
+-    static napi_ref constructor_;
+-
+-    std::string localKey_;
+-    std::string bundleName_;
+-    std::string abilityName_;
++    static thread_local napi_ref constructor_;
+ 
+-    std::mutex refMutex_;
+-    std::mutex devicesMutex_;
+-
+-    std::shared_ptr<WfdSource> nativeWfdSource_ = nullptr;
+-    std::shared_ptr<WfdSourceCallbackNapi> jsCallback_ = nullptr;
+-
+-    std::unordered_set<std::string> deviceIds_;
+-    std::unordered_map<std::string, std::shared_ptr<AutoRef>> refMap_;
+-
+-    napi_env env_ = nullptr;
++    std::mutex mutex_;
++    std::shared_ptr<WfdSource> nativeSource_ = nullptr;
++    std::shared_ptr<WfdSourceEventListener> listener_ = nullptr;
++    std::unordered_map<std::string, napi_threadsafe_function> tsfnMap_;
+ };
+ 
+ } // namespace Sharing
+ } // namespace OHOS
+-#endif
+\ No newline at end of file
++
++#endif // OHOS_SHARING_WFD_NAPI_SOURCE_H
+diff --git a/services/BUILD.gn b/services/BUILD.gn
+index 57b74a2..1730b98 100644
+--- a/services/BUILD.gn
++++ b/services/BUILD.gn
+@@ -17,6 +17,8 @@ import("//foundation/CastEngine/castengine_wifi_display/config.gni")
+ group("sharing_services_package") {
+   deps = [
+     ":sharing_service",
++    "etc:sharing_config_json",
++    "$SHARING_ROOT_DIR/interfaces/kits/js/wfd:sharingwfd_napi",
+     "codec:sharing_codec",
+     "common:kv_operator",
+     "common:sharing_common",
+diff --git a/services/configuration/sharing_config.json b/services/configuration/sharing_config.json
+index 8b1d01e..ab6b921 100755
+--- a/services/configuration/sharing_config.json
++++ b/services/configuration/sharing_config.json
+@@ -1,78 +1,85 @@
+-{
+-    "module": {
+-        "common": [
+-            {
+-                "tag": "mediaLog",
+-                "isEnable": false
+-            }
+-        ],
+-        "codec": [
+-            {
+-                "tag": "forceSWDecoder",
+-                "isEnable": false
+-            }
+-        ],
+-        "mediachannel": [
+-            {
+-                "tag": "videoFormat",
+-                "defaultWidth": 1920,
+-                "defaultHeight": 1080,
+-                "defaultFramerate": 30
+-            },
+-            {
+-                "tag": "audioFormat",
+-                "defaultChannel": 2,
+-                "defaultSamplerate": 48000
+-            },
+-            {
+-                "tag": "rtcpLimit",
+-                "timeout": 3
+-            },
+-            {
+-                "tag": "bufferDispatcher",
+-                "maxBufferCapacity": 800,
+-                "bufferCapacityIncrement": 50
+-            }
+-        ],
+-        "interaction": [
+-            {
+-                "tag": "tag1",
+-                "key1": 1
+-            }
+-        ],
+-        "context": [
+-            {
+-                "tag": "agentLimit",
+-                "maxContext": 20,
+-                "maxSinkAgent": 20,
+-                "maxSrcAgent": 20
+-            }
+-        ],
+-        "network": [
+-            {
+-                "tag": "networkLimit",
+-                "logOn": 1
+-            },
+-            {
+-                "tag": "udpPort",
+-                "minport": 6700,
+-                "maxport": 7000
+-            }
+-        ]
+-    },
+-    "application": {
+-        "sharingWfd": [
+-            // defined in wfd_def.h
+-            {
+-                "tag": "abilityLimit",
+-                "accessDevMaximum": 4,
+-                "surfaceMaximum": 5,
+-                "foregroundMaximum": 2
+-            },
+-            {
+-                "tag": "ctrlport",
+-                "defaultWfdCtrlport": 7236
+-            }
+-        ]
+-    }
++{
++    "module": {
++        "common": [
++            {
++                "tag": "mediaLog",
++                "isEnable": false
++            }
++        ],
++        "codec": [
++            {
++                "tag": "forceSWDecoder",
++                "isEnable": false
++            }
++        ],
++        "mediachannel": [
++            {
++                "tag": "videoFormat",
++                "defaultWidth": 1920,
++                "defaultHeight": 1080,
++                "defaultFramerate": 30
++            },
++            {
++                "tag": "audioFormat",
++                "defaultChannel": 2,
++                "defaultSamplerate": 48000
++            },
++            {
++                "tag": "rtcpLimit",
++                "timeout": 3
++            },
++            {
++                "tag": "bufferDispatcher",
++                "maxBufferCapacity": 800,
++                "bufferCapacityIncrement": 50
++            }
++        ],
++        "interaction": [
++            {
++                "tag": "tag1",
++                "key1": 1
++            }
++        ],
++        "context": [
++            {
++                "tag": "agentLimit",
++                "maxContext": 20,
++                "maxSinkAgent": 20,
++                "maxSrcAgent": 20
++            }
++        ],
++        "network": [
++            {
++                "tag": "networkLimit",
++                "logOn": 1
++            },
++            {
++                "tag": "udpPort",
++                "minport": 6700,
++                "maxport": 7000
++            }
++        ]
++    },
++    "application": {
++        "sharingWfd": [
++            // defined in wfd_def.h
++            {
++                "tag": "abilityLimit",
++                "accessDevMaximum": 4,
++                "surfaceMaximum": 5,
++                "foregroundMaximum": 2
++            },
++            {
++                "tag": "ctrlport",
++                "defaultWfdCtrlport": 7236
++            },
++            {
++                "tag": "mediaFormat",
++                "videoCodec": 1,
++                "videoFormat": 6,
++                "audioCodec": 2,
++                "audioFormat": 2
++            }
++        ]
++    }
+ }
+\ No newline at end of file
+diff --git a/services/etc/BUILD.gn b/services/etc/BUILD.gn
+index 51903ac..ea694c5 100644
+--- a/services/etc/BUILD.gn
++++ b/services/etc/BUILD.gn
+@@ -19,3 +19,9 @@ ohos_prebuilt_etc("sharing_service.rc") {
+   part_name = "sharing_framework"
+   subsystem_name = "castplus"
+ }
++
++ohos_prebuilt_etc("sharing_config_json") {
++  source = "../configuration/sharing_config.json"
++  part_name = "sharing_framework"
++  subsystem_name = "castplus"
++}
+diff --git a/services/etc/sharing_service.cfg b/services/etc/sharing_service.cfg
+index cd20495..4eecd42 100644
+--- a/services/etc/sharing_service.cfg
++++ b/services/etc/sharing_service.cfg
+@@ -35,11 +35,12 @@
+                 "ohos.permission.CAPTURE_SCREEN",
+                 "ohos.permission.GET_WIFI_PEERS_MAC",
+                 "ohos.permission.GET_WIFI_INFO",
++                "ohos.permission.GET_WIFI_INFO_INTERNAL",
+                 "ohos.permission.SET_WIFI_INFO",
+                 "ohos.permission.GET_WIFI_LOCAL_MAC",
+                 "ohos.permission.ACCESS_CAST_ENGINE_MIRROR"
+             ],
+-            "permission_acls" : ["ohos.permission.CAPTURE_SCREEN"],
++            "permission_acls" : ["ohos.permission.CAPTURE_SCREEN", "ohos.permission.GET_WIFI_INFO_INTERNAL"],
+             "secon" : "u:r:sharing_service:s0"
+         }
+     ]
+diff --git a/services/network/client/udp_client.cpp b/services/network/client/udp_client.cpp
+index b8dbba5..6910683 100644
+--- a/services/network/client/udp_client.cpp
++++ b/services/network/client/udp_client.cpp
+@@ -14,6 +14,7 @@
+  */
+ 
+ #include "udp_client.h"
++#include <sys/socket.h>
+ #include <unistd.h>
+ #include "common/common_macro.h"
+ #include "common/media_log.h"
+@@ -23,6 +24,14 @@
+ namespace OHOS {
+ namespace Sharing {
+ 
++void UdpClientEventListener::OnException(int32_t fd)
++{
++    int32_t err = 0;
++    socklen_t len = sizeof(err);
++    ::getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len);
++    BaseClientEventListener::OnException(fd);
++}
++
+ UdpClient::~UdpClient()
+ {
+     SHARING_LOGD("trace.");
+@@ -53,7 +62,8 @@ bool UdpClient::Connect(const std::string &peerHost, uint16_t peerPort, const st
+             eventListener_ = std::make_shared<UdpClientEventListener>();
+             eventListener_->SetClient(shared_from_this());
+     
+-            bool ret = eventListener_->AddFdListener(socket_->GetLocalFd(), eventListener_, eventHandler_);
++            bool ret = eventListener_->AddFdListener(socket_->GetLocalFd(), eventListener_, eventHandler_, DUMMY_EMPTY,
++                                                     AppExecFwk::FILE_DESCRIPTOR_INPUT_EVENT);
+ 
+             auto callback = callback_.lock();
+             if (callback) {
+diff --git a/services/network/client/udp_client.h b/services/network/client/udp_client.h
+index 733783f..c1fb51c 100755
+--- a/services/network/client/udp_client.h
++++ b/services/network/client/udp_client.h
+@@ -23,7 +23,10 @@ namespace OHOS {
+ namespace Sharing {
+ class UdpSocket;
+ 
+-class UdpClientEventListener : public BaseClientEventListener {};
++class UdpClientEventListener : public BaseClientEventListener {
++public:
++    void OnException(int32_t fd) override;
++};
+ 
+ class UdpClientEventHandler : public BaseClientEventHandler {};
+ 
+diff --git a/services/network/eventhandler/event_descriptor_listener.h b/services/network/eventhandler/event_descriptor_listener.h
+index 96c17b1..9b2420f 100755
+--- a/services/network/eventhandler/event_descriptor_listener.h
++++ b/services/network/eventhandler/event_descriptor_listener.h
+@@ -21,7 +21,7 @@
+ 
+ namespace OHOS {
+ namespace Sharing {
+-constexpr uint32_t g_defaultEvents = AppExecFwk::FILE_DESCRIPTOR_EVENTS_MASK |
++constexpr uint32_t g_defaultEvents = AppExecFwk::FILE_DESCRIPTOR_INPUT_EVENT |
+                                      AppExecFwk::FILE_DESCRIPTOR_SHUTDOWN_EVENT |
+                                      AppExecFwk::FILE_DESCRIPTOR_EXCEPTION_EVENT;
+ class DataBuffer;
+diff --git a/services/source/impl/scene/wfd/wfd_source_scene.cpp b/services/source/impl/scene/wfd/wfd_source_scene.cpp
+index 1f5ef88..2703758 100644
+--- a/services/source/impl/scene/wfd/wfd_source_scene.cpp
++++ b/services/source/impl/scene/wfd/wfd_source_scene.cpp
+@@ -14,6 +14,7 @@
+  */
+ 
+ #include "wfd_source_scene.h"
++#include <algorithm>
+ #include <display_manager.h>
+ #include <unistd.h>
+ #include "common/common_macro.h"
+@@ -30,13 +31,13 @@
+ namespace OHOS {
+ namespace Sharing {
+ 
+-// The most inclination to be a group owner
+-constexpr uint32_t GROUP_OWNER_INTENT_MAX = 15;
++// Prefer the receiver as group owner without forcing a particular channel.
++constexpr int WFD_SOURCE_GO_INTENT = 1;
+ 
+ void WfdSourceScene::WfdP2pCallback::OnP2pStateChanged(int32_t state)
+ {
+     SHARING_LOGI("state: %{public}d.", state);
+-    auto scene = scene_.lock();
++    auto scene = LockScene();
+     if (scene) {
+         switch (static_cast<Wifi::P2pState>(state)) {
+             case Wifi::P2pState::P2P_STATE_NONE:
+@@ -74,7 +75,7 @@ void WfdSourceScene::WfdP2pCallback::OnP2pPersistentGroupsChanged(void)
+ void WfdSourceScene::WfdP2pCallback::OnP2pThisDeviceChanged(const Wifi::WifiP2pDevice &device)
+ {
+     SHARING_LOGI("%{public}s.", __FUNCTION__);
+-    auto scene = scene_.lock();
++    auto scene = LockScene();
+     if (scene == nullptr) {
+         SHARING_LOGW("scene is nullptr.");
+         return;
+@@ -105,7 +106,7 @@ void WfdSourceScene::WfdP2pCallback::OnP2pThisDeviceChanged(const Wifi::WifiP2pD
+ void WfdSourceScene::WfdP2pCallback::OnP2pPeersChanged(const std::vector<Wifi::WifiP2pDevice> &device)
+ {
+     SHARING_LOGI("%{public}s.", __FUNCTION__);
+-    auto scene = scene_.lock();
++    auto scene = LockScene();
+     RETURN_IF_NULL(scene);
+ 
+     if (!scene->isSourceDiscovering) {
+@@ -140,9 +141,8 @@ void WfdSourceScene::WfdP2pCallback::OnP2pPeersChanged(const std::vector<Wifi::W
+         }
+     }
+ 
+-    if (!foundedDevices.empty()) {
+-        scene->OnDeviceFound(foundedDevices);
+-    }
++    // A complete snapshot, including the transition to no available sinks.
++    scene->OnDeviceFound(foundedDevices);
+ }
+ 
+ void WfdSourceScene::WfdP2pCallback::OnP2pPrivatePeersChanged(const std::string &priWfdInfo)
+@@ -160,7 +160,7 @@ void WfdSourceScene::WfdP2pCallback::OnP2pConnectionChanged(const Wifi::WifiP2pL
+     Wifi::P2pConnectedState state = info.GetConnectState();
+     SHARING_LOGI("OnP2pConnectionChanged ConnectState: %{public}d.", state);
+ 
+-    auto scene = scene_.lock();
++    auto scene = LockScene();
+     if (scene == nullptr) {
+         SHARING_LOGW("scene is nullptr.");
+         return;
+@@ -173,10 +173,23 @@ void WfdSourceScene::WfdP2pCallback::OnP2pConnectionChanged(const Wifi::WifiP2pL
+ 
+     if (state != Wifi::P2pConnectedState::P2P_CONNECTED) {
+         scene->p2pSysEvent_->ReportEnd(__func__, BIZSceneStage::P2P_DISCONNECT_DEVICE);
++        std::string activeMac;
++        {
++            std::lock_guard<std::mutex> lock(scene->mutex_);
++            if (scene->connDev_ != nullptr) {
++                activeMac = scene->connDev_->mac;
++            }
++        }
++        if (activeMac.empty()) {
++            scene->FailPendingConnection("group formation failed");
++        } else {
++            scene->OnP2pPeerDisconnected(activeMac);
++        }
+         return;
+     }
+     scene->p2pSysEvent_->ReportEnd(__func__, BIZSceneStage::P2P_CONNECT_DEVICE);
+-    SHARING_LOGD("goip: %{private}s.", GetAnonyString(info.GetGroupOwnerAddress()).c_str());
++    SHARING_LOGD("goip: %{private}s, isGo: %{public}d.", GetAnonyString(info.GetGroupOwnerAddress()).c_str(),
++                 info.IsGroupOwner());
+     if (info.GetGroupOwnerAddress() == "") {
+         return;
+     }
+@@ -187,15 +200,19 @@ void WfdSourceScene::WfdP2pCallback::OnP2pConnectionChanged(const Wifi::WifiP2pL
+         return;
+     }
+ 
+-    Wifi::WifiP2pDevice goDevice = group.GetOwner();
++    Wifi::WifiP2pDevice peerDevice = group.GetOwner();
++    // When we own the group, only the DHCP join callback has the remote IP.
++    if (info.IsGroupOwner() || info.GetGroupOwnerAddress() == "0.0.0.0") {
++        return;
++    }
+ 
+     ConnectionInfo connectionInfo;
+     connectionInfo.ip = info.GetGroupOwnerAddress();
+-    connectionInfo.mac = goDevice.GetDeviceAddress();
+-    connectionInfo.deviceName = goDevice.GetDeviceName();
+-    connectionInfo.primaryDeviceType = goDevice.GetPrimaryDeviceType();
+-    connectionInfo.secondaryDeviceType = goDevice.GetSecondaryDeviceType();
+-    connectionInfo.ctrlPort = goDevice.GetWfdInfo().GetCtrlPort();
++    connectionInfo.mac = peerDevice.GetDeviceAddress();
++    connectionInfo.deviceName = peerDevice.GetDeviceName();
++    connectionInfo.primaryDeviceType = peerDevice.GetPrimaryDeviceType();
++    connectionInfo.secondaryDeviceType = peerDevice.GetSecondaryDeviceType();
++    connectionInfo.ctrlPort = scene->ctrlPort_;
+     connectionInfo.state = ConnectionState::CONNECTED;
+ 
+     SHARING_LOGD("device connected, mac: %{private}s, ip: %{private}s, port: %{private}d.",
+@@ -206,7 +223,30 @@ void WfdSourceScene::WfdP2pCallback::OnP2pConnectionChanged(const Wifi::WifiP2pL
+ 
+ void WfdSourceScene::WfdP2pCallback::OnP2pGcJoinGroup(const OHOS::Wifi::GcInfo &info)
+ {
+-    SHARING_LOGD("trace.");
++    auto scene = LockScene();
++    if (!scene || !scene->p2pInstance_ || info.ip.empty() || info.ip == "0.0.0.0" || info.mac.empty()) {
++        return;
++    }
++    Wifi::WifiP2pGroupInfo group;
++    if (scene->p2pInstance_->GetCurrentGroup(group) != Wifi::ErrCode::WIFI_OPT_SUCCESS ||
++        !group.IsGroupOwner() || info.ip == group.GetGoIpAddress()) {
++        return;
++    }
++    for (const auto &client : group.GetClientDevices()) {
++        if (client.GetDeviceAddress() != info.mac && client.GetGroupAddress() != info.mac) {
++            continue;
++        }
++        ConnectionInfo peer;
++        peer.ip = info.ip;
++        peer.mac = client.GetDeviceAddress();
++        peer.deviceName = client.GetDeviceName();
++        peer.primaryDeviceType = client.GetPrimaryDeviceType();
++        peer.secondaryDeviceType = client.GetSecondaryDeviceType();
++        peer.ctrlPort = scene->ctrlPort_;
++        peer.state = ConnectionState::CONNECTED;
++        scene->OnP2pPeerConnected(peer);
++        return;
++    }
+ }
+ 
+ void WfdSourceScene::WfdP2pCallback::OnP2pGcLeaveGroup(const OHOS::Wifi::GcInfo &info)
+@@ -221,7 +261,11 @@ void WfdSourceScene::WfdP2pCallback::OnP2pDiscoveryChanged(bool isChange)
+ 
+ void WfdSourceScene::WfdP2pCallback::OnP2pActionResult(Wifi::P2pActionCallback action, Wifi::ErrCode code)
+ {
+-    SHARING_LOGD("action: %{public}hhu, code: %{public}d.", action, code);
++    auto scene = LockScene();
++    if (scene && action == Wifi::P2pActionCallback::P2pConnect && code != Wifi::ErrCode::WIFI_OPT_SUCCESS) {
++        SHARING_LOGW("P2P connect rejected: %{public}d", static_cast<int>(code));
++        scene->FailPendingConnection("peer unavailable");
++    }
+ }
+ 
+ void WfdSourceScene::WfdP2pCallback::OnConfigChanged(Wifi::CfgType type, char *data, int32_t dataLen)
+@@ -249,9 +293,34 @@ WfdSourceScene::~WfdSourceScene()
+     Release();
+ }
+ 
++void WfdSourceScene::FailPendingConnection(const char *reason)
++{
++    {
++        std::lock_guard<std::mutex> lock(mutex_);
++        if (requestedPeer_.empty() || connDev_) {
++            return;
++        }
++        requestedPeer_.clear();
++    }
++    // No synchronous IPC while holding the scene lock. Late timeout callbacks
++    // check requestedPeer_ again, so only one terminal event is emitted.
++    ResetCheckWfdConnectionTimer();
++    OnInnerError(0, 0, SharingErrorCode::ERR_CONNECTION_FAILURE, reason);
++}
++
+ void WfdSourceScene::OnCheckWfdConnection()
+ {
+     ResetCheckWfdConnectionTimer();
++    {
++        std::lock_guard<std::mutex> lock(mutex_);
++        if (requestedPeer_.empty()) {
++            return;
++        }
++        requestedPeer_.clear();
++    }
++    if (p2pInstance_) {
++        p2pInstance_->P2pCancelConnect();
++    }
+     OnInnerError(0, 0, SharingErrorCode::ERR_CONNECTION_TIMEOUT, "wfd connection timeout");
+ }
+ 
+@@ -277,12 +346,12 @@ void WfdSourceScene::Initialize()
+     SHARING_LOGI("%{public}s.", __FUNCTION__);
+     SharingValue::Ptr values = nullptr;
+ 
+-    auto ret = Config::GetInstance().GetConfig("khSharingWfd", "ctrlport", "defaultWfdCtrlport", values);
++    auto ret = Config::GetInstance().GetConfig("sharingWfd", "ctrlport", "defaultWfdCtrlport", values);
+     if (ret == CONFIGURE_ERROR_NONE) {
+         values->GetValue<int32_t>(ctrlPort_);
+     }
+ 
+-    ret = Config::GetInstance().GetConfig("khSharingWfd", "mediaFormat", "videoCodec", values);
++    ret = Config::GetInstance().GetConfig("sharingWfd", "mediaFormat", "videoCodec", values);
+     if (ret == CONFIGURE_ERROR_NONE) {
+         int32_t videoCodec;
+         values->GetValue<int32_t>(videoCodec);
+@@ -290,7 +359,7 @@ void WfdSourceScene::Initialize()
+         videoCodecId_ = CodecId::CODEC_H264;
+     }
+ 
+-    ret = Config::GetInstance().GetConfig("khSharingWfd", "mediaFormat", "videoFormat", values);
++    ret = Config::GetInstance().GetConfig("sharingWfd", "mediaFormat", "videoFormat", values);
+     if (ret == CONFIGURE_ERROR_NONE) {
+         int32_t videoFormat;
+         values->GetValue<int32_t>(videoFormat);
+@@ -298,7 +367,7 @@ void WfdSourceScene::Initialize()
+         videoFormat_ = VideoFormat::VIDEO_1920X1080_25;
+     }
+ 
+-    ret = Config::GetInstance().GetConfig("khSharingWfd", "mediaFormat", "audioCodec", values);
++    ret = Config::GetInstance().GetConfig("sharingWfd", "mediaFormat", "audioCodec", values);
+     if (ret == CONFIGURE_ERROR_NONE) {
+         int32_t audioCodec;
+         values->GetValue<int32_t>(audioCodec);
+@@ -306,7 +375,7 @@ void WfdSourceScene::Initialize()
+         audioCodecId_ = CodecId::CODEC_AAC;
+     }
+ 
+-    ret = Config::GetInstance().GetConfig("khSharingWfd", "mediaFormat", "audioFormat", values);
++    ret = Config::GetInstance().GetConfig("sharingWfd", "mediaFormat", "audioFormat", values);
+     if (ret == CONFIGURE_ERROR_NONE) {
+         int32_t audioFormat;
+         values->GetValue<int32_t>(audioFormat);
+@@ -320,11 +389,21 @@ void WfdSourceScene::Initialize()
+         SHARING_LOGE("trace*********************WfdSourceScene NULL.");
+     }
+ 
+-    sptr<WfdP2pCallback> wfdP2pCallback(new WfdP2pCallback(shared_from_this()));
++    static std::mutex callbackMutex;
++    static sptr<WfdP2pCallback> wfdP2pCallback = nullptr;
++    {
++        std::lock_guard<std::mutex> lock(callbackMutex);
++        if (wfdP2pCallback == nullptr) {
++            wfdP2pCallback = new WfdP2pCallback(shared_from_this());
++        } else {
++            wfdP2pCallback->SetScene(shared_from_this());
++        }
++    }
+ 
+     std::vector<std::string> event = {EVENT_P2P_PEER_DEVICE_CHANGE, EVENT_P2P_DEVICE_STATE_CHANGE,
+                                       EVENT_P2P_CONN_STATE_CHANGE,  EVENT_P2P_STATE_CHANGE,
+-                                      EVENT_P2P_SERVICES_CHANGE,    EVENT_P2P_DISCOVERY_CHANGE};
++                                      EVENT_P2P_SERVICES_CHANGE,    EVENT_P2P_DISCOVERY_CHANGE,
++                                      EVENT_P2P_GC_JOIN_GROUP, EVENT_P2P_ACTION_RESULT};
+     p2pInstance_->RegisterCallBack(wfdP2pCallback, event);
+ }
+ 
+@@ -385,10 +464,14 @@ void WfdSourceScene::OnRequest(std::shared_ptr<BaseMsg> msg, std::shared_ptr<Bas
+             break;
+         }
+         case WfdSourceAddDeviceReq::MSG_ID: {
+-            ResetCheckWfdConnectionTimer();
+             auto rsp = std::make_shared<WfdCommonRsp>();
+             rsp->ret = WfdSourceScene::HandleAddDevice(msg, rsp);
+-            SetCheckWfdConnectionTimer();
++            if (rsp->ret == 0) {
++                std::lock_guard<std::mutex> lock(mutex_);
++                if (!requestedPeer_.empty()) {
++                    SetCheckWfdConnectionTimer();
++                }
++            }
+             reply = std::static_pointer_cast<BaseMsg>(rsp);
+             break;
+         }
+@@ -423,6 +506,7 @@ int32_t WfdSourceScene::HandleStartDiscovery(std::shared_ptr<BaseMsg> &baseMsg,
+         SHARING_LOGW("p2pInstance is nullptr.");
+         return -1;
+     }
++    bool alreadyRunning = isSourceRunning_;
+     if (!isSourceRunning_) {
+         p2pSysEvent_->ReportStart(__func__, BIZSceneStage::P2P_START_DISCOVERY);
+         int32_t status = 0;
+@@ -452,10 +536,10 @@ int32_t WfdSourceScene::HandleStartDiscovery(std::shared_ptr<BaseMsg> &baseMsg,
+             }
+         }
+     }
+-    if (ret == 0) {
++    if (ret == 0 && alreadyRunning) {
+         ret = p2pInstance_->DiscoverDevices();
+         isSourceDiscovering = true;
+-    } else {
++    } else if (ret != 0) {
+         p2pSysEvent_->ReportEnd(__func__, BIZSceneStage::P2P_START_DISCOVERY, BlzErrorCode::ERROR_FAIL);
+     }
+     return ret;
+@@ -511,12 +595,35 @@ int32_t WfdSourceScene::HandleAddDevice(std::shared_ptr<BaseMsg> &baseMsg,
+     p2pSysEvent_->ReportStart(__func__, BIZSceneStage::P2P_CONNECT_DEVICE);
+     Wifi::WifiP2pConfig config;
+     config.SetDeviceAddress(msg->deviceId);
+-    config.SetDeviceAddressType(OHOS::Wifi::RANDOM_DEVICE_ADDRESS);
+-    config.SetGroupOwnerIntent(GROUP_OWNER_INTENT_MAX - 1);
++    std::vector<Wifi::WifiP2pDevice> peers;
++    if (p2pInstance_->QueryP2pDevices(peers) != Wifi::ErrCode::WIFI_OPT_SUCCESS) {
++        return ERR_NETWORK_ERROR;
++    }
++    auto peer = std::find_if(peers.begin(), peers.end(), [&msg](const auto &item) {
++        auto wfd = item.GetWfdInfo();
++        return item.GetDeviceAddress() == msg->deviceId &&
++            item.GetP2pDeviceStatus() == Wifi::P2pDeviceStatus::PDS_AVAILABLE && wfd.isSessionAvailable();
++    });
++    if (peer == peers.end()) {
++        return ERR_CONNECTION_FAILURE;
++    }
++    config.SetDeviceAddressType(peer->GetDeviceAddressType());
++    config.SetGroupOwnerIntent(WFD_SOURCE_GO_INTENT);
+ 
+-    screenId_ = msg->screenId;
++    {
++        std::lock_guard<std::mutex> lock(mutex_);
++        if (connDev_ || !requestedPeer_.empty() || msg->deviceId.empty()) {
++            return ERR_BAD_PARAMETER;
++        }
++        requestedPeer_ = msg->deviceId;
++        screenId_ = msg->screenId;
++    }
+     int32_t ret = p2pInstance_->P2pConnect(config);
+     SHARING_LOGE("connect device: %{public}s, ret = %{public}d", GetAnonyString(msg->deviceId).c_str(), ret);
++    if (ret != 0) {
++        std::lock_guard<std::mutex> lock(mutex_);
++        requestedPeer_.clear();
++    }
+     return ret;
+ }
+ 
+@@ -530,8 +637,8 @@ int32_t WfdSourceScene::HandleRemoveDevice(std::shared_ptr<BaseMsg> &baseMsg,
+ 
+     std::shared_ptr<WfdSourceRemoveDeviceReq> msg = std::static_pointer_cast<WfdSourceRemoveDeviceReq>(baseMsg);
+ 
+-    std::lock_guard<std::mutex> lock(mutex_);
+-    if ((connDev_ == nullptr) || (connDev_->mac != msg->deviceId) || connDev_->state != ConnectionState::CONNECTED) {
++    std::unique_lock<std::mutex> lock(mutex_);
++    if ((connDev_ == nullptr) || (!msg->deviceId.empty() && connDev_->mac != msg->deviceId)) {
+         SHARING_LOGE("can not find dev, deviceId: %{public}s.", GetAnonyString(msg->deviceId).c_str());
+         return -1;
+     }
+@@ -541,16 +648,24 @@ int32_t WfdSourceScene::HandleRemoveDevice(std::shared_ptr<BaseMsg> &baseMsg,
+     sessionMsg->dstId = connDev_->contextId;
+     sessionMsg->agentId = connDev_->agentId;
+ 
++    const auto mac = connDev_->mac;
++    const auto context = connDev_->contextId;
++    const auto agent = connDev_->agentId;
++    lock.unlock();
+     SharingEvent event;
+     event.eventMsg = std::move(sessionMsg);
+-    sharingAdapter->ForwardEvent(connDev_->contextId, connDev_->agentId, event, true);
+-
+-    connDev_.reset();
++    sharingAdapter->ForwardEvent(context, agent, event, true);
+     int ret = sharingAdapter->DestroyAgent(contextId_, agentId_);
+     if (p2pInstance_) {
+         p2pSysEvent_->ChangeScene(BIZSceneType::P2P_DISCONNECT_DEVICE);
+         p2pSysEvent_->ReportStart(__func__, BIZSceneStage::P2P_DISCONNECT_DEVICE);
+-        p2pInstance_->RemoveGroup();
++        if (p2pInstance_->RemoveGroup() != Wifi::ErrCode::WIFI_OPT_SUCCESS) {
++            return -1;
++        }
++    }
++    lock.lock();
++    if (ret == 0 && connDev_ && connDev_->mac == mac) {
++        connDev_.reset();
+     }
+     return ret;
+ }
+@@ -738,12 +853,14 @@ void WfdSourceScene::OnP2pPeerConnected(ConnectionInfo &connectionInfo)
+     }
+ 
+     auto sharingAdapter = sharingAdapter_.lock();
+-    if (sharingAdapter != nullptr) {
++    RETURN_IF_NULL(sharingAdapter);
++    {
+         std::lock_guard<std::mutex> lock(mutex_);
+-        if ((connDev_ != nullptr) && (connDev_->mac == connectionInfo.mac)) {
++        if (connDev_ || requestedPeer_.empty() || requestedPeer_ != connectionInfo.mac) {
+             SHARING_LOGW("devcie is alerady connected, mac: %s.", GetAnonyString(connectionInfo.mac).c_str());
+             return;
+         }
++        requestedPeer_.clear();
+         connectionInfo.videoCodecId = videoCodecId_;
+         connectionInfo.videoFormatId = videoFormat_;
+         connectionInfo.audioCodecId = audioCodecId_;
+@@ -861,6 +978,7 @@ void WfdSourceScene::OnInnerDestroy(uint32_t contextId, uint32_t agentId, AgentT
+     if ((contextId == connDev_->contextId) && ((agentId == connDev_->agentId) || agentId == agentId_)) {
+         connDev_->state = ConnectionState::DISCONNECTED;
+         OnConnectionChanged(*connDev_);
++        connDev_.reset();
+     }
+ }
+ 
+diff --git a/services/source/impl/scene/wfd/wfd_source_scene.h b/services/source/impl/scene/wfd/wfd_source_scene.h
+index ed1c4f3..ff48bf6 100644
+--- a/services/source/impl/scene/wfd/wfd_source_scene.h
++++ b/services/source/impl/scene/wfd/wfd_source_scene.h
+@@ -44,6 +44,18 @@ public:
+     public:
+         explicit WfdP2pCallback(std::weak_ptr<WfdSourceScene> scene) : scene_(scene) {}
+ 
++        void SetScene(std::weak_ptr<WfdSourceScene> scene)
++        {
++            std::lock_guard<std::mutex> lock(sceneMutex_);
++            scene_ = std::move(scene);
++        }
++
++        std::shared_ptr<WfdSourceScene> LockScene()
++        {
++            std::lock_guard<std::mutex> lock(sceneMutex_);
++            return scene_.lock();
++        }
++
+         void OnP2pStateChanged(int32_t state) override;
+         void OnP2pPersistentGroupsChanged(void) override;
+         void OnP2pDiscoveryChanged(bool isChange) override;
+@@ -59,6 +71,7 @@ public:
+         void OnP2pChrErrCodeReport(const int errCode) override;
+ 
+     private:
++        std::mutex sceneMutex_;
+         std::weak_ptr<WfdSourceScene> scene_;
+     };
+ 
+@@ -102,6 +115,7 @@ private:
+     void OnP2pPeerConnected(ConnectionInfo &connectionInfo);
+     void OnP2pPeerDisconnected(ConnectionInfo &connectionInfo);
+ 
++    void FailPendingConnection(const char *reason);
+     void OnCheckWfdConnection();
+     void OnConnectionChanged(ConnectionInfo &connectionInfo);
+     void OnDeviceFound(const std::vector<WfdCastDeviceInfo> &deviceInfos);
+@@ -135,6 +149,7 @@ private:
+     VideoFormat videoFormat_ = VideoFormat::VIDEO_1920X1080_25;
+ 
+     std::mutex mutex_;
++    std::string requestedPeer_;
+     SharingHiSysEvent::Ptr p2pSysEvent_ = nullptr;
+     std::shared_ptr<Wifi::WifiP2p> p2pInstance_;
+     std::unique_ptr<ConnectionInfo> connDev_ = nullptr;
+diff --git a/services/source/impl/wfd/wfd_source/wfd_rtp_producer.cpp b/services/source/impl/wfd/wfd_source/wfd_rtp_producer.cpp
+index 7fde5ca..5d2cce8 100644
+--- a/services/source/impl/wfd/wfd_source/wfd_rtp_producer.cpp
++++ b/services/source/impl/wfd/wfd_source/wfd_rtp_producer.cpp
+@@ -43,13 +43,13 @@ void WfdRtpProducer::UdpClient::OnClientClose(int32_t fd)
+ 
+ void WfdRtpProducer::UdpClient::OnClientWriteable(int32_t fd)
+ {
+-    SHARING_LOGI("%{public}s.", __FUNCTION__);
++    MEDIA_LOGD("%{public}s.", __FUNCTION__);
+     (void)fd;
+ }
+ 
+ void WfdRtpProducer::UdpClient::OnClientException(int32_t fd)
+ {
+-    SHARING_LOGI("%{public}s.", __FUNCTION__);
++    MEDIA_LOGD("%{public}s.", __FUNCTION__);
+     (void)fd;
+ }
+ 
+@@ -352,22 +352,7 @@ void WfdRtpProducer::OnRtcpReadData(int32_t fd, DataBuffer::Ptr buf)
+ void WfdRtpProducer::OnRtcpTimeOut()
+ {
+     MEDIA_LOGD("producerId: %{public}u tid: %{public}d.", GetId(), gettid());
+-    auto listener = listener_.lock();
+-    if (listener && (rtcpOvertimes_ >= 3)) { // 3 : DEFAULT_RTCP_OVERTIMES
+-        SHARING_LOGW("rtcp time out,producerId: %{public}u,tid: %{public}d.", GetId(), gettid());
+-        ProsumerStatusMsg::Ptr pMsg = std::make_shared<ProsumerStatusMsg>();
+-        pMsg->prosumerId = GetId();
+-        pMsg->agentId = GetSrcAgentId();
+-        pMsg->eventMsg = std::make_shared<AgentEventMsg>();
+-        pMsg->status = ProsumerNotifyStatus::PROSUMER_NOTIFY_ERROR;
+-        pMsg->eventMsg->type = EVENT_AGENT_PROSUMER_ERROR;
+-        pMsg->errorCode = ERR_PROSUMER_TIMEOUT;
+-        listener->OnProducerNotify(pMsg);
+-        rtcpOvertimes_ = 0;
+-        return;
+-    } else {
+-        rtcpOvertimes_++;
+-    }
++    // Standard Miracast WFD 1.0 sinks do not send RTCP RR; liveness is checked via RTSP M16 keep-alive.
+     if (rtcpSendContext_ && tsRtcpUdpClient_) {
+         tsRtcpUdpClient_->SendDataBuffer(rtcpSendContext_->CreateRtcpSR(ssrc_));
+     }
+diff --git a/services/source/impl/wfd/wfd_source/wfd_source_session.cpp b/services/source/impl/wfd/wfd_source/wfd_source_session.cpp
+index af26dd4..44e35b6 100644
+--- a/services/source/impl/wfd/wfd_source/wfd_source_session.cpp
++++ b/services/source/impl/wfd/wfd_source/wfd_source_session.cpp
+@@ -75,7 +75,8 @@ void WfdSourceSession::WfdSourceNetworkSession::OnSessionReadData(int32_t fd, Da
+ 
+ void WfdSourceSession::WfdSourceNetworkSession::OnSessionWriteable(int32_t fd)
+ {
+-    SHARING_LOGI("%{public}s.", __FUNCTION__);
++    MEDIA_LOGD("%{public}s.", __FUNCTION__);
++    (void)fd;
+ }
+ 
+ void WfdSourceSession::WfdSourceNetworkSession::OnSessionClose(int32_t fd)
+@@ -501,6 +502,17 @@ bool WfdSourceSession::HandlePlayRequest(const RtspRequest &request, int32_t cse
+         prosumerState_ = ERR_PROSUMER_START;
+     }
+     NotifyAgentSessionStatus(statusMsg);
++
++    // notify wfd scene rtsp played
++    auto sceneStatusMsg = std::make_shared<SessionStatusMsg>();
++    auto sceneEventMsg = std::make_shared<WfdSceneEventMsg>();
++    sceneEventMsg->type = EventType::EVENT_WFD_NOTIFY_RTSP_PLAYED;
++    sceneEventMsg->toMgr = ModuleType::MODULE_INTERACTION;
++    sceneEventMsg->mac = sourceMac_;
++    sceneStatusMsg->msg = std::move(sceneEventMsg);
++    sceneStatusMsg->status = NOTIFY_SESSION_PRIVATE_EVENT;
++    NotifyAgentSessionStatus(sceneStatusMsg);
++
+     return SendM7Response(session, cseq);
+ }
+ 

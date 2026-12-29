@@ -58,10 +58,11 @@ done < <(cat "$manifest"
   echo /system/etc/gesture_dock_info.json
   echo /system/etc/init/lcd2-guide.cfg
   echo /system/etc/lcd2-guide.sh
+  echo /system/app/com.ohos.ohcast/OHCast.hap
   echo /system/app/com.kaiquan.lcd2.toggles/TabletToggles.hap
   echo /system/app/com.example.kikakeyboard/SCB-kikaInput.hap
   awk '$2 !~ /^SceneBoard\// {print "/system/app/" $2}' "$(dirname "$0")/suite.sha256")
-[[ ${#paths[@]} == 77 ]]
+[[ ${#paths[@]} == 84 ]]
 board 'test -x /system/bin/write_updater && echo executable' | grep -qx executable
 for ((i=0; i<${#paths[@]}; i+=20)); do
   board "md5sum ${paths[*]:i:20}" >> "$tmp/actual"

@@ -42,3 +42,9 @@
 /system/lib64/platformsdk/libace_compatible.z.so
 /system/lib64/libwifi_manager_service.z.so
 /system/bin/write_updater
+/system/lib64/libsharing_service.z.so
+/system/lib64/libsharing_network.z.so
+/system/lib64/module/multimedia/libsharingwfd.z.so
+/system/etc/init/sharing_service.cfg
+/system/etc/sharing_config.json
+/system/lib64/libsharingwfd_client.z.so

@@ -67,3 +67,4 @@ com.ohos.useriam.authwidget 1000000 /system/app/com.ohos.useriam.authwidget/Auth
 com.usb.right 1000170 /system/app/com.usb.right/usb_right_dialog.hap 8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5
 ohos.global.systemres 3 /system/app/ohos.global.systemres/SystemResources.hap 8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5
 ohos.telephony.resources 1 /system/app/ohos.telephony.resources/TelephonyResources.hap 8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5
+com.ohos.ohcast 1000000 /system/app/com.ohos.ohcast/OHCast.hap 8E93863FC32EE238060BF69A9B37E2608FFFB21F93C862DD511CBAC9F30024B5

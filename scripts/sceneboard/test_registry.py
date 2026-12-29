@@ -10,6 +10,20 @@ import check_registry
 
 
 class RegistryTest(unittest.TestCase):
+    def test_cast_identity_and_permissions(self):
+        rows = [row for row in check_registry.manifest() if row[0] == 'com.ohos.ohcast']
+        self.assertEqual(len(rows), 1)
+        hap = Path(__file__).parent / 'lcd2/OHCast.hap'
+        with patch.object(check_registry, 'manifest', return_value=rows):
+            check_registry.verify_image(lambda _: hap)
+        with zipfile.ZipFile(hap) as archive:
+            module = json.loads(archive.read('module.json'))['module']
+        self.assertFalse(module['abilities'][0]['exported'])
+        self.assertEqual({e['name']: e.get('permissions') for e in module['extensionAbilities']}, {
+            'CastSearchUIAbility': ['ohos.permission.CAPTURE_SCREEN'],
+            'CastSourceServiceAbility': ['ohos.permission.CAPTURE_SCREEN'],
+        })
+
     def test_keyboard_pin(self):
         rows = [row for row in check_registry.manifest() if row[0] == 'com.example.kikakeyboard']
         self.assertEqual(len(rows), 1)
