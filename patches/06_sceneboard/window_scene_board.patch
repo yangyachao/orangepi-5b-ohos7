@@ -1,0 +1,108 @@
+diff --git a/feature/controlcentercomponent/src/main/ets/com/ohos/pages/newStyle/ControlCenterComponent.ets b/feature/controlcentercomponent/src/main/ets/com/ohos/pages/newStyle/ControlCenterComponent.ets
+index dc68b9b..aeea2b0 100644
+--- a/feature/controlcentercomponent/src/main/ets/com/ohos/pages/newStyle/ControlCenterComponent.ets
++++ b/feature/controlcentercomponent/src/main/ets/com/ohos/pages/newStyle/ControlCenterComponent.ets
+@@ -523,8 +523,11 @@ export default struct ControlCenterComponent {
+       return;
+     }
+     // 媒体/亮度/音量固定为同一行且顺序为：媒体 | 亮度 | 音量
+-    const mediaRow: string[] = MEDIA_ROW_TOP_TOGGLES.filter(item => this.toggleData.topToggle.includes(item));
+-    const otherToggles: string[] = this.toggleData.topToggle.filter(item => !MEDIA_ROW_TOP_TOGGLES.includes(item));
++    // Without a media tile, pack the combined slider in the user's edit order.
++    const tiles: string[] = this.toggleData.topToggle;
++    const hasMedia: boolean = tiles.includes(FASlotName.MEDIA_ITEM_NAME);
++    const mediaRow: string[] = hasMedia ? MEDIA_ROW_TOP_TOGGLES.filter(item => tiles.includes(item)) : [];
++    const otherToggles: string[] = hasMedia ? tiles.filter(item => !MEDIA_ROW_TOP_TOGGLES.includes(item)) : tiles;
+     let tempTogglesArray: string[][] = [];
+     if (mediaRow.length > 0) {
+       tempTogglesArray.push(mediaRow);
+diff --git a/feature/controlcentercomponent/src/main/ets/com/ohos/pages/newStyle/TopToggleRow.ets b/feature/controlcentercomponent/src/main/ets/com/ohos/pages/newStyle/TopToggleRow.ets
+index ece9212..6893729 100644
+--- a/feature/controlcentercomponent/src/main/ets/com/ohos/pages/newStyle/TopToggleRow.ets
++++ b/feature/controlcentercomponent/src/main/ets/com/ohos/pages/newStyle/TopToggleRow.ets
+@@ -187,8 +187,8 @@ export default struct TopToggleRow {
+   }
+ 
+   build() {
+-    // 含媒体或亮度音量组合：走固定媒体行布局（媒体 | 亮度 | 音量对齐）
+-    if (this.slots.some((item: string) => MEDIA_ROW_TOP_TOGGLES.includes(item) ||
++    // 独立的组合滑块与网络卡片共用一行。
++    if (this.slots.some((item: string) => item === FASlotName.MEDIA_ITEM_NAME ||
+       item === FASlotName.BRIGHTNESS || item === FASlotName.SOUND)) {
+       this.loadFixedLayout(this.isLandscape)
+     } else if (this.slots.includes(FASlotName.COMBINED_SLIDER)) {
+diff --git a/feature/recents/src/main/ets/default/common/RecentDisplayManager.ets b/feature/recents/src/main/ets/default/common/RecentDisplayManager.ets
+index 93490dd..aefccde 100644
+--- a/feature/recents/src/main/ets/default/common/RecentDisplayManager.ets
++++ b/feature/recents/src/main/ets/default/common/RecentDisplayManager.ets
+@@ -56,7 +56,7 @@ export class RecentDisplayManager {
+   /**
+    * 真实旋转角度
+    */
+-  private _realRotateAngle: number = RotationConstants.ROTATION_90;
++  private _realRotateAngle: number = RotationConstants.ROTATION_0;
+ 
+ 
+   /**
+@@ -102,8 +102,8 @@ export class RecentDisplayManager {
+   }
+ 
+   public isScreenVertical(): boolean {
+-    return this.realRotateAngle === RotationConstants.ROTATION_0 ||
+-      this.realRotateAngle === RotationConstants.ROTATION_180;
++    return this.realRotateAngle === RotationConstants.ROTATION_90 ||
++      this.realRotateAngle === RotationConstants.ROTATION_270;
+   }
+ 
+   /**
+diff --git a/product/phonebase/src/main/ets/SceneBoard/scenemanager/utils/SCBRotateUtils.ets b/product/phonebase/src/main/ets/SceneBoard/scenemanager/utils/SCBRotateUtils.ets
+index f581c7e..eec2c2a 100644
+--- a/product/phonebase/src/main/ets/SceneBoard/scenemanager/utils/SCBRotateUtils.ets
++++ b/product/phonebase/src/main/ets/SceneBoard/scenemanager/utils/SCBRotateUtils.ets
+@@ -61,9 +61,8 @@ export class SCBRotateUtils {
+   }
+ 
+   public static isVertical(rotation: number): boolean {
+-    return rotation === RotationConstants.ROTATION_0 ||
+-      rotation === RotationConstants.ROTATION_180 ||
+-      rotation === RotationConstants.ROTATION_360;
++    return rotation === RotationConstants.ROTATION_90 ||
++      rotation === RotationConstants.ROTATION_270;
+   }
+ 
+   public static getScreenBorderOptions() : BorderOptions {
+diff --git a/staticcommon/basecommon/windowscene/src/main/ets/scene/session/SCBScenePersistent.ts b/staticcommon/basecommon/windowscene/src/main/ets/scene/session/SCBScenePersistent.ts
+index 2c60536..a3826ed 100644
+--- a/staticcommon/basecommon/windowscene/src/main/ets/scene/session/SCBScenePersistent.ts
++++ b/staticcommon/basecommon/windowscene/src/main/ets/scene/session/SCBScenePersistent.ts
+@@ -465,6 +465,8 @@ export class SCBScenePersistent {
+         }
+         sceneSession.lastUsedTimestamp = data.lastUsedTimestamp;
+         data.persistentId = sceneInfo.persistentId;
++        // LCD2 is fixed at logical rotation zero. Repair legacy values before saving the map.
++        data.rotation = RotationConstants.ROTATION_0;
+         this.scbPersistentMap.set(data.persistentId, data);
+         let sceneContainerSession = this.recoverToContainerSession(data.rotation, sceneSession, screenProperty);
+         sceneContainerSession.getData(ContainerDataCategory.BASIC)?.setLastUsedPosition(data.lastUsedPosition);
+diff --git a/staticcommon/basecommon/windowscene/src/main/ets/screen/session/SCBScreenSession.ts b/staticcommon/basecommon/windowscene/src/main/ets/screen/session/SCBScreenSession.ts
+index 114949f..28cf2ac 100644
+--- a/staticcommon/basecommon/windowscene/src/main/ets/screen/session/SCBScreenSession.ts
++++ b/staticcommon/basecommon/windowscene/src/main/ets/screen/session/SCBScreenSession.ts
+@@ -100,7 +100,7 @@ export class SCBScreenProperty {
+    * 屏幕初始方向
+    * @deprecated 正在整改，rotation为0时统一代表竖屏，90代表横屏,pc整改完成后不再需要通过此字段区分
+    */
+-  defaultScreenOrientation: number = 0; // 0 means vertical, 1 means horizontal.
++  defaultScreenOrientation: number = 1; // 0 means vertical, 1 means horizontal.
+   private _rotationOffset: number = 0; // config param which means rotation offset of the screen
+   private _correctingRotation: number = 0; // 校正角度，用于旋转动画校正，将角度值加/减360，让动画可以计算正确的角度
+   private _defaultRotation: number = 0; // 默认角度，未指定方向时，屏幕的默认角度
+@@ -346,7 +346,7 @@ export class SCBScreenSession {
+    * 屏幕初始方向
+    * @deprecated 正在整改，rotation为0时统一代表竖屏，90代表横屏,pc整改完成后不再需要通过此字段区分
+    */
+-  defaultScreenOrientation: number = 0; // 0 means vertical, 1 means horizontal.
++  defaultScreenOrientation: number = 1; // 0 means vertical, 1 means horizontal.
+   scbScreenProperty: SCBScreenProperty = new SCBScreenProperty(); // current virtual screen property
+   sensorScreenProperty: SCBScreenProperty = new SCBScreenProperty();
+   scbFakeScreenProperty: SCBScreenProperty = new SCBScreenProperty();

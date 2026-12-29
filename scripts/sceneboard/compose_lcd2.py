@@ -1,6 +1,6 @@
 """Assemble the LCD2 compatibility image offline. Does not access any device."""
 from pathlib import Path
-import panel_layout
+import source_hap
 import filecmp
 from check_registry import manifest
 from workspace import configs
@@ -116,7 +116,7 @@ def assemble(root, target, fresh=None):
                 xml = xml.replace(decor, '<decor enable="true"><supportedMode>floating split pip fb</supportedMode></decor>')
                 dest.write_text(xml.replace('<Configs>', '<Configs>\n    <rotationMode>screenRotation</rotationMode>'))
             elif name == 'SceneBoard.hap':
-                panel_layout.build(root, dest)
+                shutil.copyfile(source_hap.artifact(root), dest)
             elif name not in POLICY:
                 extract(fresh, path, dest)
             if name == 'screencapture_config.para':

@@ -212,7 +212,7 @@ git clone https://gitcode.com/openharmony/applications_calculator.git apps/appli
 git -C apps/applications_calculator checkout e9d89020de9bcebc7b25217933f0af7bb40d2b09
 git -C apps/applications_calculator apply ../../patches/04_apps_ui/applications_calculator.patch
 # 使用 DevEco Studio / hvigorw 构建 phone@default (release) 后，
-# 按 scripts/sceneboard/panel_layout.py 同样的证书链与 profile 用 hap-sign-tool.jar 重签。
+# 按 scripts/sceneboard/source_hap.py 同样的证书链与 profile 用 hap-sign-tool.jar 重签。
 ```
 
 - **注意事项**：升级已有设备若此前持久化过 `scienceFlag=false`，需手动切换一次科学模式或清理计算器应用数据后生效；分屏模式下左侧科学键字号偏小与分屏浅色状态栏文字颜色为已知待优化项。

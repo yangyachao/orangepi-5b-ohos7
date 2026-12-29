@@ -1,0 +1,245 @@
+diff --git a/AppScope/app.json5 b/AppScope/app.json5
+index cd8ea6b..f82e6db 100644
+--- a/AppScope/app.json5
++++ b/AppScope/app.json5
+@@ -16,8 +16,8 @@
+   "app": {
+     "bundleName": "com.ohos.calculator",
+     "vendor": "example",
+-    "versionCode": 180000116,
+-    "versionName": "18.0.0.116",
++    "versionCode": 180000117,
++    "versionName": "18.0.0.117",
+     "icon": "$media:logo",
+     "label": "$string:app_name",
+     "debug": false
+diff --git a/common/src/main/ets/util/CommonUtil.ets b/common/src/main/ets/util/CommonUtil.ets
+index 2cbc9a9..ee5d17f 100644
+--- a/common/src/main/ets/util/CommonUtil.ets
++++ b/common/src/main/ets/util/CommonUtil.ets
+@@ -189,8 +189,20 @@ export class CommonUtil {
+     let disPlayHeight: number = CommonUtil.getDisPlayHeight();
+     let windowWidth: number = CommonUtil.getWindowWidth();
+     let windowHeight: number = CommonUtil.getWindowHeight();
++    let sysStatus: number = CommonUtil.getSystemWindowStatus();
+ 
+     let windowStatus: number = BREAKPOINT_FULL_SCREEN;
++    if (sysStatus === window.WindowStatusType.SPLIT_SCREEN) {
++      if (windowWidth < disPlayWidth && windowHeight >= windowWidth) {
++        windowStatus = BREAKPOINT_SPLIT_SCREEN_LEFT_RIGHT;
++      } else if (windowHeight < disPlayHeight) {
++        windowStatus = BREAKPOINT_SPLIT_SCREEN_UP_DOWN;
++        CommonUtil.updateSplitScreenMultiple(windowHeight, disPlayHeight);
++      } else {
++        windowStatus = BREAKPOINT_SPLIT_SCREEN_LEFT_RIGHT;
++      }
++      return windowStatus;
++    }
+     if (windowWidth < disPlayWidth && windowHeight < disPlayHeight) {
+       windowStatus = BREAKPOINT_FLOATING;
+     } else if (windowWidth < disPlayWidth && windowHeight === disPlayHeight) {
+@@ -204,6 +216,33 @@ export class CommonUtil {
+     return windowStatus
+   }
+ 
++  public static setSystemWindowStatus(status: number): void {
++    AppStorage.setOrCreate('systemWindowStatus', status);
++  }
++
++  public static getSystemWindowStatus(): number {
++    let status: number | undefined = AppStorage.get<number>('systemWindowStatus');
++    return status ? status : 0;
++  }
++
++  public static isSplitScreen(): boolean {
++    if (CommonUtil.getSystemWindowStatus() === window.WindowStatusType.SPLIT_SCREEN) {
++      return true;
++    }
++    let windowStatus: number = CommonUtil.getWindowStatus();
++    return windowStatus === BREAKPOINT_SPLIT_SCREEN_LEFT_RIGHT ||
++      windowStatus === BREAKPOINT_SPLIT_SCREEN_UP_DOWN;
++  }
++
++  public static forceUpdateUI(): void {
++    let contentWidth: number = CommonUtil.getWindowWidth();
++    let contentHeight: number = CommonUtil.getWindowHeight() - CommonUtil.getTopSafeHeight() -
++      CommonUtil.getBottomSafeHeight();
++    CommonUtil.setContentWidth(contentWidth);
++    CommonUtil.setContentHeight(contentHeight);
++    AppStorage.setOrCreate('updateUI', systemDateTime.getTime());
++  }
++
+   public static setWindowStatus(status: number){
+     AppStorage.setOrCreate('currentWindowStatus', status);
+   }
+diff --git a/product/phone/src/main/ets/Ability/CalculatorAbility.ets b/product/phone/src/main/ets/Ability/CalculatorAbility.ets
+index 205da5d..bbd07f8 100644
+--- a/product/phone/src/main/ets/Ability/CalculatorAbility.ets
++++ b/product/phone/src/main/ets/Ability/CalculatorAbility.ets
+@@ -29,10 +29,19 @@ const BLACK: string = '#E5000000';
+ export default class CalculatorAbility extends UIAbility {
+   private windowInstance: window.Window | null = null;
+   private onWindowSizeChange = (windowSize: window.Size): void => {
++    if (this.windowInstance) {
++      this.updateSystemWindowStatus(this.windowInstance);
++      this.updateWindowDecorHeight(this.windowInstance);
++    }
+     CommonUtil.updateWindowSize(windowSize);
++  };
++  private onWindowStatusChange = (status: window.WindowStatusType): void => {
++    CommonUtil.setSystemWindowStatus(status);
++    CommonUtil.setWindowStatus(CommonUtil.updateWidowStatus());
+     if (this.windowInstance) {
+       this.updateWindowDecorHeight(this.windowInstance);
+     }
++    CommonUtil.forceUpdateUI();
+   };
+   private onAvoidAreaChange = (data: window.AvoidAreaOptions): void => {
+     if (data.type === window.AvoidAreaType.TYPE_SYSTEM) {
+@@ -90,6 +99,7 @@ export default class CalculatorAbility extends UIAbility {
+       let bottomArea: window.AvoidArea = windowIns.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+       CommonUtil.updateBottomSafeHeight(bottomArea.bottomRect.height);
+       this.updateWindowDecorHeight(windowIns);
++      this.updateSystemWindowStatus(windowIns);
+ 
+       let properties: window.WindowProperties = windowIns.getWindowProperties();
+       let rect: window.Rect = properties.windowRect;
+@@ -140,6 +150,14 @@ export default class CalculatorAbility extends UIAbility {
+     }
+   }
+ 
++  private updateSystemWindowStatus(windowInstance: window.Window): void {
++    try {
++      CommonUtil.setSystemWindowStatus(windowInstance.getWindowStatus());
++    } catch (err) {
++      LogUtil.error(TAG, 'Failed to obtain window status.');
++    }
++  }
++
+   private updateWindowDecorHeight(windowInstance: window.Window): void {
+     try {
+       AppStorage.setOrCreate('windowDecorHeight', windowInstance.getWindowDecorHeight());
+@@ -152,6 +170,7 @@ export default class CalculatorAbility extends UIAbility {
+     try {
+       windowInstance.on('windowSizeChange', this.onWindowSizeChange);
+       windowInstance.on('avoidAreaChange', this.onAvoidAreaChange);
++      windowInstance.on('windowStatusChange', this.onWindowStatusChange);
+     } catch (exception) {
+       LogUtil.error(TAG, 'Failed to enable the listener for system window size changes.');
+     }
+@@ -161,6 +180,7 @@ export default class CalculatorAbility extends UIAbility {
+     try {
+       windowInstance.off('windowSizeChange', this.onWindowSizeChange);
+       windowInstance.off('avoidAreaChange', this.onAvoidAreaChange);
++      windowInstance.off('windowStatusChange', this.onWindowStatusChange);
+     } catch (exception) {
+       LogUtil.error(TAG, 'Failed to off the listener for window.');
+     }
+diff --git a/product/phone/src/main/ets/pages/main.ets b/product/phone/src/main/ets/pages/main.ets
+index 8aa12b1..fa5ba01 100644
+--- a/product/phone/src/main/ets/pages/main.ets
++++ b/product/phone/src/main/ets/pages/main.ets
+@@ -126,6 +126,11 @@ struct Main {
+    * change calculator mode.
+    */
+   private changeCalculatorMode = () => {
++    if (CommonUtil.isSplitScreen()) {
++      this.showSciencePanel = false;
++      this.onUpdateUI('');
++      return;
++    }
+     this.isScienceMode = !this.isScienceMode;
+     if (CommonUtil.getCurBp() === BREAKPOINT_MD_MD || CommonUtil.checkIfDeviceIsTablet()) {
+       this.onUpdateUI('');
+@@ -200,7 +205,7 @@ struct Main {
+     LogUtil.info(TAG, 'aboutToAppear： Main');
+     this.mDigitPanelController.setWorker(getWorker());
+     this.getFloatingOrSplitFlag();
+-    this.showSciencePanel = this.isScienceMode;
++    this.showSciencePanel = this.getEffectiveScienceMode();
+     if (this.timeStamp > 0) {
+       this.onUpdateUI('');
+     }
+@@ -219,8 +224,8 @@ struct Main {
+   onPageShow(): void {
+     LogUtil.info(TAG, `onPageShow: Main isScienceMode: ${this.isScienceMode}`);
+     this.getFloatingOrSplitFlag();
+-    this.showSciencePanel = this.isScienceMode;
+-    if (!this.isScienceMode) {
++    this.showSciencePanel = this.getEffectiveScienceMode();
++    if (!this.showSciencePanel) {
+       this.calcPanelSizeInfo();
+     } else {
+       this.calcSciencePanelSizeInfo();
+@@ -237,6 +242,10 @@ struct Main {
+     CommonUtil.updateCopyResult(this.result);
+   }
+ 
++  private getEffectiveScienceMode(): boolean {
++    return this.isScienceMode && !CommonUtil.isSplitScreen();
++  }
++
+   private getFloatingOrSplitFlag() {
+     let windowStatus: number = CommonUtil.getWindowStatus();
+     this.windowStatus = windowStatus;
+@@ -244,12 +253,13 @@ struct Main {
+   }
+ 
+   private getEffectiveTopSafeHeight(): number {
++    if (this.windowStatus === BREAKPOINT_FLOATING || CommonUtil.isSplitScreen()) {
++      const decor: number = this.windowDecorHeight > 0 ? this.windowDecorHeight : 36;
++      return Math.max(this.topSafeHeight, decor);
++    }
+     if (this.topSafeHeight > 0) {
+       return this.topSafeHeight;
+     }
+-    if (this.windowStatus === BREAKPOINT_FLOATING) {
+-      return this.windowDecorHeight > 0 ? this.windowDecorHeight : 36;
+-    }
+     return 0;
+   }
+ 
+@@ -318,7 +328,7 @@ struct Main {
+         loadHistoryRecordPage: this.loadHistoryRecordPage,
+         changeCalculatorMode: this.changeCalculatorMode,
+         adaptiveAging: this.adaptiveAging,
+-        isScienceMode: this.isScienceMode,
++        isScienceMode: this.showSciencePanel,
+         accessibilityPlay: this.accessibilityPlay,
+       })
+ 
+@@ -399,7 +409,7 @@ struct Main {
+   @Builder
+   BottomAreaBuilderIsStandard() {
+     Stack({ alignContent: Alignment.Center }) {
+-      if (this.isScienceMode) {
++      if (this.showSciencePanel) {
+         this.BottomAreaBuilderScience()
+       } else {
+         this.BottomAreaBuilderStandard()
+@@ -508,7 +518,8 @@ struct Main {
+ 
+   private onUpdateUI(propName: string): void {
+     this.getFloatingOrSplitFlag();
+-    if (this.isScienceMode && CommonUtil.getCurBp() === BREAKPOINT_SM_MD) {
++    const isSplit: boolean = CommonUtil.isSplitScreen();
++    if (this.isScienceMode && !isSplit && CommonUtil.getCurBp() === BREAKPOINT_SM_MD) {
+       this.isScienceMode = false;
+       this.changeCalculatorMode();
+       return;
+@@ -516,13 +527,13 @@ struct Main {
+     if (CommonUtil.getCurBp() === BREAKPOINT_MD_MD) {
+       GlobalThisHelper.get<window.Window>('mainWindow').setPreferredOrientation(window.Orientation.AUTO_ROTATION);
+     }
+-    this.showSciencePanel = this.isScienceMode;
++    this.showSciencePanel = this.getEffectiveScienceMode();
+     let contentHeight: number = Math.max(0,
+       CommonUtil.getWindowHeight() - this.getEffectiveTopSafeHeight() - this.getEffectiveBottomSafeHeight());
+     let topAreaHeightPercent: number = this.topAreaHeightBreakPoint.getValue(CommonUtil.getCurBp()) as number;
+     this.topAreaHeight = contentHeight * topAreaHeightPercent;
+     this.bottomAreaHeight = contentHeight - this.topAreaHeight;
+-    if (this.isScienceMode) {
++    if (this.showSciencePanel) {
+       this.calcSciencePanelSizeInfo();
+     } else {
+       this.calcPanelSizeInfo();

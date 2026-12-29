@@ -4,6 +4,6 @@ export OPI_WORK="$HOME/opi-fix"
 export OPI_TOOLS="$OPI_WORK/scripts/sceneboard"
 export OPI_BUILD="$OHOS_ROOT/out/orangepi_5b"
 # Current full flash, for reference only. Never use as pack input.
-export OPI_RELEASE="$OPI_WORK/v46"
+export OPI_RELEASE="$OPI_WORK/v47"
 export HDC="$OHOS_ROOT/prebuilts/ohos-sdk/linux/26.0.0/toolchains/hdc"
 export OPI_NINJA="$OHOS_ROOT/prebuilts/build-tools/linux-x86/bin/ninja"

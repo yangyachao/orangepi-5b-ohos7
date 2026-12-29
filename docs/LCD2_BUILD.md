@@ -1,6 +1,6 @@
 # Orange Pi 5B · LCD2 SceneBoard 全量包
 
-`.46` 使用 `yyc-pc:~/ohos7` 的平板编译树。当前实机测试基线为 `.46` 全量包。`OPI_RELEASE` 指向 `~/opi-fix/v46`，只用于核对产物，打包不读取历史包。
+当前实机基线为 `.47`，`OPI_RELEASE` 指向 `~/opi-fix/v47`，仅用于核对。打包 `.48` 前须先按 [SceneBoard 源码构建](#source-build) 准备签名主模块。打包不读取历史包。
 
 ## 编译与打包
 
@@ -30,6 +30,38 @@ scripts/lcd2/pack-lcd2 "$dest"
 部署时保持 `scripts/lcd2/`、`scripts/sceneboard/`、`scripts/pack_update_img.sh` 的相对位置。服务器根目录 `~/opi-fix` 中的三个快捷入口链接至 `scripts/lcd2/`。旧 `build-tools` 仅供旧版复核。在 macOS 或 Linux 执行 `bash scripts/tests/lcd2_pack.sh` 可用临时目录测试选取分区、拒绝覆盖及拒绝旧包回退，不访问开发板。实际镜像构建仍在 Linux 编译机上执行。
 
 上板后先核对 `const.product.incremental.version` 和 `uname -a`，再运行 `aplay -L` 和 `arecord -L`，确认不设置环境变量也能列出 rockchipes8388。另需实际播放和录音、冷启动 Logo、触控、首次引导及重启回归。
+
+<a id="source-build"></a>
+
+## LCD2 .48 SceneBoard 主模块源码构建（2026-12-29）
+
+实机基线为 `.47`。分支 `feat/sceneboard-source-lcd2` 已生成离线候选 `opi5b.20261229.48-lcd2-scb-dev`。保留 `yyc-pc:~/opi-fix/v47/update.img` 和原板数据。
+
+### 构建与签名
+
+- 上游为 `applications/standard/window_scene_board` 的 `5289e9d97514c8ee5dc186f7570870d33caf0b96`。沿用支持 tablet 的 `phone_sceneboard`，补丁位于 `patches/06_sceneboard/window_scene_board.patch`。6 个 ArkTS/TS 文件处理逻辑横屏、左右分屏、最近任务、旧任务方向归零及控制中心卡片排布。桌面网格和原生 DMS 继续沿用 .47。通知管理和两个主题模块仍使用原版预编译包。
+- 在 Mac 仓库根目录运行 `scripts/hap-build/sceneboard-mac.sh /tmp/lcd2-build-48`，目标目录必须不存在。加 `--upstream` 可另建未打补丁的对照包。脚本按清单从 yyc-pc 导出指定提交，忽略其未提交文件。需要先在主机上同步清单里的 window_scene_board 仓库。Mac 使用 DevEco、OpenHarmony 26.0.0 SDK 和 APFS 克隆副本，导入 yyc-pc 系统接口与上游 SDK 补充声明。原版和横屏版均编译成功。
+- 将生成的 `SceneBoard-unsigned.hap` 传至 yyc-pc，使用下列命令签名。原版 HAP 用于核对身份和权限。脚本复用原证书链及 profile，并确认签名前后所有输入文件字节一致。签名会生成 .pages.info。请保留原有签名包，先将新包写到独立目录。每次重签可能改变摘要，验签通过后更新仓库的 `scripts/sceneboard/source_hap.sha256`，并将它同步至打包工作目录。
+
+```bash
+# 在 yyc-pc 的仓库根目录执行，IN 指向本次 Mac 生成并已传输的未签名 HAP
+set -eu
+out="$HOME/ohos7/out/orangepi_5b/lcd2-sceneboard"
+stage=$(mktemp -d)
+python3 -B scripts/sceneboard/source_hap.py "$HOME/ohos7" "${IN:?}" "$stage/SceneBoard.hap"
+mkdir -p "$out"
+if test -f "$out/SceneBoard.hap"; then cp "$out/SceneBoard.hap" "$stage/previous.hap"; fi
+install -m 0644 "$stage/SceneBoard.hap" "$out/SceneBoard.hap"
+(cd "$out" && sha256sum SceneBoard.hap) > scripts/sceneboard/source_hap.sha256
+```
+
+- 全量合成只接受与清单一致的签名包，缺失或摘要不符时停止。Ninja 的 sceneboard_hap 仍负责基础镜像的预编译输入，最终合成时由源码包覆盖。已移除 panel_layout.py 的字节码改写路径。切换至 .46 旧树时，setup.sh 对窗口管理和计算器使用增量补丁，已验证新树、旧树、重复运行三种情况。
+
+### 离线验收
+
+- `yyc-pc:~/opi-fix/v48/update.img` 共 4,039,391,818 字节，SHA-256 为 `f34ff84247fa5a0b1958c483328bc70cd5e502dc878305bd952e93ae6f1507e0`。重新解包与 14 项摘要校验通过，system 文件系统只读检查及 70 个 HAP 的路径、包名和版本校验通过。
+- 从 system.img 回读的 SceneBoard.hap 与横屏签名包相同。其 SHA-256 为 `66a832be2fec813004694b313d67fd39f092791ba4246da026ea26d844a752b3`。其中 modules.abc 与编译输出逐字节相同，SHA-256 为 `ddaba964873aeee3c4c01f487d52994ea4ac57ee0bcb7737ede4406a64fe186f`。构建使用 SDK 26.0.0.38 Release，原包为 26.0.0.35 Beta，ABC 版本均为 13.0.1.0。
+- 单元测试 14 项、预装策略测试 2 项及打包脚本测试通过。构建器将 hgmnapi 和 fusionsearchclient 识别为外部依赖，原版也包含两者引用。镜像存在 libhgmnapi.z.so，未确认融合搜索服务可用。仍需实机检查桌面启动、锁屏、8×4 网格、左右分屏、多任务恢复、控制中心和搜索。临时构建日志及签名对照包在 `yyc-pc:~/opi-fix/work48`。
 
 ## .46 实机回归（2026-12-29）
 

@@ -1,6 +1,6 @@
 """Offline verification of the actual LCD2 system ext4 image. Never mounts or writes it."""
 import filecmp
-import panel_layout
+import source_hap
 import xml.etree.ElementTree as ET
 from workspace import configs
 from check_registry import verify_image
@@ -77,7 +77,7 @@ def verify(root, image, *, composed=False):
             original = root / 'applications/standard/hap/sceneboard' / path
             actual = extract('app/SceneBoard/' + path)
             if composed and name == 'SceneBoard':
-                panel_layout.check(original, actual)
+                require(filecmp.cmp(source_hap.artifact(root), actual, shallow=False), 'source SceneBoard.hap')
             else:
                 require(filecmp.cmp(actual, original, shallow=False), path)
         for lib in ('wm', 'wm_lite', 'inputmethod_service', 'dataobsms', 'pasteboard_service',

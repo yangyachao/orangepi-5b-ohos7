@@ -111,26 +111,7 @@ cp -a "$REPO_ROOT/overlays/kernel/linux/patches/linux-5.10/orangepi_5b_patch" \
 
 echo ""
 echo "=== 3. Applying OpenHarmony 7.0 upstream patches ==="
-apply_patch() {
-  local target="$1" patch_file="$2"
-  if [ ! -s "$patch_file" ]; then
-    echo "[SKIP] Empty patch: $patch_file"
-    return
-  fi
-  if [ ! -d "$OHOS_ROOT/$target" ]; then
-    echo "[WARN] Target repo missing, skipping: $target"
-    return
-  fi
-  if git -C "$OHOS_ROOT/$target" apply --check "$patch_file" 2>/dev/null; then
-    git -C "$OHOS_ROOT/$target" apply "$patch_file"
-    echo "[APPLIED] $target <- $(basename "$patch_file")"
-  elif git -C "$OHOS_ROOT/$target" apply --reverse --check "$patch_file" 2>/dev/null; then
-    echo "[ALREADY] $target <- $(basename "$patch_file")"
-  else
-    echo "[ERROR] Patch conflict in $target <- $patch_file"
-    exit 1
-  fi
-}
+source "$REPO_ROOT/scripts/apply_patch.sh"
 
 apply_patch "build"                                        "$REPO_ROOT/patches/01_build/build.patch"
 apply_patch "arkcompiler/taihe_ffi_gen"                    "$REPO_ROOT/patches/01_build/arkcompiler_taihe_ffi_gen.patch"
@@ -247,7 +228,14 @@ echo "============================================================"
 if $SCENEBOARD; then
   if [ -d "$OHOS_ROOT/.repo" ]; then
     mkdir -p "$OHOS_ROOT/.repo/local_manifests"
-    install -m 0644 "$REPO_ROOT/scripts/sceneboard/calculator.xml" "$OHOS_ROOT/.repo/local_manifests/calculator.xml"
+    for manifest in calculator.xml sceneboard_apps.xml; do
+      dest="$OHOS_ROOT/.repo/local_manifests/$manifest"
+      if [ -f "$dest" ] && ! cmp -s "$REPO_ROOT/scripts/sceneboard/$manifest" "$dest"; then
+        echo "[ERROR] Custom manifest differs: $dest. Merge the local changes first." >&2
+        exit 1
+      fi
+      install -m 0644 "$REPO_ROOT/scripts/sceneboard/$manifest" "$dest"
+    done
   fi
   if [ -d "$OHOS_ROOT/applications/standard/calculator" ]; then
     apply_patch "applications/standard/calculator" "$REPO_ROOT/patches/04_apps_ui/applications_calculator.patch"
