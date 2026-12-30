@@ -38,8 +38,11 @@ def assemble(root, target, fresh=None, *, hdmi=False):
     require(len(files) == len(set(files)) == 52, 'LCD2 manifest')
     graphics = {}
     if hdmi:
-        graphics = {name: Path(__file__).resolve().parents[2] / 'prebuilt/graphic' / name
-                    for name in ('bootpic.zip', 'bootvideo.mp4')}
+        graphic_dir = Path(__file__).resolve().parents[2] / 'prebuilt/graphic'
+        graphics = {
+            'bootpic.zip': graphic_dir / 'bootpic_hdmi.zip',
+            'bootvideo.mp4': graphic_dir / 'bootvideo.mp4',
+        }
         files.extend('/system/etc/graphic/' + name for name in graphics)
         files.extend(['/system/etc/param/ohos.para.dac',
                       '/system/etc/window/resources/display_manager_config.xml'])

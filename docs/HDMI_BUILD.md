@@ -14,7 +14,9 @@
 
 - **默认原生电脑模式 + 4K Retina 高分适配**：通过 `ohos.para` 注入 `const.window.support_window_pcmode_switch=true`、`persist.sceneboard.ispcmode=true`，通过 `ohos.para.dac` 授予 `persist.sceneboard.` 写权限（`root:root:0777`）以支持无崩溃模式切换重启（`persist.sceneboard.restart=1`），并在 `display_manager_config.xml` 中设置 `<dpi>320</dpi>`（在 3840×2560 显示器上以 `Density=2` / `1920×1280 vp` 渲染，字号、图标与任务栏比例清晰锐利）。
 - **原生 PC 桌面与任务栏**：左对齐列排桌面图标、底部通栏磨砂 PC SmartDock（应用中心 Launchpad、多任务视图、常驻与运行中应用圆点指示、右下角 PC 系统托盘含音量/Wi-Fi/电量/时间/通知与 PC 控制中心）。
-- **原生 PC 窗口标题栏与实时重排缩放**：保留标准 `window_manager_config.xml`（不启用 `<freeMultiWindow>`，避免覆盖 `PC_WINDOW` 标题栏），每个窗口均具备原生华为 PC 标题栏（应用图标、标题及分屏/全屏最大化/最小化/关闭按钮），支持拖动标题栏移动、`RESIZE_EACH_FRAME` 拖边拖角实时重新排版缩放（`Scale=1.0`）、全屏沉浸与最小化至 PC Dock 点击恢复。
+- **原生 PC 窗口标题栏、最大化/还原与实时重排缩放**：保留标准 `window_manager_config.xml`（不启用 `<freeMultiWindow>`，避免覆盖 `PC_WINDOW` 标题栏），每个窗口均具备原生华为 PC 标题栏（应用图标、标题及分屏/最大化/最小化/关闭按钮），支持拖动标题栏移动、`RESIZE_EACH_FRAME` 拖边拖角实时重新排版缩放（`Scale=1.0`）与最小化至 PC Dock 点击恢复；PC 模式下点击标题栏最大化进入贴合 Dock 上方的工作区最大化（保留常驻标题栏与 PC 任务栏，消除旧版全屏模式隐藏标题栏无法退出问题），再次点击还原恢复浮窗模式（`Mode 102`）及完整标题栏。
+- **PC 控制中心无线投屏与任务栏交互修复**：PC 控制中心补全 `SubPageLayout` 子面板挂载与关闭/销毁回调，并将 PC 模式无线投屏入口接入手机/平板同款投屏搜索与控制通道，支持打开搜索、关闭面板与反复重开（无白板问题）；修复 PC SmartDock 右键菜单「关闭窗口」/「关闭所有窗口」仅调用托盘退出而未关闭普通应用会话的问题。
+- **4K HDMI 高清开机动画**：新增 `prebuilt/graphic/bootpic_hdmi.zip`（`1440×1440`、`ZIP_STORED` 300 帧，4× 超采样标准同心圆圆角加载环与清晰桌面比例 Logo），仅在 `--hdmi` 合成与回读时替代原 800×800 `bootpic.zip`，不影响 LCD2。
 - **双模式无损兼容**：`product/pad` 主模块保留模块名 `phone_sceneboard` 与 `PluginWorker` 路径，可直接替换或全量打包，不影响 LCD2 产物和配置；切换回平板模式后自动恢复 8 列平板桌面、平板悬浮 Dock 与平板控制中心，并持久化到下一次冷启动。
 
 在 Mac 上按 LCD2 构建文档准备环境，指定编译机别名和全新目录。脚本依次应用通用补丁与 `patches/06_sceneboard/hdmi_pc.patch`。
@@ -37,9 +39,9 @@ install -m 0644 "$stage/SceneBoard.hap" "$out/SceneBoard.hap"
 python3 -B scripts/sceneboard/compose_lcd2.py "$HOME/ohos7" "$stage/system.img" --hdmi
 ```
 
-- 本轮签名 HAP 的 SHA-256 为 `2922e2fb3af0b8ab125eae4192cde0bba018ee6e913a5cc6f2902b68939e486d`。
-- 离线 `system.img` 已通过 `e2fsck`、70 个 HAP 一致性及 `ohos.para` / `ohos.para.dac` / `display_manager_config.xml` / `window_manager_config.xml` 全项回读校验，17 项本地与远端单测全部通过。
-- 实机已采用备份原文件后更新主 HAP 与上述系统配置并重启（根分区恢复 `ro`）的方式完成全项验证：4K Retina（`3840×2560`、`Density=2`、`50 Hz`）原生华为 PC 桌面、PC 控制中心（顶栏 `Wi-Fi` + `蓝牙` + 媒体卡片 + 亮度/音量 + `电脑模式` 等 10 项开关）、多应用 PC 标题栏与 `RESIZE_EACH_FRAME` 实时重排、全屏沉浸、最小化至 PC Dock 并点击恢复、标题栏关闭、一键切换平板模式及平板冷启动、再一键切回华为电脑模式全部实机截屏通过，全程零新增崩溃，Wi-Fi 与用户应用完整保留。回退需恢复备份的原 HAP 与 4 份系统配置并重启。尚未全量刷写此实验版完整 `update.img`。
+- 本轮签名 HAP 的 SHA-256 为 `d3c355cf3b0c1d9f5195878da9ef42a3f1c8cc0b57701afecef8590081db003b`。
+- 离线 `system.img` 已通过 `e2fsck`、70 个 HAP 一致性及 `ohos.para` / `ohos.para.dac` / `display_manager_config.xml` / `window_manager_config.xml` / `bootpic_hdmi.zip` 全项回读校验，17 项本地与远端单测全部通过。
+- 实机已采用备份原文件后原子替换主 HAP、4 份系统配置及 `/system/etc/graphic/bootpic.zip` 并重启（根分区恢复 `ro`）的方式完成全项验证：4K Retina（`3840×2560`、`Density=2`、`50 Hz`）原生华为 PC 桌面、PC 控制中心（顶栏 `Wi-Fi` + `蓝牙` + 媒体卡片 + 亮度/音量 + `电脑模式`/`无线投屏` 等 10 项开关）、无线投屏面板打开/搜索/关闭/重开无白板、多应用 PC 标题栏与 `RESIZE_EACH_FRAME` 实时重排、标题栏最大化至 Dock 上方并一键还原保留标题栏、PC 任务栏右键「关闭窗口」、深色模式/截屏/音量/应用中心/多任务视图、一键切换平板模式及平板冷启动、再一键切回华为电脑模式全部实机截屏通过，全程零新增崩溃，Wi-Fi 与用户应用完整保留。外接 HDMI 显示器亮度由显示器 OSD 调节；单键 `F11` 全局快捷键暂未触发（若需沉浸全屏快捷键后续可改用组合键）。回退需恢复备份的原 HAP、4 份系统配置与原 `bootpic.zip` 并重启。尚未全量刷写此实验版完整 `update.img`。
 
 ## 历史候选包（未含焦点组修复）
 

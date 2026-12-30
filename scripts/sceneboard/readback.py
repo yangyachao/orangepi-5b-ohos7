@@ -169,8 +169,8 @@ def verify(root, image, *, composed=False, hdmi=False):
                 require(HDMI_DAC_RULE in dac_lines, 'missing persist.sceneboard DAC rule')
                 dmc = ET.fromstring(extract('etc/window/resources/display_manager_config.xml').read_text())
                 require(dmc.findtext('dpi') == HDMI_DPI, f'expected HDMI dpi={HDMI_DPI}')
-                for name in ('bootpic.zip', 'bootvideo.mp4'):
-                    ref = Path(__file__).resolve().parents[2] / 'prebuilt/graphic' / name
+                for name, src_name in (('bootpic.zip', 'bootpic_hdmi.zip'), ('bootvideo.mp4', 'bootvideo.mp4')):
+                    ref = Path(__file__).resolve().parents[2] / 'prebuilt/graphic' / src_name
                     require(filecmp.cmp(extract('etc/graphic/' + name), ref, shallow=False), name)
             for expected in (HDMI_PARAMS if hdmi else LCD2_PARAMS):
                 prefix = expected.split('=')[0] + '='

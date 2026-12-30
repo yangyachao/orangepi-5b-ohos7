@@ -109,6 +109,53 @@ index 2651dd7..d9f2425 100644
      this.filterOutAvailableToggles(topToggles, quickToggles, toggleData);
      this.updateAlternativeToggle(topToggles, quickToggles, toggleData);
  
+diff --git a/feature/controlcentercomponent/src/main/ets/com/ohos/pages/SubPageLayout.ets b/feature/controlcentercomponent/src/main/ets/com/ohos/pages/SubPageLayout.ets
+index e0d417f..3f09713 100644
+--- a/feature/controlcentercomponent/src/main/ets/com/ohos/pages/SubPageLayout.ets
++++ b/feature/controlcentercomponent/src/main/ets/com/ohos/pages/SubPageLayout.ets
+@@ -54,8 +54,8 @@ export struct SubPageLayout {
+ 
+   aboutToAppear(): void {
+     this.clickToggleSlot = sToggleSubWindowController.getCurrentSubPanelSlot();
+-    let subPageClickInfo: PluginClickInfo = sToggleSubWindowController.getClickInfo(this.clickToggleSlot) as
+-      PluginClickInfo;
++    let subPageClickInfo: PluginClickInfo = (sToggleSubWindowController.getClickInfo(this.clickToggleSlot) ??
++      sToggleSubWindowController.getCurrentClickInfo()) as PluginClickInfo;
+     this.pluginBundleName = subPageClickInfo?.bundleName;
+     this.pluginAbilityName = subPageClickInfo?.abilityName;
+     if (subPageClickInfo?.uiExtensionType) {
+@@ -95,14 +95,20 @@ export struct SubPageLayout {
+           })
+             .width('100%')
+             .height('100%')
++            .onTerminated(() => {
++              sToggleSubWindowController.hideWindow();
++            })
++            .onRelease(() => {
++              sToggleSubWindowController.hideWindow();
++            })
+             .id(COMPONENT_ID_ICON + this.clickToggleSlot);
+         }
+       }
+       .borderRadius(32)
+       .width(this.windowWidth)
+       .height(this.windowHeight)
+-      .height(this.isLandscape ? undefined : this.windowHeight)
+-      .margin(this.isLandscape ? { bottom: 24 } : undefined)
++      .height((this.isLandscape && !DeviceHelper.isPC()) ? undefined : this.windowHeight)
++      .margin((this.isLandscape && !DeviceHelper.isPC()) ? { bottom: 24 } : undefined)
+       .saturate(this.isSameStyleToCC ?
+         undefined : DropDownPanelManager.getDropDownCardSaturation(this.darkModeData?.status))
+       .backgroundColor(this.isSameStyleToCC ? undefined : $r('app.color.blur_style_bg'))
+@@ -111,7 +117,7 @@ export struct SubPageLayout {
+     }
+     .width('100%')
+     .height('100%')
+-    .alignContent(this.isPad ? Alignment.End : Alignment.Center)
++    .alignContent((this.isPad && !DeviceHelper.isPC()) ? Alignment.End : Alignment.Center)
+     .transition({
+       type: TransitionType.All,
+       opacity: 0
 diff --git a/feature/controlcentercomponent/src/main/resources/zh_CN/element/string.json b/feature/controlcentercomponent/src/main/resources/zh_CN/element/string.json
 index 1793fe3..cc3a6c4 100644
 --- a/feature/controlcentercomponent/src/main/resources/zh_CN/element/string.json
@@ -122,6 +169,87 @@ index 1793fe3..cc3a6c4 100644
              "attr": {
                  "priority": "translate"
              }
+diff --git a/feature/smartdock/pcsmartdock/src/main/ets/default/manager/PcSmartDockEventMgr.ets b/feature/smartdock/pcsmartdock/src/main/ets/default/manager/PcSmartDockEventMgr.ets
+index 410a81b..ee59513 100644
+--- a/feature/smartdock/pcsmartdock/src/main/ets/default/manager/PcSmartDockEventMgr.ets
++++ b/feature/smartdock/pcsmartdock/src/main/ets/default/manager/PcSmartDockEventMgr.ets
+@@ -866,16 +866,14 @@ export class PcSmartDockEventMgr extends SmartDockEventMgr {
+         }
+       }
+       if (pidList.length !== 0) {
+-        log.showError(`exit ${appInfo.bundleName} app pid list size : ${pidList.length}`);
++        log.showInfo(`exit ${appInfo.bundleName} app pid list size : ${pidList.length}`);
+         try {
+           TrayManager.exitTrayProcess(pidList);
+         } catch (error) {
+-          log.showError(`exitTrayProcess error= ${error}`);
+-          return;
++          log.showWarn(`exitTrayProcess error= ${error}`);
+         }
+-      } else {
+-        this.closeSceneSession(appInfo);
+       }
++      this.closeSceneSession(appInfo);
+     };
+     return exitMenu;
+   }
+diff --git a/feature/systemcontrol/hcastcomponent/src/main/ets/com/ohos/controller/CastToggleController.ets b/feature/systemcontrol/hcastcomponent/src/main/ets/com/ohos/controller/CastToggleController.ets
+index 851c047..b2b7c67 100644
+--- a/feature/systemcontrol/hcastcomponent/src/main/ets/com/ohos/controller/CastToggleController.ets
++++ b/feature/systemcontrol/hcastcomponent/src/main/ets/com/ohos/controller/CastToggleController.ets
+@@ -158,8 +158,7 @@ export class CastToggleController extends ToggleBaseViewModel {
+         if (this.getViewData().isOn) {
+           this.publishCommonEvent(Constants.PUBLISH_EVENT_CAST_DISCONNECT_DEVICE);
+         } else {
+-          this.resetRetryConnectTimes();
+-          this.connectProjectionService();
++          this.startCastSearch();
+         }
+       });
+     } else {
+@@ -277,12 +276,8 @@ export class CastToggleController extends ToggleBaseViewModel {
+       bundleName: 'com.ohos.ohcast',
+       abilityName: 'CastSourceServiceAbility'
+     }
+-    if (DeviceHelper.isPC()) {
+-      want.parameters = {}
+-    } else {
+-      want.parameters = {
+-        requestCode: Constants.CONTROL_CENTER_PHONE_CLICK_CODE
+-      }
++    want.parameters = {
++      requestCode: Constants.CONTROL_CENTER_PHONE_CLICK_CODE
+     }
+     try {
+       GlobalContext.getContext()?.connectServiceExtensionAbility(want, options);
+@@ -292,7 +287,7 @@ export class CastToggleController extends ToggleBaseViewModel {
+   }
+ 
+   private closeSubWindow(): void {
+-    if (!DeviceHelper.isPC() && sToggleSubWindowController.getCurrentSubPanelSlot() === FASlotName.CAST) {
++    if (sToggleSubWindowController.getCurrentSubPanelSlot() === FASlotName.CAST) {
+       log.showWarn('cast needCloseSubWindow');
+       sToggleSubWindowController.hideWindow();
+     }
+@@ -305,7 +300,7 @@ export class CastToggleController extends ToggleBaseViewModel {
+   }
+ 
+   private phoneStartProjection(): void {
+-    if (!DeviceHelper.isPC() && DropDownPanelManager.getDropDownEvent().target === TargetPanel.CONTROL_CENTER_PANEL) {
++    if (DeviceHelper.isPC() || DropDownPanelManager.getDropDownEvent().target === TargetPanel.CONTROL_CENTER_PANEL) {
+       this.closeSubWindow();
+       sToggleSubWindowController.showSubWindowByClickInfo(FASlotName.CAST, {
+         clickType: 'window',
+@@ -322,9 +317,6 @@ export class CastToggleController extends ToggleBaseViewModel {
+     let data = rpc.MessageSequence.create();
+     let reply = rpc.MessageSequence.create();
+     let code = Constants.CONTROL_CENTER_PHONE_CLICK_CODE;
+-    if (DeviceHelper.isPC()) {
+-      code = Constants.CONTROL_CENTER_CLICK_CODE;
+-    }
+     this.rpcRemote?.sendMessageRequest(code, data, reply, option).then((result: rpc.RequestResult) => {
+       log.showWarn(`sendMessageRequest result: ${result.code}`);
+     })
 diff --git a/product/pad/src/main/ets/MainAbility/MainAbility.ets b/product/pad/src/main/ets/MainAbility/MainAbility.ets
 index f53781a..552eed7 100644
 --- a/product/pad/src/main/ets/MainAbility/MainAbility.ets
@@ -159,11 +287,96 @@ index a363ca2..698897e 100644
      "type": "entry",
      "srcEntry": "./ets/Application/AbilityStage.ets",
      "description": "$string:mainability_description",
+diff --git a/product/pcbase/src/main/ets/MainAbility/MainAbilityProxy.ets b/product/pcbase/src/main/ets/MainAbility/MainAbilityProxy.ets
+index 6f55920..cac5a6d 100644
+--- a/product/pcbase/src/main/ets/MainAbility/MainAbilityProxy.ets
++++ b/product/pcbase/src/main/ets/MainAbility/MainAbilityProxy.ets
+@@ -76,6 +76,7 @@ import sceneSessionManager from '@ohos.sceneSessionManager';
+ import { common } from '@kit.AbilityKit';
+ import { ReportFileSizeTimerUtil } from '@ohos/recents/src/main/ets/default/common/ReportFileSizeTimerUtil';
+ import lazy { ScreenLockSetUpService } from '@ohos/screenlockcommon/Index';
++import { ModeChangeController } from '../SceneBoard/modechangemanager/ModeChangeController';
+ import screenSessionManager from '@ohos.screenSessionManager';
+ import { SystemUICcmConfig } from '@ohos/systemuicommon/src/main/ets/utils/SystemUICcmConfig';
+ import call from '@ohos.telephony.call';
+@@ -146,6 +147,7 @@ export default class MainAbilityProxy {
+       // Init screen lock common service & init Numpad
+       AppStorage.setOrCreate('hasVoiceCapability', call.hasVoiceCapability());
+       ScreenLockSetUpService.getInstance().init();
++      ModeChangeController.getInstance().registerKeyLeftCtrlEvent();
+     }
+ 
+     // Init theme service.
+@@ -477,4 +479,4 @@ export default class MainAbilityProxy {
+     AppLockManager.getInstance().registerAppLock();
+     CardLockManager.getInstance().registerAppLock();
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/product/pcbase/src/main/ets/SceneBoard/controlpanel/pcMode/ControlCenterComponentPcMode.ets b/product/pcbase/src/main/ets/SceneBoard/controlpanel/pcMode/ControlCenterComponentPcMode.ets
+index 2e8b04a..6156390 100644
+--- a/product/pcbase/src/main/ets/SceneBoard/controlpanel/pcMode/ControlCenterComponentPcMode.ets
++++ b/product/pcbase/src/main/ets/SceneBoard/controlpanel/pcMode/ControlCenterComponentPcMode.ets
+@@ -57,6 +57,8 @@ import MediaPlaybackComponent from '@ohos/mediacontrolcomponent/src/main/ets/def
+ import Prompt from '@ohos.promptAction';
+ import Constants from '../common/constants';
+ import { ModeChangeController } from '../../modechangemanager/ModeChangeController'
++import { SubPageLayout } from '@ohos/controlcentercomponent/src/main/ets/com/ohos/pages/SubPageLayout';
++import { sToggleSubWindowController } from '@ohos/controlcentercommon/src/main/ets/windowmanager/ToggleSubWindowController';
+ 
+ const TAG = 'Ctrl.ControlCenterLayoutPcMode';
+ const log: LogHelper = LogHelper.getLogHelper(LogDomain.CC, TAG);
+@@ -144,7 +146,7 @@ export default struct ControlCenterComponentPcMode {
+     // 反注册监听
+     Controller.unregisterListener();
+     sEventManager.off('ControlCenterState', this.onEventMgrStateChange);
+-    ModeChangeController.getInstance().unRegisterKeyLeftCtrlEvent();
++    sToggleSubWindowController.hideWindow();
+     log.showInfo(TAG, 'aboutToDisappear.');
+   }
+ 
+@@ -308,8 +310,15 @@ export default struct ControlCenterComponentPcMode {
+   }
+ 
+   build() {
++    Stack() {
+       // 主界面
+-    this.loadMainLayout();
++      this.loadMainLayout();
++      if (this.data.state === ControlCenterState.SUB_PANEL && sToggleSubWindowController.getCurrentSubPanelSlot()) {
++        SubPageLayout().zIndex(1)
++      }
++    }
++    .width('100%')
++    .height('100%')
+   }
+ 
+   /**
+@@ -367,7 +376,7 @@ export default struct ControlCenterComponentPcMode {
+       .width('100%')
+       .justifyContent(FlexAlign.Start)
+       .alignItems(HorizontalAlign.Start)
+-      .visibility(Visibility.Visible)
++      .visibility(this.data.state === ControlCenterState.SUB_PANEL ? Visibility.Hidden : Visibility.Visible)
+       .zIndex(0)
+   }
+ 
 diff --git a/product/pcbase/src/main/ets/SceneBoard/modechangemanager/ModeChangeController.ets b/product/pcbase/src/main/ets/SceneBoard/modechangemanager/ModeChangeController.ets
-index e1f7aba..e484f99 100644
+index e1f7aba..fc14037 100644
 --- a/product/pcbase/src/main/ets/SceneBoard/modechangemanager/ModeChangeController.ets
 +++ b/product/pcbase/src/main/ets/SceneBoard/modechangemanager/ModeChangeController.ets
-@@ -22,6 +22,8 @@ import { default as DropDownPanelManager } from '@ohos/systemuicommon/src/main/e
+@@ -14,7 +14,8 @@
+  */
+ import { LogDomain, LogHelper, SingletonHelper } from '@ohos/basicutils';
+ import { ModeChangeUtils } from '@ohos/frameworkwrapper/src/main/ets/utils/ModeChangeUtils';
+-import { windowMgr } from '@ohos/windowscene';
++import { windowMgr, SCBSceneMode, SCBSceneSession, SCBSceneSessionManager } from '@ohos/windowscene';
++import sceneSessionManager from '@ohos.sceneSessionManager';
+ import { PluginSlot } from '@ohos/frameworkwrapper';
+ import { GlobalContext } from '@ohos/frameworkwrapper';
+ import { settings, BusinessError, screenLock } from '@kit.BasicServicesKit';
+@@ -22,6 +23,8 @@ import { default as DropDownPanelManager } from '@ohos/systemuicommon/src/main/e
  import osAccount from '@ohos.account.osAccount';
  import { inputConsumer } from '@kit.InputKit';
  import { DesktopSwitchController } from '../virtualmachine/DesktopSwitchController';
@@ -172,7 +385,90 @@ index e1f7aba..e484f99 100644
  
  const TAG = 'mode';
  const log: LogHelper = LogHelper.getLogHelper(LogDomain.HOME, TAG);
-@@ -101,13 +103,13 @@ export class ModeChangeController {
+@@ -29,6 +32,7 @@ const KEYCODE_CTRL_LEFT: number = 2072;
+ const KEYCODE_CTRL_RIGHT: number = 2073;
+ const KEYCODE_WIN: number = 2076;
+ const KEYCODE_DPAD_LEFT: number = 2014;
++const KEYCODE_F11: number = 2100;
+ const MAIN_USER_ID: number = 100;
+ const DELAY_START_SHORT_CUT: number = 3500;
+ const DELAY_ANTI_SHAKE: number = 1000;
+@@ -37,6 +41,7 @@ export class ModeChangeController {
+   // 模式切换防抖
+   private modeChangeLock: boolean = false;
+   private enableShortCut: boolean = false;
++  private isKeyRegistered: boolean = false;
+ 
+   private leftSwipeOptionLeftCtrl: inputConsumer.KeyOptions = {
+     preKeys: [KEYCODE_CTRL_LEFT, KEYCODE_WIN],
+@@ -52,8 +57,19 @@ export class ModeChangeController {
+     finalKeyDownDuration: 0
+   };
+ 
++  private f11FullScreenOption: inputConsumer.KeyOptions = {
++    preKeys: [],
++    finalKey: KEYCODE_F11,
++    isFinalKeyDown: false,
++    finalKeyDownDuration: 0
++  };
++
+   public registerKeyLeftCtrlEvent(): void {
+-    log.showInfo('register ctrl + LOGO + ←/→');
++    if (this.isKeyRegistered) {
++      return;
++    }
++    this.isKeyRegistered = true;
++    log.showInfo('register ctrl + LOGO + ←/→ & F11');
+     if (!this.enableShortCut) {
+       setTimeout(() => {
+         this.enableShortCut = true;
+@@ -63,13 +79,44 @@ export class ModeChangeController {
+       inputConsumer.on('key', this.leftSwipeOptionRightCtrl, this.winCtrlLeftOrRight);
+       inputConsumer.on('key', this.leftSwipeOptionLeftCtrl, this.winCtrlLeftOrRight);
+     } catch (error) {
+-      log.showError(`inputConsumer.on() error, code: ${error?.code}, msg: ${error?.message}`);
++      log.showError(`inputConsumer.on() ctrl+win error, code: ${error?.code}, msg: ${error?.message}`);
++    }
++    try {
++      inputConsumer.on('key', this.f11FullScreenOption, this.toggleImmersiveFullScreen);
++      log.showInfo('register F11 immersive fullscreen toggle success');
++    } catch (error) {
++      log.showError(`inputConsumer.on() F11 error, code: ${error?.code}, msg: ${error?.message}`);
+     }
+   }
+ 
+   public unRegisterKeyLeftCtrlEvent(): void {
++    this.isKeyRegistered = false;
+     inputConsumer.off('key', this.leftSwipeOptionRightCtrl, this.winCtrlLeftOrRight);
+     inputConsumer.off('key', this.leftSwipeOptionLeftCtrl, this.winCtrlLeftOrRight);
++    inputConsumer.off('key', this.f11FullScreenOption, this.toggleImmersiveFullScreen);
++  }
++
++  private toggleImmersiveFullScreen = () => {
++    try {
++      const ssm = SCBSceneSessionManager.getInstance();
++      const screenId = ssm.mainScreenId;
++      const focused = ssm.getFocusedSession(screenId);
++      log.showWarn(`F11 pressed: screenId=${screenId} focused=${focused ? focused.constructor?.name : 'null'}`);
++      if (!(focused instanceof SCBSceneSession) || !focused.session) {
++        return;
++      }
++      if (focused.sceneInfo.windowMode === SCBSceneMode.FULLSCREEN) {
++        log.showInfo(`F11 exit immersive fullscreen id=${focused.session.persistentId}`);
++        sceneSessionManager.updateWindowMode(focused.session.persistentId, SCBSceneMode.FLOATING);
++        focused.recover();
++      } else {
++        log.showInfo(`F11 enter immersive fullscreen id=${focused.session.persistentId}`);
++        sceneSessionManager.updateWindowMode(focused.session.persistentId, SCBSceneMode.FULLSCREEN);
++        ssm.maximize(screenId, focused.session.persistentId);
++      }
++    } catch (err) {
++      log.showError(`F11 toggle immersive fullscreen error: ${(err as BusinessError)?.message}`);
++    }
+   }
+ 
+   /**
+@@ -101,13 +148,13 @@ export class ModeChangeController {
      DropDownPanelManager.hideWindowDirectly();
  
      try {
@@ -193,3 +489,80 @@ index e1f7aba..e484f99 100644
      } catch (err) {
        log.showError(`${type} trigger mode change fail, catch err msg: ${(err as BusinessError)?.message}`);
      }
+diff --git a/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScene.ets b/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScene.ets
+index 4f372aa..4c60f62 100644
+--- a/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScene.ets
++++ b/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScene.ets
+@@ -282,9 +282,15 @@ export struct SCBScene {
+     log.showInfo('OnSessionTitleAction actionId ' + actionId + ' id: ' + this.sceneSession?.session.persistentId);
+     switch (actionId) {
+       case SCBSessionEventId.EVENT_MAXIMIZE:
+-        SCBSceneSessionManager.getInstance().setMaximizeFloatingMode(false);
++        if (this.sceneSession!.isMaximizeFloating) {
++          this.onRecover();
++          break;
++        }
++        SCBSceneSessionManager.getInstance().setMaximizeFloatingMode(true);
+         this.sceneSession!.isSessionResizeWhenDragEnd = false;
+-        this.onMaximize();
++        sceneSessionManager.updateWindowMode(this.sceneSession!.session.persistentId, SCBSceneMode.FLOATING);
++        this.onMaximizeFloating();
++        sceneSessionManager.updateMaximizeMode(this.sceneSession!.session.persistentId, true);
+         break;
+       case SCBSessionEventId.EVENT_RECOVER:
+         this.onRecover();
+@@ -552,6 +558,8 @@ export struct SCBScene {
+     this.sceneSession.sessionData.lastWindowMode = SCBSceneMode.FLOATING;
+     this.sceneSession.isRecoveredFullScreen = false;
+     this.sceneSession.sessionData.isMaximizeFloating = false;
++    sceneSessionManager.updateWindowMode(this.sceneSession.session.persistentId, SCBSceneMode.FLOATING);
++    sceneSessionManager.updateMaximizeMode(this.sceneSession.session.persistentId, false);
+ 
+     if (this.isScenePanelSplitOrRecentState() && this.needTrackSplitState.state !== SplitState.EXIT_SPLIT) {
+       log.showInfo('onRecover in Recent!');
+@@ -822,12 +830,10 @@ export struct SCBScene {
+   }
+ 
+   onMaximizeFloating() {
+-    let statusBarHeight: number = 0;
+-    const topArea: ViewArea = viewMgrPolicy.getArea(ViewType.STATUS_BAR);
+-    if (topArea !== undefined) {
+-      statusBarHeight = styleMgr.vp2pxStatusBarPCHeight();
+-    }
+-    const dockHeight = AppStorage.get('dockHeight') as number;
++    const statusBarHeight: number = 0;
++    const dockHeightPx = SCBSystemSceneUtils.getInstance().getDockHeightPx(this.screenProperty.screenId, this.getUIContext());
++    const savedDockHeight = AppStorage.get<number>('dockHeight');
++    const dockHeight = dockHeightPx > 0 ? dockHeightPx : vp2px(savedDockHeight ?? 66);
+     log.showInfo('onMaximizeFloating statusBarHeight = ' + statusBarHeight + ' dockHeight = ' + dockHeight +
+       ' screenHeight = ' + this.screenProperty.height + ' windowMode: ' + this.sceneSession.sceneInfo.windowMode +
+       ' rect: [' + this.currRect.left.getPx() + ',' + this.currRect.top.getPx() + ',' +
+@@ -858,7 +864,7 @@ export struct SCBScene {
+     }, () => {
+       this.sceneSession.initSceneState();
+       this.sceneSession.currRect.setRectNum(0, statusBarHeight, this.screenProperty.width,
+-        this.screenProperty.height - statusBarHeight - vp2px(dockHeight));
++        this.screenProperty.height - statusBarHeight - dockHeight);
+     })
+     this.sceneSession.sceneInfo.updateWindowModeAndSync(SCBSceneMode.FLOATING);
+     this.sceneSession.sessionData.isMaximizeFloating = true;
+diff --git a/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScenePanel.ets b/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScenePanel.ets
+index b06aec4..5e69dcd 100644
+--- a/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScenePanel.ets
++++ b/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScenePanel.ets
+@@ -116,6 +116,7 @@ import { CallbackParameter } from '../control/animationcontroller/AnimationContr
+ import { styleMgr } from '@ohos/systemuicommon';
+ import { systemDateTime, systemParameterEnhance } from '@kit.BasicServicesKit';
+ import { ShortcutKeyConstants } from '../../common/constants/ShortcutKeyConstants';
++import { ModeChangeController } from '../modechangemanager/ModeChangeController';
+ import { WallpaperModel } from '@ohos/wallpapercomponent/src/main/ets/wallpaper/model/WallpaperModel';
+ import { PcDockAnimationMgr } from '@ohos/pcsmartdock/src/main/ets/default/manager/PcDockAnimationMgr';
+ import { PcHiSysEventMgr } from '../../common/manager/PcHiSysEventMgr';
+@@ -5734,6 +5735,7 @@ export struct SCBScenePanel {
+ 
+   aboutToAppear() {
+     this.init();
++    ModeChangeController.getInstance().registerKeyLeftCtrlEvent();
+     this.presenter.onStart();
+     this.sysSceneSession.setVisibility(true);
+     this.sysSceneSession.setActive(true);
