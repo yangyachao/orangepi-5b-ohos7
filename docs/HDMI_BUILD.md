@@ -14,12 +14,12 @@
 
 - **默认原生电脑模式 + 4K Retina 高分适配**：通过 `ohos.para` 注入 `const.window.support_window_pcmode_switch=true`、`persist.sceneboard.ispcmode=true`，通过 `ohos.para.dac` 授予 `persist.sceneboard.` 写权限（`root:root:0777`）以支持无崩溃模式切换重启（`persist.sceneboard.restart=1`），并在 `display_manager_config.xml` 中设置 `<dpi>320</dpi>`（在 3840×2560 显示器上以 `Density=2` / `1920×1280 vp` 渲染，字号、图标与任务栏比例清晰锐利）。
 - **原生 PC 桌面与任务栏**：左对齐列排桌面图标、底部通栏磨砂 PC SmartDock（应用中心 Launchpad、多任务视图、常驻与运行中应用圆点指示、右下角 PC 系统托盘含音量/Wi-Fi/电量/时间/通知与 PC 控制中心）。
-- **原生 PC 窗口标题栏、圆角裁切、最大化/还原与实时重排缩放**：保留标准 `window_manager_config.xml`（不启用 `<freeMultiWindow>`，避免覆盖 `PC_WINDOW` 标题栏），并为 HDMI 浮窗启用 `<cornerRadius><float>defaultCornerRadiusL</float></cornerRadius>`（`16 vp` 硬件圆角裁切，消除浮窗四角方框/黑角，最大化至 Dock 上方时自动切为直角无缝贴边）；每个窗口均具备原生华为 PC 标题栏，支持拖动标题栏移动、`RESIZE_EACH_FRAME` 拖边拖角实时重新排版缩放（`Scale=1.0`）、工作区最大化与一键还原保留标题栏，以及最小化至 PC Dock 点击恢复。
-- **PC 控制中心无线投屏、阴影防闪烁、滑块对齐与任务栏交互修复**：PC 控制中心补全 `SubPageLayout` 子面板挂载与关闭/销毁回调，并将 PC 模式无线投屏入口接入手机/平板同款投屏搜索与控制通道，支持打开搜索、关闭面板与反复重开（无白板问题）；移除 PC 二级弹窗系统窗口上在 UniRender 脏区重绘时闪烁的外扩 50vp 大阴影并改为圆角裁切 + `1px` 细描边；修正亮度/音量滑块图标垂直偏下与左右未对齐问题；修复 PC SmartDock 右键菜单「关闭窗口」/「关闭所有窗口」仅调用托盘退出而未关闭普通应用会话的问题。
+- **原生 PC 窗口标题栏、圆角裁切、最大化/还原与实时重排缩放**：保留标准 `window_manager_config.xml`（不启用 `<freeMultiWindow>`，避免覆盖 `PC_WINDOW` 标题栏），并为 HDMI 浮窗启用 `<cornerRadius><float>defaultCornerRadiusL</float></cornerRadius>`（`16 vp` 硬件圆角裁切，消除浮窗四角方框/黑角，最大化至 Dock 上方时自动切为直角无缝贴边）；每个窗口均具备原生华为 PC 标题栏，支持拖动标题栏移动、`RESIZE_EACH_FRAME` 拖边拖角实时重新排版缩放（`Scale=1.0`）、工作区最大化与一键还原保留标题栏（含历史全屏自愈、受限最大尺寸窗口拦截、`lastRect` 保护与 60ms 还原模式二次同步），以及最小化至 PC Dock 点击恢复。
+- **PC 控制中心无线投屏、阴影防闪烁、布局对齐与任务栏交互修复**：PC 控制中心补全 `SubPageLayout` 子面板挂载与关闭/销毁回调，并将 PC 模式无线投屏入口接入手机/平板同款投屏搜索与控制通道，支持打开搜索、关闭面板与反复重开（无白板问题）；移除 PC 二级弹窗系统窗口上在 UniRender 脏区重绘时闪烁的外扩 50vp 大阴影并改为圆角裁切 + `1px` 细描边；修正亮度/音量滑块图标垂直偏下与左右未对齐问题，并将 PC 模式 5 列快捷开关恢复为华为 PC 原生 `48 vp` 直径 / `24 vp` 图标与 `20 vp` 左右留白；修复 PC SmartDock 右键菜单「关闭窗口」/「关闭所有窗口」仅调用托盘退出而未关闭普通应用会话的问题。
 - **4K HDMI 高清开机动画**：新增 `prebuilt/graphic/bootpic_hdmi.zip`（`1440×1440`、`ZIP_STORED` 300 帧，4× 超采样标准同心圆圆角加载环与清晰桌面比例 Logo），仅在 `--hdmi` 合成与回读时替代原 800×800 `bootpic.zip`，不影响 LCD2。
 - **PC 版预装浏览器与计算器**：基于 OpenHarmony 7.0 源码原生 `browser/product/pc`（`patches/06_sceneboard/browser_hdmi_pc.patch`）与 `calculator/product/pc`（`patches/06_sceneboard/calculator_hdmi_pc.patch`）构建，仅在 `--hdmi` 链路替换 `/system/app/com.ohos.browser/Browser.hap`（`versionCode 10000002`）与 `/system/app/com.ohos.calculator/SCB-Calc_Demo.hap`（`versionCode 180000118`），保持原有 `moduleName`/`abilityName` 与签名指纹兼容，不影响 LCD2：
   - **PC 版浏览器**：桌面级沉浸式多标签栏（与系统右上角窗口四键齐平融合，无双标题栏）、桌面导航栏/地址栏/书签/下载/历史/设置与桌面版网页渲染。
-  - **PC 版计算器**：标准计算器（`362×772 vp`）与科学计算器（`708×772 vp`）通过右上角菜单平滑切换并同步 `setWindowLimits` + `resize`，修正了重启后窗口宽度与持久化 `scienceFlag` 不同步及 `phone` 模块 Worker 路径问题。
+  - **PC 版计算器**：标准计算器（`362×772 vp`）与科学计算器（`708×772 vp`）通过右上角菜单平滑切换并同步 `setWindowLimits` + `resize`，隐藏标题栏最大化按钮（仅留最小化与关闭），修正了重启后窗口宽度与持久化 `scienceFlag` 不同步及 `phone` 模块 Worker 路径问题。
 - **双模式无损兼容**：`product/pad` 主模块保留模块名 `phone_sceneboard` 与 `PluginWorker` 路径，可直接替换或全量打包，不影响 LCD2 产物和配置；切换回平板模式后自动恢复 8 列平板桌面、平板悬浮 Dock 与平板控制中心，并持久化到下一次冷启动。
 
 在 Mac 上按 LCD2 构建文档准备环境，指定编译机别名和全新目录。脚本依次应用通用补丁与 `patches/06_sceneboard/hdmi_pc.patch`，另可通过 `hdmi-pc-apps-mac.sh` 编译 PC 版浏览器与计算器。
@@ -49,9 +49,9 @@ python3 -B scripts/sceneboard/compose_lcd2.py "$HOME/ohos7" "$stage/system.img" 
 ```
 
 - 本轮签名 HAP 摘要：
-  - `SceneBoard.hap`：`45654078cd7eab7b1577c1722751301cda64c9ec03a3bc7c1ed9fd65b91fa77a`
+  - `SceneBoard.hap`：`6095b42916c704c217ee5b6d1e181147f62b67e241443b4a409dc9e7fbeac6a1`
   - `Browser.hap`（PC 版）：`3021b7f21f1502ee88e7a1cf7ebb17e6d56b9aec73ae95c09fecf5d2b1aa1175`
-  - `SCB-Calc_Demo.hap`（PC 版）：`32d24a564959bc179f7b98b3fcd4599004da49e83f4abd0b408da1b84331fb4e`
+  - `SCB-Calc_Demo.hap`（PC 版）：`34d2bc47034e75dfcb565e3f3bc00ed2d1aa53e644446af55014f8ca2d8be74e`
 - 离线 `system.img` 已通过 `e2fsck`、70 个 HAP 一致性（含 PC 版浏览器 `10000002` 与 PC 版计算器 `180000118`）及 `ohos.para` / `ohos.para.dac` / `display_manager_config.xml` / `window_manager_config.xml` / `bootpic_hdmi.zip` 全项回读校验，21 项本地与远端单测全部通过。
 - 实机已采用备份原文件后原子替换主 HAP、4 份系统配置及 `/system/etc/graphic/bootpic.zip` 并重启（根分区恢复 `ro`）的方式完成全项验证：4K Retina（`3840×2560`、`Density=2`、`50 Hz`）原生华为 PC 桌面、PC 控制中心（顶栏 `Wi-Fi` + `蓝牙` + 媒体卡片 + 亮度/音量 + `电脑模式`/`无线投屏` 等 10 项开关）、无线投屏面板打开/搜索/关闭/重开无白板、多应用 PC 标题栏与 `RESIZE_EACH_FRAME` 实时重排、标题栏最大化至 Dock 上方并一键还原保留标题栏、PC 任务栏右键「关闭窗口」、深色模式/截屏/音量/应用中心/多任务视图、一键切换平板模式及平板冷启动、再一键切回华为电脑模式全部实机截屏通过，全程零新增崩溃，Wi-Fi 与用户应用完整保留。外接 HDMI 显示器亮度由显示器 OSD 调节；单键 `F11` 全局快捷键暂未触发（若需沉浸全屏快捷键后续可改用组合键）。回退需恢复备份的原 HAP、4 份系统配置与原 `bootpic.zip` 并重启。尚未全量刷写此实验版完整 `update.img`。
 

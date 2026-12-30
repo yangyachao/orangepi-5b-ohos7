@@ -21,6 +21,27 @@ index 4046bc2..8213fa6 100644
        "srcPath": "./product/pad",
        "targets": [
          {
+diff --git a/feature/controlcentercomponent/src/main/ets/com/ohos/common/StyleConfiguration.ets b/feature/controlcentercomponent/src/main/ets/com/ohos/common/StyleConfiguration.ets
+index b453ded..0255c98 100644
+--- a/feature/controlcentercomponent/src/main/ets/com/ohos/common/StyleConfiguration.ets
++++ b/feature/controlcentercomponent/src/main/ets/com/ohos/common/StyleConfiguration.ets
+@@ -15,6 +15,7 @@
+ 
+ import { default as CommonStyleManager } from '@ohos/systemuicommon/src/main/ets/manager/CommonStyleManager';
+ import lazy { ResUtils } from '@ohos/windowscene/src/main/ets/utils/ResourceUtils';
++import { DeviceHelper } from '@ohos/frameworkwrapper';
+ 
+ const TAG: string = 'Ctrl-StyleConfiguration';
+ 
+@@ -125,7 +126,7 @@ export class ControlCenterQuickToggleLayoutStyle {
+   public brightnessBorderRadius: number = ResUtils.getConvertNumber($r('app.float.Control_center_brightness_borderRadius'));
+   public defaultBrightness: number = ResUtils.getConvertNumber($r('app.float.Control_center_icon_default_bg_brightness'));
+   public onBrightness: number = ResUtils.getConvertNumber($r('app.float.Control_center_icon_on_bg_brightness_for_brightness_bar'));
+-  public buttonDiameter: number = ResUtils.getConvertNumber($r('app.float.Control_center_button_diameter'));
++  public buttonDiameter: number = DeviceHelper.isPC() ? 48 : ResUtils.getConvertNumber($r('app.float.Control_center_button_diameter'));
+   public buttonLabelSpace: number = ResUtils.getConvertNumber($r('app.float.Control_center_button_label_space'));
+   public buttonLabelHeight: number = ResUtils.getConvertNumber($r('app.float.Control_center_button_font_lineheight'));
+   public newIconPadding: number = ResUtils.getConvertNumber($r('app.float.Control_center_quickToggle_padding'));
 diff --git a/feature/controlcentercomponent/src/main/ets/com/ohos/controller/MultiWindowToggleController.ets b/feature/controlcentercomponent/src/main/ets/com/ohos/controller/MultiWindowToggleController.ets
 index f6a469a..89e2c6f 100644
 --- a/feature/controlcentercomponent/src/main/ets/com/ohos/controller/MultiWindowToggleController.ets
@@ -183,6 +204,71 @@ index 1793fe3..cc3a6c4 100644
              "attr": {
                  "priority": "translate"
              }
+diff --git a/feature/pcmode/src/main/ets/presenter/SCBBaseFreeWindowsViewModel.ets b/feature/pcmode/src/main/ets/presenter/SCBBaseFreeWindowsViewModel.ets
+index 0d76c52..66fee87 100644
+--- a/feature/pcmode/src/main/ets/presenter/SCBBaseFreeWindowsViewModel.ets
++++ b/feature/pcmode/src/main/ets/presenter/SCBBaseFreeWindowsViewModel.ets
+@@ -1717,12 +1717,21 @@ export abstract class SCBBaseFreeWindowsViewModel implements IFreeWindowsViewMod
+         }
+         currRect = new SCBSessionRect(0, sceneTop, screenInfo.screenWidth, sceneHeight);
+       }
+-      scbSceneSession.currRect.copyFrom(currRect);
+-      scbSceneSession.sceneInfo.updateWindowModeAndSync(SCBSceneMode.FULLSCREEN);
++      const workMaxRect = new SCBSessionRect(0, 0, screenInfo.screenWidth, screenInfo.screenHeightLimit);
++      scbSceneSession.currRect.copyFrom(workMaxRect);
++      scbSceneSession.sceneInfo.updateWindowModeAndSync(SCBSceneMode.FLOATING);
+       SCBSceneHelper.updateLastDpi(scbSceneSession,
+         sceneMemoryInfo.lastDpi > 0 ? sceneMemoryInfo.lastDpi : this.screenDpiDensity);
+-      scbSceneSession.isRecoveredFullScreen = true;
++      scbSceneSession.isRecoveredFullScreen = false;
++      scbSceneSession.sessionData.isMaximizeFloating = true;
+       lastRect = this.UpdateOutScreenRect(lastRect, screenInfo);
++      if (lastRect.width.getPx() >= screenInfo.screenWidth - 4 &&
++        lastRect.height.getPx() >= screenInfo.screenHeightLimit - 4) {
++        const defaultW = Math.round(screenInfo.screenWidth * DEFAULT_RATIO);
++        const defaultH = Math.round(screenInfo.screenHeightLimit * DEFAULT_RATIO);
++        lastRect = new SCBSessionRect(Math.round((screenInfo.screenWidth - defaultW) / 2),
++          Math.round((screenInfo.screenHeightLimit - defaultH) / 2), defaultW, defaultH);
++      }
+       scbSceneSession.lastRect.setRect(lastRect.left, lastRect.top, lastRect.width, lastRect.height);
+     }
+     if (scbSceneSession.isRecoveredFullScreen) {
+@@ -5085,6 +5094,14 @@ export abstract class SCBBaseFreeWindowsViewModel implements IFreeWindowsViewMod
+     }
+     let newCurrRect = this.UpdateOutScreenRect(currRect, screenInfo);
+     scbSceneSession.currRect.setRect(newCurrRect.left, newCurrRect.top, newCurrRect.width, newCurrRect.height);
++    if (newCurrRect.width.getPx() >= screenInfo.screenWidth - 4 &&
++      newCurrRect.height.getPx() >= screenInfo.screenHeightLimit - 4) {
++      scbSceneSession.sessionData.isMaximizeFloating = true;
++      const defaultW = Math.round(screenInfo.screenWidth * DEFAULT_RATIO);
++      const defaultH = Math.round(screenInfo.screenHeightLimit * DEFAULT_RATIO);
++      scbSceneSession.lastRect.setRectNum(Math.round((screenInfo.screenWidth - defaultW) / 2),
++        Math.round((screenInfo.screenHeightLimit - defaultH) / 2), defaultW, defaultH);
++    }
+   }
+ 
+   private UpdateOutScreenRect(currRect: SCBSessionRect, screenInfo: RealScreenInfo): SCBSessionRect {
+@@ -5152,15 +5169,11 @@ export abstract class SCBBaseFreeWindowsViewModel implements IFreeWindowsViewMod
+       currRect = this.calcRectAfterDpiChange(currRect, dpiRatio);
+     }
+     if (this.isWindowExceedScreenSize(screenInfo, currRect) && this.isSupportedFullScreen(scbSceneSession)) {
+-      if (scbSceneSession.layoutFullScreen || AppStorage.get<boolean>('isDockAutoHide')) {
+-        scbSceneSession.currRect.setPosNum(0, screenInfo.fullScreenTop);
+-        scbSceneSession.currRect.setSizeNum(screenInfo.screenWidth, screenInfo.screenHeight);
+-      } else {
+-        scbSceneSession.currRect.setPosNum(0, screenInfo.maxTop);
+-        scbSceneSession.currRect.setSizeNum(screenInfo.screenWidth, screenInfo.screenHeightLimit);
+-      }
+-      scbSceneSession.sceneInfo.updateWindowModeAndSync(SCBSceneMode.FULLSCREEN);
+-      scbSceneSession.isRecoveredFullScreen = true;
++      scbSceneSession.currRect.setPosNum(0, 0);
++      scbSceneSession.currRect.setSizeNum(screenInfo.screenWidth, screenInfo.screenHeightLimit);
++      scbSceneSession.sceneInfo.updateWindowModeAndSync(SCBSceneMode.FLOATING);
++      scbSceneSession.isRecoveredFullScreen = false;
++      scbSceneSession.sessionData.isMaximizeFloating = true;
+       SCBSceneHelper.updateLastDpi(scbSceneSession, this.screenDpiDensity);
+       currRect = this.UpdateOutScreenRect(currRect, screenInfo);
+       scbSceneSession.lastRect.setRect(currRect.left, currRect.top, currRect.width, currRect.height);
 diff --git a/feature/smartdock/pcsmartdock/src/main/ets/default/manager/PcSmartDockEventMgr.ets b/feature/smartdock/pcsmartdock/src/main/ets/default/manager/PcSmartDockEventMgr.ets
 index 410a81b..ee59513 100644
 --- a/feature/smartdock/pcsmartdock/src/main/ets/default/manager/PcSmartDockEventMgr.ets
@@ -342,7 +428,7 @@ index 76b1a4a..f3d9a06 100644
      .onKeyEvent((keyEvent: KeyEvent) => {
        if ((keyEvent.keyCode === MultiKeyCode.ESC || keyEvent.keyCode === MultiKeyCode.BACK) &&
 diff --git a/product/pcbase/src/main/ets/SceneBoard/controlpanel/pcMode/ControlCenterComponentPcMode.ets b/product/pcbase/src/main/ets/SceneBoard/controlpanel/pcMode/ControlCenterComponentPcMode.ets
-index 2e8b04a..6156390 100644
+index 2e8b04a..a5b53d3 100644
 --- a/product/pcbase/src/main/ets/SceneBoard/controlpanel/pcMode/ControlCenterComponentPcMode.ets
 +++ b/product/pcbase/src/main/ets/SceneBoard/controlpanel/pcMode/ControlCenterComponentPcMode.ets
 @@ -57,6 +57,8 @@ import MediaPlaybackComponent from '@ohos/mediacontrolcomponent/src/main/ets/def
@@ -389,6 +475,28 @@ index 2e8b04a..6156390 100644
        .zIndex(0)
    }
  
+@@ -389,15 +398,14 @@ export default struct ControlCenterComponentPcMode {
+     .padding({
+       top: $r('app.float.Control_center_quickToggle_padding_vertical_top'),
+     })
+-    .rowsGap(this.style.quickToggleRowsGap)
+-    .columnsGap(this.style.quickToggleColumnsGap)
++    .rowsGap(22)
++    .columnsGap(5)
+     .clip(false)
+-    .height((this.gridHeight as number) +
+-    this.style.quickToggleGridBottom)
++    .height((this.gridHeight as number) + 6)
+     .margin({
+-      bottom: this.style.gridMarginBottom,
+-      left: this.style.gridMarginLeft,
+-      right: this.style.gridMarginRight
++      bottom: 16,
++      left: 20,
++      right: 20
+     })
+     .columnsTemplate(QuickToggleController.getInstance().getToggleGridTemplate(this.toggleColumn))
+     .rowsTemplate(QuickToggleController.getInstance().getToggleGridTemplate(Math.ceil(this.gridButtons.length /
 diff --git a/product/pcbase/src/main/ets/SceneBoard/controlpanel/volumeslider/pages/Volume.ets b/product/pcbase/src/main/ets/SceneBoard/controlpanel/volumeslider/pages/Volume.ets
 index 6729949..dda6542 100644
 --- a/product/pcbase/src/main/ets/SceneBoard/controlpanel/volumeslider/pages/Volume.ets
@@ -569,16 +677,22 @@ index e1f7aba..fc14037 100644
        log.showError(`${type} trigger mode change fail, catch err msg: ${(err as BusinessError)?.message}`);
      }
 diff --git a/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScene.ets b/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScene.ets
-index 4f372aa..cccfa6d 100644
+index 4f372aa..773d1e1 100644
 --- a/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScene.ets
 +++ b/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScene.ets
-@@ -282,9 +282,15 @@ export struct SCBScene {
+@@ -282,9 +282,21 @@ export struct SCBScene {
      log.showInfo('OnSessionTitleAction actionId ' + actionId + ' id: ' + this.sceneSession?.session.persistentId);
      switch (actionId) {
        case SCBSessionEventId.EVENT_MAXIMIZE:
 -        SCBSceneSessionManager.getInstance().setMaximizeFloatingMode(false);
-+        if (this.sceneSession!.isMaximizeFloating) {
++      case SCBSessionEventId.EVENT_MAXIMIZE_FLOATING:
++        if (this.isCurrentlyMaximizedFloating()) {
 +          this.onRecover();
++          break;
++        }
++        if (!this.canMaximizeFloating()) {
++          sceneSessionManager.updateWindowMode(this.sceneSession!.session.persistentId, SCBSceneMode.FLOATING);
++          sceneSessionManager.updateMaximizeMode(this.sceneSession!.session.persistentId, false);
 +          break;
 +        }
 +        SCBSceneSessionManager.getInstance().setMaximizeFloatingMode(true);
@@ -590,16 +704,93 @@ index 4f372aa..cccfa6d 100644
          break;
        case SCBSessionEventId.EVENT_RECOVER:
          this.onRecover();
-@@ -552,6 +558,8 @@ export struct SCBScene {
+@@ -304,11 +316,6 @@ export struct SCBScene {
+         performanceMonitor.end('WINDOW_RECT_MOVE');
+         this.onMoveEnd(param);
+         break;
+-      case SCBSessionEventId.EVENT_MAXIMIZE_FLOATING:
+-        SCBSceneSessionManager.getInstance().setMaximizeFloatingMode(true);
+-        this.sceneSession!.isSessionResizeWhenDragEnd = false;
+-        this.onMaximizeFloating();
+-        break;
+       case SCBSessionEventId.EVENT_SPLIT_PRIMARY:
+         this.sceneSession!.isSessionResizeWhenDragEnd = false;
+         this.onSplitPrimary();
+@@ -339,6 +346,44 @@ export struct SCBScene {
+     }
+   }
+ 
++  private getWorkAreaHeightPx(): number {
++    const dockHeightPx = SCBSystemSceneUtils.getInstance().getDockHeightPx(this.screenProperty.screenId, this.getUIContext());
++    const savedDockHeight = AppStorage.get<number>('dockHeight');
++    const dockHeight = dockHeightPx > 0 ? dockHeightPx : vp2px(savedDockHeight ?? 66);
++    return Math.max(1, this.screenProperty.height - dockHeight);
++  }
++
++  private isCurrentlyMaximizedFloating(): boolean {
++    if (!this.sceneSession) {
++      return false;
++    }
++    if (this.sceneSession.isMaximizeFloating) {
++      return true;
++    }
++    const workH = this.getWorkAreaHeightPx();
++    return this.currRect.width.getPx() >= this.screenProperty.width - 8 &&
++      this.currRect.height.getPx() >= workH - 8;
++  }
++
++  private canMaximizeFloating(): boolean {
++    if (!this.sceneSession) {
++      return false;
++    }
++    const info = this.sceneSession.sceneInfo;
++    const density = Math.max(1, this.getScreenDpiDensity() / 160);
++    const workWVp = this.screenProperty.width / density;
++    const workHVp = this.getWorkAreaHeightPx() / density;
++    if (info.maxWindowWidth > 0 && info.maxWindowWidth < workWVp - 20) {
++      log.showInfo(`canMaximizeFloating blocked by maxWindowWidth=${info.maxWindowWidth} < ${workWVp}`);
++      return false;
++    }
++    if (info.maxWindowHeight > 0 && info.maxWindowHeight < workHVp - 20) {
++      log.showInfo(`canMaximizeFloating blocked by maxWindowHeight=${info.maxWindowHeight} < ${workHVp}`);
++      return false;
++    }
++    return true;
++  }
++
+   onMaximize() {
+     if (!this.sceneSession) {
+       log.showError('onMaximize sceneSession is undefined');
+@@ -552,6 +597,28 @@ export struct SCBScene {
      this.sceneSession.sessionData.lastWindowMode = SCBSceneMode.FLOATING;
      this.sceneSession.isRecoveredFullScreen = false;
      this.sceneSession.sessionData.isMaximizeFloating = false;
-+    sceneSessionManager.updateWindowMode(this.sceneSession.session.persistentId, SCBSceneMode.FLOATING);
-+    sceneSessionManager.updateMaximizeMode(this.sceneSession.session.persistentId, false);
++    const workH = this.getWorkAreaHeightPx();
++    const lw = this.sceneSession.lastRect.width.getPx();
++    const lh = this.sceneSession.lastRect.height.getPx();
++    if (lw <= 10 || lh <= 10 || (lw >= this.screenProperty.width - 8 && lh >= workH - 8)) {
++      const fallbackW = Math.round(this.screenProperty.width * 0.67);
++      const fallbackH = Math.round(workH * 0.67);
++      this.sceneSession.lastRect.setRectNum(
++        Math.round((this.screenProperty.width - fallbackW) / 2),
++        Math.round((workH - fallbackH) / 2),
++        fallbackW,
++        fallbackH
++      );
++    }
++    const recoverId: number = this.sceneSession.session.persistentId;
++    sceneSessionManager.updateWindowMode(recoverId, SCBSceneMode.FLOATING);
++    sceneSessionManager.updateMaximizeMode(recoverId, false);
++    setTimeout(() => {
++      if (this.sceneSession && this.sceneSession.session.persistentId === recoverId && !this.sceneSession.isMaximizeFloating) {
++        sceneSessionManager.updateWindowMode(recoverId, SCBSceneMode.FLOATING);
++        sceneSessionManager.updateMaximizeMode(recoverId, false);
++      }
++    }, 60);
  
      if (this.isScenePanelSplitOrRecentState() && this.needTrackSplitState.state !== SplitState.EXIT_SPLIT) {
        log.showInfo('onRecover in Recent!');
-@@ -822,12 +830,10 @@ export struct SCBScene {
+@@ -822,12 +889,10 @@ export struct SCBScene {
    }
  
    onMaximizeFloating() {
@@ -616,7 +807,7 @@ index 4f372aa..cccfa6d 100644
      log.showInfo('onMaximizeFloating statusBarHeight = ' + statusBarHeight + ' dockHeight = ' + dockHeight +
        ' screenHeight = ' + this.screenProperty.height + ' windowMode: ' + this.sceneSession.sceneInfo.windowMode +
        ' rect: [' + this.currRect.left.getPx() + ',' + this.currRect.top.getPx() + ',' +
-@@ -858,7 +864,7 @@ export struct SCBScene {
+@@ -858,7 +923,7 @@ export struct SCBScene {
      }, () => {
        this.sceneSession.initSceneState();
        this.sceneSession.currRect.setRectNum(0, statusBarHeight, this.screenProperty.width,
@@ -625,7 +816,21 @@ index 4f372aa..cccfa6d 100644
      })
      this.sceneSession.sceneInfo.updateWindowModeAndSync(SCBSceneMode.FLOATING);
      this.sceneSession.sessionData.isMaximizeFloating = true;
-@@ -1941,7 +1947,7 @@ export struct SCBScene {
+@@ -872,7 +937,12 @@ export struct SCBScene {
+     this.sceneSession?.saveSessionMovingState(true);
+     this.apsWindowMoveBegin();
+     if (this.sceneSession?.sceneInfo.windowMode === SCBSceneMode.FLOATING) {
+-      this.sceneSession?.saveLastRect();
++      if (this.sceneSession.isMaximizeFloating) {
++        this.sceneSession.sessionData.isMaximizeFloating = false;
++        sceneSessionManager.updateMaximizeMode(this.sceneSession.session.persistentId, false);
++      } else {
++        this.sceneSession?.saveLastRect();
++      }
+     }
+     if (this.sceneSession && param) {
+       this.sceneSession.moveFarthestPointY = param.pointerY;
+@@ -1941,7 +2011,7 @@ export struct SCBScene {
          log.showDebug(`do nothing in recent for current windowMode:${this.sceneSession.sceneInfo.windowMode}`);
        }
      }
@@ -634,7 +839,7 @@ index 4f372aa..cccfa6d 100644
        return {};
      }
      // floatBorderRadius is assigned in SCBSceneSession class, and the value is not 0 only in floating mode
-@@ -2014,7 +2020,7 @@ export struct SCBScene {
+@@ -2014,7 +2084,7 @@ export struct SCBScene {
          log.showDebug(`do nothing in recent for current windowMode:${this.sceneSession.sceneInfo.windowMode}`);
        }
      }
@@ -643,7 +848,7 @@ index 4f372aa..cccfa6d 100644
        return {};
      }
      // floatBorderRadius is assigned in SCBSceneSession class, and the value is not 0 only in floating mode
-@@ -2492,7 +2498,7 @@ export struct SCBScene {
+@@ -2492,7 +2562,7 @@ export struct SCBScene {
          .focusable(this.sceneSession.isFocusable)
          .hitTestBehavior(this.sceneSession.isTouchable ? HitTestMode.Block : HitTestMode.None)
          .borderRadius(this.getBoardRadius())
@@ -691,3 +896,22 @@ index e9e007d..9f535bd 100644
            },
            sceneType: sceneSessionManager.SceneType.SYSTEM_WINDOW_SCENE,
            enableActiveModeChange: enableActiveModeChange
+diff --git a/staticcommon/systemuicommon/src/main/ets/template/common/StyleConfiguration.ts b/staticcommon/systemuicommon/src/main/ets/template/common/StyleConfiguration.ts
+index b3298ec..443d8dd 100644
+--- a/staticcommon/systemuicommon/src/main/ets/template/common/StyleConfiguration.ts
++++ b/staticcommon/systemuicommon/src/main/ets/template/common/StyleConfiguration.ts
+@@ -62,12 +62,12 @@ export class ToggleBaseComponentStyle {
+   transparentColor: string = 'rgba(255, 255, 255, 0)';
+ 
+   // newStyle data for normal toggle
+-  iconDiameter: number = ResUtils.getConvertNumber($r('app.float.Control_center_icon_diameter'));
++  iconDiameter: number = DeviceHelper.isPC() ? 24 : ResUtils.getConvertNumber($r('app.float.Control_center_icon_diameter'));
+   newIconOffBG: ResourceColor = $r('app.color.Control_center_icon_default_bg_color');
+   newIconOnBG: ResourceColor = $r('app.color.Control_center_icon_on_bg_color');
+   newIconOffColor: ResourceColor = $r('app.color.Control_center_icon_default_color');
+   newIconOnColor: ResourceColor = $r('app.color.Control_center_icon_on_color');
+-  buttonDiameter: number = ResUtils.getConvertNumber($r('app.float.Control_center_button_diameter'));
++  buttonDiameter: number = DeviceHelper.isPC() ? 48 : ResUtils.getConvertNumber($r('app.float.Control_center_button_diameter'));
+   buttonDiameterSingleFold: number = ResUtils.getConvertNumber($r('app.float.Single_fold_control_center_button_diameter'));
+   buttonLabelSpace: number = ResUtils.getConvertNumber($r('app.float.Control_center_button_label_space'));
+   buttonLabelHeight: number = ResUtils.getConvertNumber($r('app.float.Control_center_button_font_lineheight'));
