@@ -62,6 +62,9 @@ def check_window_config(xml, *, hdmi=False):
     # RESIZE_EACH_FRAME resize only when freeMultiWindowSupport_ is false.
     require(not any(node.get('enable') == 'true' for node in root.findall('freeMultiWindow')),
             'free multi-window hides native PC titlebar decor')
+    if hdmi:
+        require(root.findtext('windowEffect/appWindows/cornerRadius/float') == 'defaultCornerRadiusL',
+                'HDMI floating windows require defaultCornerRadiusL to clip square corners')
 
 
 def verify(root, image, *, composed=False, hdmi=False):

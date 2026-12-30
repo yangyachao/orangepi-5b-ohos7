@@ -156,6 +156,20 @@ index e0d417f..3f09713 100644
      .transition({
        type: TransitionType.All,
        opacity: 0
+diff --git a/feature/controlcentercomponent/src/main/ets/com/ohos/pages/newStyle/Brightness.ets b/feature/controlcentercomponent/src/main/ets/com/ohos/pages/newStyle/Brightness.ets
+index 3f7962e..f2ae1da 100644
+--- a/feature/controlcentercomponent/src/main/ets/com/ohos/pages/newStyle/Brightness.ets
++++ b/feature/controlcentercomponent/src/main/ets/com/ohos/pages/newStyle/Brightness.ets
+@@ -228,8 +228,7 @@ export default struct Brightness {
+       .fontSize($r('app.float.Control_center_brightness_icon_width'))
+       .fontColor([this.getSymbolColor()])
+       .margin({
+-        top: LengthMetrics.vp(CC_LAYOUT_CONFIGS[this.ccLayoutIndex]?.brightnessSunIconMargin?.top as number),
+-        start: LengthMetrics.vp(CC_LAYOUT_CONFIGS[this.ccLayoutIndex]?.brightnessSunIconMargin?.left as number)
++        start: LengthMetrics.vp(12)
+       })
+       .draggable(false)
+       .id(COMPONENT_ID_IMAGE_BRIGHTNESS)
 diff --git a/feature/controlcentercomponent/src/main/resources/zh_CN/element/string.json b/feature/controlcentercomponent/src/main/resources/zh_CN/element/string.json
 index 1793fe3..cc3a6c4 100644
 --- a/feature/controlcentercomponent/src/main/resources/zh_CN/element/string.json
@@ -314,6 +328,19 @@ index 6f55920..cac5a6d 100644
 -}
 \ No newline at end of file
 +}
+diff --git a/product/pcbase/src/main/ets/SceneBoard/controlpanel/SCBControlPanel.ets b/product/pcbase/src/main/ets/SceneBoard/controlpanel/SCBControlPanel.ets
+index 76b1a4a..f3d9a06 100644
+--- a/product/pcbase/src/main/ets/SceneBoard/controlpanel/SCBControlPanel.ets
++++ b/product/pcbase/src/main/ets/SceneBoard/controlpanel/SCBControlPanel.ets
+@@ -352,6 +352,8 @@ export struct SCBControlPanel {
+       }
+     }
+     .borderRadius(this.style!.borderRadius)
++    .clip(true)
++    .border({ width: '1px', color: '#1F000000' })
+     .defaultFocus(true)
+     .onKeyEvent((keyEvent: KeyEvent) => {
+       if ((keyEvent.keyCode === MultiKeyCode.ESC || keyEvent.keyCode === MultiKeyCode.BACK) &&
 diff --git a/product/pcbase/src/main/ets/SceneBoard/controlpanel/pcMode/ControlCenterComponentPcMode.ets b/product/pcbase/src/main/ets/SceneBoard/controlpanel/pcMode/ControlCenterComponentPcMode.ets
 index 2e8b04a..6156390 100644
 --- a/product/pcbase/src/main/ets/SceneBoard/controlpanel/pcMode/ControlCenterComponentPcMode.ets
@@ -362,6 +389,58 @@ index 2e8b04a..6156390 100644
        .zIndex(0)
    }
  
+diff --git a/product/pcbase/src/main/ets/SceneBoard/controlpanel/volumeslider/pages/Volume.ets b/product/pcbase/src/main/ets/SceneBoard/controlpanel/volumeslider/pages/Volume.ets
+index 6729949..dda6542 100644
+--- a/product/pcbase/src/main/ets/SceneBoard/controlpanel/volumeslider/pages/Volume.ets
++++ b/product/pcbase/src/main/ets/SceneBoard/controlpanel/volumeslider/pages/Volume.ets
+@@ -285,7 +285,7 @@ export default struct Volume {
+     .backgroundColor($r('app.color.Control_center_brightness_block_color'))
+     .backgroundBrightnessInternal(this.colorModeViewData.brightnessChoosenOption)
+ 
+-    Column() {
++    Row() {
+       if (this.volumeSymbolIcon) {
+         SymbolGlyph($r(`${this.volumeSymbolIcon}`))
+           .draggable(false)
+@@ -293,10 +293,6 @@ export default struct Volume {
+           .fontSize($r('app.float.Control_center_brightness_icon_width'))
+           .fontColor([this.getSymbolColor()])
+           .renderingStrategy(SymbolRenderingStrategy.MULTIPLE_OPACITY)
+-          .margin({
+-            top: LengthMetrics.vp(CC_LAYOUT_CONFIGS[this.ccLayoutIndex]?.brightnessSunIconMargin?.top as number),
+-            start: LengthMetrics.vp(VOLUME_ICON_MARGIN_LEFT)
+-          })
+           .foregroundBrightness(this.getPrimaryFgOption())
+       } else {
+         Image(this.getVolumeIcon(this.physicsValue,
+@@ -304,24 +300,16 @@ export default struct Volume {
+           .width($r('app.float.Control_center_brightness_icon_width'))
+           .height($r('app.float.Control_center_brightness_icon_width'))
+           .fillColor(this.getSymbolColor())
+-          .margin({
+-            top: LengthMetrics.vp(CC_LAYOUT_CONFIGS[this.ccLayoutIndex]?.brightnessSunIconMargin?.top as number),
+-            start: LengthMetrics.vp(VOLUME_ICON_MARGIN_LEFT)
+-          })
+           .matchTextDirection(true)
+           .draggable(false)
+           .edgeAntialiasing(0.5)
+           .id(COMPONENT_ID_IMAGE_VOLUME)
+           .foregroundBrightness(this.getPrimaryFgOption())
+-          .padding({
+-            end: LengthMetrics.vp(this.volumeIconPaddingRight as number)
+-          })
+       }
+     }
+-    .width($r('app.float.Control_center_volume_background_width'))
+-    .height($r('app.float.Control_center_volume_background_height'))
+-    .alignItems(HorizontalAlign.Center)
+-    .justifyContent(FlexAlign.Center)
++    .margin({ start: LengthMetrics.vp(12) })
++    .height('100%')
++    .alignItems(VerticalAlign.Center)
+   }
+ 
+   getPrimaryFgOption() : BrightnessOptions | undefined {
 diff --git a/product/pcbase/src/main/ets/SceneBoard/modechangemanager/ModeChangeController.ets b/product/pcbase/src/main/ets/SceneBoard/modechangemanager/ModeChangeController.ets
 index e1f7aba..fc14037 100644
 --- a/product/pcbase/src/main/ets/SceneBoard/modechangemanager/ModeChangeController.ets
@@ -490,7 +569,7 @@ index e1f7aba..fc14037 100644
        log.showError(`${type} trigger mode change fail, catch err msg: ${(err as BusinessError)?.message}`);
      }
 diff --git a/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScene.ets b/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScene.ets
-index 4f372aa..4c60f62 100644
+index 4f372aa..cccfa6d 100644
 --- a/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScene.ets
 +++ b/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScene.ets
 @@ -282,9 +282,15 @@ export struct SCBScene {
@@ -546,6 +625,33 @@ index 4f372aa..4c60f62 100644
      })
      this.sceneSession.sceneInfo.updateWindowModeAndSync(SCBSceneMode.FLOATING);
      this.sceneSession.sessionData.isMaximizeFloating = true;
+@@ -1941,7 +1947,7 @@ export struct SCBScene {
+         log.showDebug(`do nothing in recent for current windowMode:${this.sceneSession.sceneInfo.windowMode}`);
+       }
+     }
+-    if (this.sceneSession.isRightAngle) {
++    if (this.sceneSession.isRightAngle || this.sceneSession.isMaximizeFloating) {
+       return {};
+     }
+     // floatBorderRadius is assigned in SCBSceneSession class, and the value is not 0 only in floating mode
+@@ -2014,7 +2020,7 @@ export struct SCBScene {
+         log.showDebug(`do nothing in recent for current windowMode:${this.sceneSession.sceneInfo.windowMode}`);
+       }
+     }
+-    if (this.sceneSession.isRightAngle) {
++    if (this.sceneSession.isRightAngle || this.sceneSession.isMaximizeFloating) {
+       return {};
+     }
+     // floatBorderRadius is assigned in SCBSceneSession class, and the value is not 0 only in floating mode
+@@ -2492,7 +2498,7 @@ export struct SCBScene {
+         .focusable(this.sceneSession.isFocusable)
+         .hitTestBehavior(this.sceneSession.isTouchable ? HitTestMode.Block : HitTestMode.None)
+         .borderRadius(this.getBoardRadius())
+-        .clip(this.needRenderRecentSceneBorderRadius.borderRadius > 0 || this.sceneSession.floatBorderRadius > 0)
++        .clip(this.needRenderRecentSceneBorderRadius.borderRadius > 0 || (this.sceneSession.floatBorderRadius > 0 && !this.sceneSession.isMaximizeFloating))
+         .shadow(this.getSceneShadow())
+         .size(this.getPxSizeStr())
+         .position(this.getPxPositionStr())
 diff --git a/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScenePanel.ets b/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScenePanel.ets
 index b06aec4..5e69dcd 100644
 --- a/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScenePanel.ets
@@ -566,3 +672,22 @@ index b06aec4..5e69dcd 100644
      this.presenter.onStart();
      this.sysSceneSession.setVisibility(true);
      this.sysSceneSession.setActive(true);
+diff --git a/product/pcbase/src/main/ets/SceneBoard/statusbar/SCBStatusBarWrapper.ets b/product/pcbase/src/main/ets/SceneBoard/statusbar/SCBStatusBarWrapper.ets
+index e9e007d..9f535bd 100644
+--- a/product/pcbase/src/main/ets/SceneBoard/statusbar/SCBStatusBarWrapper.ets
++++ b/product/pcbase/src/main/ets/SceneBoard/statusbar/SCBStatusBarWrapper.ets
+@@ -615,10 +615,10 @@ export struct SCBStatusBarWrapper {
+           hitTestMode: HitTestMode.Default,
+           borderRadius: WindowConstants.WINDOW_CORNER_RADIUS,
+           shadow: {
+-            radius: WindowConstants.PC_SECONDARY_WINDOW_SHADOW_RADIUS,
+-            color: WindowConstants.PC_SECONDARY_WINDOW_SHADOW_COLOR,
+-            offsetX: WindowConstants.SHADOW_OFFSET_X,
+-            offsetY: WindowConstants.PC_SECONDARY_WINDOW_SHADOW_OFFSET_Y
++            radius: 0,
++            color: '#00000000',
++            offsetX: 0,
++            offsetY: 0
+           },
+           sceneType: sceneSessionManager.SceneType.SYSTEM_WINDOW_SCENE,
+           enableActiveModeChange: enableActiveModeChange

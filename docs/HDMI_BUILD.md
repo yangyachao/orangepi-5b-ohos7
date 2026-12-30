@@ -14,8 +14,8 @@
 
 - **默认原生电脑模式 + 4K Retina 高分适配**：通过 `ohos.para` 注入 `const.window.support_window_pcmode_switch=true`、`persist.sceneboard.ispcmode=true`，通过 `ohos.para.dac` 授予 `persist.sceneboard.` 写权限（`root:root:0777`）以支持无崩溃模式切换重启（`persist.sceneboard.restart=1`），并在 `display_manager_config.xml` 中设置 `<dpi>320</dpi>`（在 3840×2560 显示器上以 `Density=2` / `1920×1280 vp` 渲染，字号、图标与任务栏比例清晰锐利）。
 - **原生 PC 桌面与任务栏**：左对齐列排桌面图标、底部通栏磨砂 PC SmartDock（应用中心 Launchpad、多任务视图、常驻与运行中应用圆点指示、右下角 PC 系统托盘含音量/Wi-Fi/电量/时间/通知与 PC 控制中心）。
-- **原生 PC 窗口标题栏、最大化/还原与实时重排缩放**：保留标准 `window_manager_config.xml`（不启用 `<freeMultiWindow>`，避免覆盖 `PC_WINDOW` 标题栏），每个窗口均具备原生华为 PC 标题栏（应用图标、标题及分屏/最大化/最小化/关闭按钮），支持拖动标题栏移动、`RESIZE_EACH_FRAME` 拖边拖角实时重新排版缩放（`Scale=1.0`）与最小化至 PC Dock 点击恢复；PC 模式下点击标题栏最大化进入贴合 Dock 上方的工作区最大化（保留常驻标题栏与 PC 任务栏，消除旧版全屏模式隐藏标题栏无法退出问题），再次点击还原恢复浮窗模式（`Mode 102`）及完整标题栏。
-- **PC 控制中心无线投屏与任务栏交互修复**：PC 控制中心补全 `SubPageLayout` 子面板挂载与关闭/销毁回调，并将 PC 模式无线投屏入口接入手机/平板同款投屏搜索与控制通道，支持打开搜索、关闭面板与反复重开（无白板问题）；修复 PC SmartDock 右键菜单「关闭窗口」/「关闭所有窗口」仅调用托盘退出而未关闭普通应用会话的问题。
+- **原生 PC 窗口标题栏、圆角裁切、最大化/还原与实时重排缩放**：保留标准 `window_manager_config.xml`（不启用 `<freeMultiWindow>`，避免覆盖 `PC_WINDOW` 标题栏），并为 HDMI 浮窗启用 `<cornerRadius><float>defaultCornerRadiusL</float></cornerRadius>`（`16 vp` 硬件圆角裁切，消除浮窗四角方框/黑角，最大化至 Dock 上方时自动切为直角无缝贴边）；每个窗口均具备原生华为 PC 标题栏，支持拖动标题栏移动、`RESIZE_EACH_FRAME` 拖边拖角实时重新排版缩放（`Scale=1.0`）、工作区最大化与一键还原保留标题栏，以及最小化至 PC Dock 点击恢复。
+- **PC 控制中心无线投屏、阴影防闪烁、滑块对齐与任务栏交互修复**：PC 控制中心补全 `SubPageLayout` 子面板挂载与关闭/销毁回调，并将 PC 模式无线投屏入口接入手机/平板同款投屏搜索与控制通道，支持打开搜索、关闭面板与反复重开（无白板问题）；移除 PC 二级弹窗系统窗口上在 UniRender 脏区重绘时闪烁的外扩 50vp 大阴影并改为圆角裁切 + `1px` 细描边；修正亮度/音量滑块图标垂直偏下与左右未对齐问题；修复 PC SmartDock 右键菜单「关闭窗口」/「关闭所有窗口」仅调用托盘退出而未关闭普通应用会话的问题。
 - **4K HDMI 高清开机动画**：新增 `prebuilt/graphic/bootpic_hdmi.zip`（`1440×1440`、`ZIP_STORED` 300 帧，4× 超采样标准同心圆圆角加载环与清晰桌面比例 Logo），仅在 `--hdmi` 合成与回读时替代原 800×800 `bootpic.zip`，不影响 LCD2。
 - **PC 版预装浏览器与计算器**：基于 OpenHarmony 7.0 源码原生 `browser/product/pc`（`patches/06_sceneboard/browser_hdmi_pc.patch`）与 `calculator/product/pc`（`patches/06_sceneboard/calculator_hdmi_pc.patch`）构建，仅在 `--hdmi` 链路替换 `/system/app/com.ohos.browser/Browser.hap`（`versionCode 10000002`）与 `/system/app/com.ohos.calculator/SCB-Calc_Demo.hap`（`versionCode 180000118`），保持原有 `moduleName`/`abilityName` 与签名指纹兼容，不影响 LCD2：
   - **PC 版浏览器**：桌面级沉浸式多标签栏（与系统右上角窗口四键齐平融合，无双标题栏）、桌面导航栏/地址栏/书签/下载/历史/设置与桌面版网页渲染。
@@ -49,7 +49,7 @@ python3 -B scripts/sceneboard/compose_lcd2.py "$HOME/ohos7" "$stage/system.img" 
 ```
 
 - 本轮签名 HAP 摘要：
-  - `SceneBoard.hap`：`d3c355cf3b0c1d9f5195878da9ef42a3f1c8cc0b57701afecef8590081db003b`
+  - `SceneBoard.hap`：`45654078cd7eab7b1577c1722751301cda64c9ec03a3bc7c1ed9fd65b91fa77a`
   - `Browser.hap`（PC 版）：`3021b7f21f1502ee88e7a1cf7ebb17e6d56b9aec73ae95c09fecf5d2b1aa1175`
   - `SCB-Calc_Demo.hap`（PC 版）：`32d24a564959bc179f7b98b3fcd4599004da49e83f4abd0b408da1b84331fb4e`
 - 离线 `system.img` 已通过 `e2fsck`、70 个 HAP 一致性（含 PC 版浏览器 `10000002` 与 PC 版计算器 `180000118`）及 `ohos.para` / `ohos.para.dac` / `display_manager_config.xml` / `window_manager_config.xml` / `bootpic_hdmi.zip` 全项回读校验，21 项本地与远端单测全部通过。

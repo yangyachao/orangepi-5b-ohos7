@@ -129,6 +129,10 @@ def assemble(root, target, fresh=None, *, hdmi=False):
                 decor = '<decor enable="true"></decor>'
                 require(xml.count(decor) == 1, 'unexpected classic decor configuration')
                 xml = xml.replace(decor, '<decor enable="true"><supportedMode>floating split pip fb</supportedMode></decor>')
+                if hdmi:
+                    float_cr = '<float>off</float>'
+                    require(xml.count(float_cr) == 1, 'unexpected floating cornerRadius configuration')
+                    xml = xml.replace(float_cr, '<float>defaultCornerRadiusL</float>', 1)
                 dest.write_text(xml.replace('<Configs>', '<Configs>\n    <rotationMode>screenRotation</rotationMode>'))
             elif name == 'SceneBoard.hap':
                 shutil.copyfile(source_hap.artifact(root, hdmi=hdmi), dest)
