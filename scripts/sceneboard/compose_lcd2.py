@@ -1,5 +1,6 @@
 """Assemble the LCD2 or HDMI SceneBoard image offline. Does not access any device."""
 from pathlib import Path
+import hdmi_pc_apps
 import source_hap
 import filecmp
 from check_registry import manifest
@@ -76,6 +77,8 @@ def assemble(root, target, fresh=None, *, hdmi=False):
         dirs = entries(app)
         current = {d + '/' + f for d in dirs for f in entries(app + d) if f.endswith('.hap')}
         modules = dict(sources(root))
+        if hdmi:
+            modules.update(hdmi_pc_apps.artifacts(root))
         remove = app_changes(current, set(modules))
         for rel in sorted(remove):
             commands.append('rm ' + app + rel)

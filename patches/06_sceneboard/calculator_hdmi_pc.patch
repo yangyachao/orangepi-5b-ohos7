@@ -1,0 +1,202 @@
+diff --git a/AppScope/app.json5 b/AppScope/app.json5
+index 73d84cf..0486b32 100644
+--- a/AppScope/app.json5
++++ b/AppScope/app.json5
+@@ -16,8 +16,8 @@
+   "app": {
+     "bundleName": "com.ohos.calculator",
+     "vendor": "example",
+-    "versionCode": 180000115,
+-    "versionName": "18.0.0.115",
++    "versionCode": 180000118,
++    "versionName": "18.0.0.118",
+     "icon": "$media:logo",
+     "label": "$string:app_name",
+     "debug": false
+diff --git a/build-profile.json5 b/build-profile.json5
+index df27d1d..becd274 100644
+--- a/build-profile.json5
++++ b/build-profile.json5
+@@ -4,17 +4,17 @@
+     "products": [
+       {
+         "name": "default",
+-        "compileSdkVersion": 23,
++        "compileSdkVersion": "26.0.0",
+         "compatibleSdkVersion": 23,
+-        "runtimeOS": "OpenHarmony",
+-        "signingConfig": "default"
++        "targetSdkVersion": 23,
++        "runtimeOS": "OpenHarmony"
+       }
+     ]
+   },
+   "modules": [
+     {
+       "name": "phone",
+-      "srcPath": "./product/phone",
++      "srcPath": "./product/pc",
+       "targets": [
+         {
+           "name": "default",
+@@ -31,18 +31,6 @@
+     {
+       "name": "calculation",
+       "srcPath": "./feature/calculation"
+-    },
+-    {
+-      "name": "pc",
+-      "srcPath": "./product/pc",
+-      "targets": [
+-        {
+-          "name": "default",
+-          "applyToProducts": [
+-            "default"
+-          ]
+-        }
+-      ]
+     }
+   ]
+-}
+\ No newline at end of file
++}
+diff --git a/hvigor/hvigor-config.json5 b/hvigor/hvigor-config.json5
+index 67384af..4b9c87e 100644
+--- a/hvigor/hvigor-config.json5
++++ b/hvigor/hvigor-config.json5
+@@ -1,4 +1,4 @@
+ {
+-  "modelVersion": "5.0.0",
++  "modelVersion": "6.1.0",
+   "dependencies": {}
+ }
+\ No newline at end of file
+diff --git a/oh-package.json5 b/oh-package.json5
+index 10ea6f0..2c01cb9 100644
+--- a/oh-package.json5
++++ b/oh-package.json5
+@@ -1,5 +1,5 @@
+ {
+-  "modelVersion": "5.0.0",
++  "modelVersion": "6.1.0",
+   "license": "ISC",
+   "devDependencies": {
+     "@ohos/hypium": "1.0.9"
+diff --git a/product/pc/src/main/ets/pages/main.ets b/product/pc/src/main/ets/pages/main.ets
+index 362bc11..00d6ef6 100644
+--- a/product/pc/src/main/ets/pages/main.ets
++++ b/product/pc/src/main/ets/pages/main.ets
+@@ -120,16 +120,33 @@ struct Main {
+   /**
+    * Change calculator mode and resize the window.
+    */
++  private syncWindowSize = () => {
++    if (!this.calculatorWindow) {
++      return;
++    }
++    const targetWidth: number = Math.round(vp2px(this.isScienceMode ? 708 : 362));
++    const targetHeight: number = Math.round(vp2px(772));
++    const applyResize = () => {
++      this.calculatorWindow?.resize(targetWidth, targetHeight).catch((err: BusinessError) => {
++        LogUtil.error(TAG, 'resize failed: ' + JSON.stringify(err));
++      });
++    };
++    this.calculatorWindow.setWindowLimits({
++      maxWidth: targetWidth,
++      maxHeight: targetHeight,
++      minWidth: targetWidth,
++      minHeight: targetHeight
++    }).then(() => {
++      applyResize();
++    }).catch((err: BusinessError) => {
++      LogUtil.error(TAG, 'setWindowLimits failed: ' + JSON.stringify(err));
++      applyResize();
++    });
++  };
++
+   private changeCalculatorMode = () => {
+     this.isScienceMode = !this.isScienceMode;
+-    this.calculatorWindow?.setWindowLimits(
+-      {
+-        maxWidth: this.isScienceMode ? SCIENCE_WIDTH : STANDARD_WIDTH,
+-        maxHeight: STANDARD_HEIGHT,
+-        minWidth: this.isScienceMode ? SCIENCE_WIDTH : STANDARD_WIDTH,
+-        minHeight: STANDARD_HEIGHT
+-      }
+-    );
++    this.syncWindowSize();
+   };
+ 
+   /**
+@@ -150,6 +167,7 @@ struct Main {
+       this.calculatorWindow = data;
+       let properties: window.WindowProperties = this.calculatorWindow.getWindowProperties();
+       this.windowRect = properties.windowRect;
++      this.syncWindowSize();
+       LogUtil.info(TAG, 'Succeeded in obtaining the top window.');
+     });
+   }
+@@ -322,7 +340,7 @@ struct Main {
+       .backgroundColor($r('app.color.color_main_bg'))
+       .onAreaChange((_, newValue: Area) => {
+         this.onUpdateUI(newValue);
+-        if (this.isScienceMode) {
++        if (this.showSciencePanel) {
+           this.calcSciencePanelSizeInfo(newValue);
+         } else {
+           this.calcPanelSizeInfo(newValue);
+@@ -347,7 +365,8 @@ struct Main {
+    * @param {area} area of digit panel
+    */
+   private onUpdateUI(area: Area): void {
+-    this.showSciencePanel = this.isScienceMode;
++    let contentWidth: number = area.width as number;
++    this.showSciencePanel = this.isScienceMode && contentWidth >= 520;
+     let contentHeight: number = area.height as number;
+     this.topAreaHeight = contentHeight * PC_HEIGHT_PERCENT;
+     this.bottomAreaHeight = contentHeight - this.topAreaHeight;
+diff --git a/product/pc/src/main/ets/workers/WorkerUtil.ets b/product/pc/src/main/ets/workers/WorkerUtil.ets
+index b39fe70..222503f 100644
+--- a/product/pc/src/main/ets/workers/WorkerUtil.ets
++++ b/product/pc/src/main/ets/workers/WorkerUtil.ets
+@@ -17,7 +17,7 @@ import worker, { ErrorEvent } from '@ohos.worker';
+ import { LogUtil } from '@hmos/common';
+ 
+ const TAG: string = 'WorkerUtil';
+-const workerInstance = new worker.ThreadWorker('pc/ets/workers/worker.ts');
++const workerInstance = new worker.ThreadWorker('phone/ets/workers/worker.ts');
+ LogUtil.info(TAG, 'Create worker instance.');
+ 
+ workerInstance.onerror = (err: ErrorEvent) => {
+diff --git a/product/pc/src/main/module.json5 b/product/pc/src/main/module.json5
+index 82ce679..7f02a81 100644
+--- a/product/pc/src/main/module.json5
++++ b/product/pc/src/main/module.json5
+@@ -1,12 +1,13 @@
+ {
+   "module": {
+-    "name": "pc",
++    "name": "phone",
+     "type": "entry",
+     "srcEntry": "./ets/Application/CalculatorAbilityStage.ets",
+     "description": "$string:pc_desc",
+     "mainElement": "com.ohos.calculator.CalculatorAbility",
+     "deviceTypes": [
+-      "default"
++      "default",
++      "tablet"
+     ],
+     "deliveryWithInstall": true,
+     "installationFree": false,
+@@ -48,9 +49,9 @@
+         ],
+         "minWindowWidth": 362,
+         "minWindowHeight": 772,
+-        "maxWindowWidth": 362,
++        "maxWindowWidth": 708,
+         "maxWindowHeight": 772,
+-        "supportWindowMode": ["floating"]
++        "supportWindowMode": ["floating", "fullscreen"]
+       }
+     ]
+   }

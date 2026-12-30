@@ -1,5 +1,6 @@
 """Offline verification of the actual SceneBoard system ext4 image. Never mounts or writes it."""
 import filecmp
+import hdmi_pc_apps
 import source_hap
 import xml.etree.ElementTree as ET
 from workspace import configs
@@ -144,7 +145,10 @@ def verify(root, image, *, composed=False, hdmi=False):
             require(filecmp.cmp(extract('app/LocationDialog/LocationDialog.hap'), out / LOCATION, shallow=False),
                     'Location dialog')
             require(filecmp.cmp(extract('app/VpnDialog/VpnDialog.hap'), out / VPN, shallow=False), 'VPN dialog')
-            for rel, src in dict(sources(root)).items():
+            expected_modules = dict(sources(root))
+            if hdmi:
+                expected_modules.update(hdmi_pc_apps.artifacts(root))
+            for rel, src in expected_modules.items():
                 if rel.startswith('SceneBoard/'):
                     continue
                 require(filecmp.cmp(extract('app/' + rel), src, shallow=False), rel)
@@ -175,7 +179,7 @@ def verify(root, image, *, composed=False, hdmi=False):
             for expected in (HDMI_PARAMS if hdmi else LCD2_PARAMS):
                 prefix = expected.split('=')[0] + '='
                 require([p for p in params if p.startswith(prefix)] == [expected], expected)
-            verify_image(extract)
+            verify_image(extract, hdmi=hdmi)
             check_window_config(extract('etc/window/resources/window_manager_config.xml').read_text(), hdmi=hdmi)
             require(filecmp.cmp(extract('lib64/librender_service.z.so'),
                                 out / 'graphic/graphic_2d/librender_service.z.so', shallow=False), 'GL capture')

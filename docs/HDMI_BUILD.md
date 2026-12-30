@@ -17,30 +17,42 @@
 - **原生 PC 窗口标题栏、最大化/还原与实时重排缩放**：保留标准 `window_manager_config.xml`（不启用 `<freeMultiWindow>`，避免覆盖 `PC_WINDOW` 标题栏），每个窗口均具备原生华为 PC 标题栏（应用图标、标题及分屏/最大化/最小化/关闭按钮），支持拖动标题栏移动、`RESIZE_EACH_FRAME` 拖边拖角实时重新排版缩放（`Scale=1.0`）与最小化至 PC Dock 点击恢复；PC 模式下点击标题栏最大化进入贴合 Dock 上方的工作区最大化（保留常驻标题栏与 PC 任务栏，消除旧版全屏模式隐藏标题栏无法退出问题），再次点击还原恢复浮窗模式（`Mode 102`）及完整标题栏。
 - **PC 控制中心无线投屏与任务栏交互修复**：PC 控制中心补全 `SubPageLayout` 子面板挂载与关闭/销毁回调，并将 PC 模式无线投屏入口接入手机/平板同款投屏搜索与控制通道，支持打开搜索、关闭面板与反复重开（无白板问题）；修复 PC SmartDock 右键菜单「关闭窗口」/「关闭所有窗口」仅调用托盘退出而未关闭普通应用会话的问题。
 - **4K HDMI 高清开机动画**：新增 `prebuilt/graphic/bootpic_hdmi.zip`（`1440×1440`、`ZIP_STORED` 300 帧，4× 超采样标准同心圆圆角加载环与清晰桌面比例 Logo），仅在 `--hdmi` 合成与回读时替代原 800×800 `bootpic.zip`，不影响 LCD2。
+- **PC 版预装浏览器与计算器**：基于 OpenHarmony 7.0 源码原生 `browser/product/pc`（`patches/06_sceneboard/browser_hdmi_pc.patch`）与 `calculator/product/pc`（`patches/06_sceneboard/calculator_hdmi_pc.patch`）构建，仅在 `--hdmi` 链路替换 `/system/app/com.ohos.browser/Browser.hap`（`versionCode 10000002`）与 `/system/app/com.ohos.calculator/SCB-Calc_Demo.hap`（`versionCode 180000118`），保持原有 `moduleName`/`abilityName` 与签名指纹兼容，不影响 LCD2：
+  - **PC 版浏览器**：桌面级沉浸式多标签栏（与系统右上角窗口四键齐平融合，无双标题栏）、桌面导航栏/地址栏/书签/下载/历史/设置与桌面版网页渲染。
+  - **PC 版计算器**：标准计算器（`362×772 vp`）与科学计算器（`708×772 vp`）通过右上角菜单平滑切换并同步 `setWindowLimits` + `resize`，修正了重启后窗口宽度与持久化 `scienceFlag` 不同步及 `phone` 模块 Worker 路径问题。
 - **双模式无损兼容**：`product/pad` 主模块保留模块名 `phone_sceneboard` 与 `PluginWorker` 路径，可直接替换或全量打包，不影响 LCD2 产物和配置；切换回平板模式后自动恢复 8 列平板桌面、平板悬浮 Dock 与平板控制中心，并持久化到下一次冷启动。
 
-在 Mac 上按 LCD2 构建文档准备环境，指定编译机别名和全新目录。脚本依次应用通用补丁与 `patches/06_sceneboard/hdmi_pc.patch`。
+在 Mac 上按 LCD2 构建文档准备环境，指定编译机别名和全新目录。脚本依次应用通用补丁与 `patches/06_sceneboard/hdmi_pc.patch`，另可通过 `hdmi-pc-apps-mac.sh` 编译 PC 版浏览器与计算器。
 
 ```bash
 BUILD_HOST=ohos-builder bash scripts/hap-build/sceneboard-mac.sh /tmp/hdmi-pc --hdmi-pc
 scp /tmp/hdmi-pc/SceneBoard-unsigned.hap ohos-builder:hdmi-pc-unsigned.hap
+
+BUILD_HOST=ohos-builder bash scripts/hap-build/hdmi-pc-apps-mac.sh /tmp/hdmi-pc-apps
+scp /tmp/hdmi-pc-apps/Browser-unsigned.hap /tmp/hdmi-pc-apps/SCB-Calc_Demo-unsigned.hap ohos-builder:
 ```
 
-在 Linux 编译机的本分支仓库根目录执行以下命令。`source_hap.py --hdmi` 校验 `product/pad` 双模式扩展能力与权限增量并重签，同步摘要到 `scripts/sceneboard/hdmi_hap.sha256` 后合成并回读 HDMI 离线 `system.img`，保留 LCD2 独立产物与摘要。
+在 Linux 编译机的本分支仓库根目录执行以下命令。`source_hap.py --hdmi` 与 `hdmi_pc_apps.py` 校验元数据并以原应用签名链重签，同步摘要到 `scripts/sceneboard/hdmi_hap.sha256` 与 `scripts/sceneboard/hdmi_pc_apps.sha256` 后合成并回读 HDMI 离线 `system.img`，保留 LCD2 独立产物与摘要。
 
 ```bash
 set -e
 stage=$(mktemp -d)
 out="$HOME/ohos7/out/orangepi_5b/hdmi-sceneboard"
-python3 -B scripts/sceneboard/source_hap.py "$HOME/ohos7" "$HOME/hdmi-pc-unsigned.hap" "$stage/SceneBoard.hap" --hdmi
 mkdir -p "$out"
-install -m 0644 "$stage/SceneBoard.hap" "$out/SceneBoard.hap"
+python3 -B scripts/sceneboard/source_hap.py "$HOME/ohos7" "$HOME/hdmi-pc-unsigned.hap" "$stage/SceneBoard.hap" --hdmi
+python3 -B scripts/sceneboard/hdmi_pc_apps.py "$HOME/ohos7" browser "$HOME/Browser-unsigned.hap" "$stage/Browser.hap"
+python3 -B scripts/sceneboard/hdmi_pc_apps.py "$HOME/ohos7" calculator "$HOME/SCB-Calc_Demo-unsigned.hap" "$stage/SCB-Calc_Demo.hap"
+install -m 0644 "$stage/SceneBoard.hap" "$stage/Browser.hap" "$stage/SCB-Calc_Demo.hap" "$out/"
 (cd "$out" && sha256sum SceneBoard.hap) > scripts/sceneboard/hdmi_hap.sha256
+(cd "$out" && sha256sum Browser.hap SCB-Calc_Demo.hap) > scripts/sceneboard/hdmi_pc_apps.sha256
 python3 -B scripts/sceneboard/compose_lcd2.py "$HOME/ohos7" "$stage/system.img" --hdmi
 ```
 
-- 本轮签名 HAP 的 SHA-256 为 `d3c355cf3b0c1d9f5195878da9ef42a3f1c8cc0b57701afecef8590081db003b`。
-- 离线 `system.img` 已通过 `e2fsck`、70 个 HAP 一致性及 `ohos.para` / `ohos.para.dac` / `display_manager_config.xml` / `window_manager_config.xml` / `bootpic_hdmi.zip` 全项回读校验，17 项本地与远端单测全部通过。
+- 本轮签名 HAP 摘要：
+  - `SceneBoard.hap`：`d3c355cf3b0c1d9f5195878da9ef42a3f1c8cc0b57701afecef8590081db003b`
+  - `Browser.hap`（PC 版）：`3021b7f21f1502ee88e7a1cf7ebb17e6d56b9aec73ae95c09fecf5d2b1aa1175`
+  - `SCB-Calc_Demo.hap`（PC 版）：`32d24a564959bc179f7b98b3fcd4599004da49e83f4abd0b408da1b84331fb4e`
+- 离线 `system.img` 已通过 `e2fsck`、70 个 HAP 一致性（含 PC 版浏览器 `10000002` 与 PC 版计算器 `180000118`）及 `ohos.para` / `ohos.para.dac` / `display_manager_config.xml` / `window_manager_config.xml` / `bootpic_hdmi.zip` 全项回读校验，21 项本地与远端单测全部通过。
 - 实机已采用备份原文件后原子替换主 HAP、4 份系统配置及 `/system/etc/graphic/bootpic.zip` 并重启（根分区恢复 `ro`）的方式完成全项验证：4K Retina（`3840×2560`、`Density=2`、`50 Hz`）原生华为 PC 桌面、PC 控制中心（顶栏 `Wi-Fi` + `蓝牙` + 媒体卡片 + 亮度/音量 + `电脑模式`/`无线投屏` 等 10 项开关）、无线投屏面板打开/搜索/关闭/重开无白板、多应用 PC 标题栏与 `RESIZE_EACH_FRAME` 实时重排、标题栏最大化至 Dock 上方并一键还原保留标题栏、PC 任务栏右键「关闭窗口」、深色模式/截屏/音量/应用中心/多任务视图、一键切换平板模式及平板冷启动、再一键切回华为电脑模式全部实机截屏通过，全程零新增崩溃，Wi-Fi 与用户应用完整保留。外接 HDMI 显示器亮度由显示器 OSD 调节；单键 `F11` 全局快捷键暂未触发（若需沉浸全屏快捷键后续可改用组合键）。回退需恢复备份的原 HAP、4 份系统配置与原 `bootpic.zip` 并重启。尚未全量刷写此实验版完整 `update.img`。
 
 ## 历史候选包（未含焦点组修复）

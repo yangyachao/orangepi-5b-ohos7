@@ -1,0 +1,212 @@
+diff --git a/AppScope/app.json5 b/AppScope/app.json5
+index c2b6ba0..8dc0d2c 100644
+--- a/AppScope/app.json5
++++ b/AppScope/app.json5
+@@ -2,8 +2,8 @@
+   "app": {
+     "bundleName": "com.ohos.browser",
+     "vendor": "example",
+-    "versionCode": 10000001,
+-    "versionName": "1.0.0",
++    "versionCode": 10000002,
++    "versionName": "1.0.1",
+     "icon": "$media:layered_image",
+     "label": "$string:app_name",
+     "configuration": "$profile:configuration",
+diff --git a/build-profile.json5 b/build-profile.json5
+index b44cd70..c6dbc52 100644
+--- a/build-profile.json5
++++ b/build-profile.json5
+@@ -1,31 +1,9 @@
+ {
+   "app": {
+-    "signingConfigs": [
+-      {
+-        "name": "default",
+-        "material": {
+-          "certpath": "./signature/OpenHarmony.cer",
+-          "keyAlias": "OpenHarmony Application Release",
+-          "keyPassword": "0000001696A73317A4CE1FF8B3C82962CCD3AB504ED8C0E13827FE36A555D1615D76E6580E8C",
+-          "profile": "./signature/browser.p7b",
+-          "signAlg": "SHA256withECDSA",
+-          "storeFile": "./signature/OpenHarmony.p12",
+-          "storePassword": "00000016EB4B28C8846EADCAB313D44703AEDEDCFE4DE73B5A91AFFE4402E67324F7AEC5896A"
+-        }
+-      }
+-    ],
++    "signingConfigs": [],
+     "products": [
+       {
+         "name": "default",
+-        "signingConfig": "default",
+-        "compileSdkVersion": "26.0.0",
+-        "compatibleSdkVersion": 23,
+-        "targetSdkVersion": 23,
+-        "runtimeOS": "OpenHarmony"
+-      },
+-      {
+-        "name": "pc",
+-        "signingConfig": "default",
+         "compileSdkVersion": "26.0.0",
+         "compatibleSdkVersion": 23,
+         "targetSdkVersion": 23,
+@@ -34,7 +12,7 @@
+     ],
+     "buildModeSet": [
+       {
+-        "name": "debug",
++        "name": "debug"
+       },
+       {
+         "name": "release"
+@@ -42,66 +20,14 @@
+     ]
+   },
+   "modules": [
+-    {
+-      "name": "common",
+-      "srcPath": "./common"
+-    },
+-    {
+-      "name": "browser_core",
+-      "srcPath": "./feature/browser_core"
+-    },
+-    {
+-      "name": "commons",
+-      "srcPath": "./feature/commons"
+-    },
+-    {
+-      "name": "home",
+-      "srcPath": "./feature/home"
+-    },
+-    {
+-      "name": "tab",
+-      "srcPath": "./feature/tab"
+-    },
+-    {
+-      "name": "web",
+-      "srcPath": "./feature/web"
+-    },
+-    {
+-      "name": "bookmark",
+-      "srcPath": "./feature/bookmark"
+-    },
+-    {
+-      "name": "download",
+-      "srcPath": "./feature/download"
+-    },
+-    {
+-      "name": "settings",
+-      "srcPath": "./feature/settings"
+-    },
+-    {
+-      "name": "security",
+-      "srcPath": "./feature/security"
+-    },
+     {
+       "name": "entry",
+-      "srcPath": "./product/entry",
+-      "targets": [
+-        {
+-          "name": "default",
+-          "applyToProducts": [
+-            "default"
+-          ]
+-        }
+-      ]
+-    },
+-    {
+-      "name": "pc",
+       "srcPath": "./product/pc",
+       "targets": [
+         {
+           "name": "default",
+           "applyToProducts": [
+-            "pc"
++            "default"
+           ]
+         }
+       ]
+diff --git a/oh-package.json5 b/oh-package.json5
+index 82d8845..76076e9 100644
+--- a/oh-package.json5
++++ b/oh-package.json5
+@@ -2,7 +2,7 @@
+   "modelVersion": "6.1.0",
+   "description": "Please describe the basic information.",
+   "dependencies": {
+-    "harmonyos_sdk_for_openharmony": "file:lib/harmonyos_sdk_for_openharmony.har"
++
+   },
+   "devDependencies": {
+     "@ohos/hypium": "1.0.25",
+diff --git a/product/pc/src/main/module.json5 b/product/pc/src/main/module.json5
+index 743fbd8..f769ffe 100644
+--- a/product/pc/src/main/module.json5
++++ b/product/pc/src/main/module.json5
+@@ -1,9 +1,9 @@
+ {
+   "module": {
+-    "name": "pc",
++    "name": "entry",
+     "type": "entry",
+     "description": "$string:module_desc",
+-    "mainElement": "EntryAbility",
++    "mainElement": "MainAbility",
+     "deviceTypes": [
+       "default",
+       "tablet"
+@@ -26,7 +26,7 @@
+         "reason": "$string:location_permission_reason",
+         "usedScene": {
+           "abilities": [
+-            "EntryAbility"
++            "MainAbility"
+           ],
+           "when": "inuse"
+         }
+@@ -36,7 +36,7 @@
+         "reason": "$string:permission_write_media_reason",
+         "usedScene": {
+           "abilities": [
+-            "EntryAbility"
++            "MainAbility"
+           ],
+           "when": "inuse"
+         }
+@@ -46,7 +46,7 @@
+         "reason": "$string:camera_permission_reason",
+         "usedScene": {
+           "abilities": [
+-            "EntryAbility"
++            "MainAbility"
+           ],
+           "when": "inuse"
+         }
+@@ -56,7 +56,7 @@
+         "reason": "$string:microphone_permission_reason",
+         "usedScene": {
+           "abilities": [
+-            "EntryAbility"
++            "MainAbility"
+           ],
+           "when": "inuse"
+         }
+@@ -66,7 +66,7 @@
+         "reason": "$string:permission_read_pasteboard_reason",
+         "usedScene": {
+           "abilities": [
+-            "EntryAbility"
++            "MainAbility"
+           ],
+           "when": "inuse"
+         }
+@@ -74,7 +74,7 @@
+     ],
+     "abilities": [
+       {
+-        "name": "EntryAbility",
++        "name": "MainAbility",
+         "srcEntry": "./ets/entryability/EntryAbility.ets",
+         "description": "$string:EntryAbility_desc",
+         "icon": "$media:layered_image",

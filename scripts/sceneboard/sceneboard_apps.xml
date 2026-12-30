@@ -21,6 +21,11 @@
            remote="gitcode"
            revision="8eaf083566f33e1226d70a313940a0b53289198d"/>
   <project groups="default,ohos:standard,ohos:system"
+           name="applications_calculator"
+           path="applications/standard/calculator"
+           remote="gitcode"
+           revision="e9d89020de9bcebc7b25217933f0af7bb40d2b09"/>
+  <project groups="default,ohos:standard,ohos:system"
            name="applications_players"
            path="applications/standard/players"
            remote="gitcode"

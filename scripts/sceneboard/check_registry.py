@@ -35,19 +35,22 @@ def verify(data, manifest):
     return failures
 
 
-def manifest():
+def manifest(*, hdmi=False):
     rows = [s.split() for s in Path(__file__).with_name('installed_lcd2.txt').read_text().splitlines()]
     if len(rows) != 70 or len({r[0] for r in rows}) != 64 or len({r[2] for r in rows}) != len(rows):
         raise ValueError('Unexpected LCD2 registry manifest')
+    if hdmi:
+        from hdmi_pc_apps import VERSION_OVERRIDES
+        rows = [[b, VERSION_OVERRIDES.get(b, v), p, c] for b, v, p, c in rows]
     for bundle, version, path, cert in rows:
         if not re.fullmatch(r'/system/app/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+[.]hap', path) or '..' in path:
             raise ValueError('Unexpected HAP path: ' + path)
     return rows
 
 
-def verify_image(extract):
+def verify_image(extract, *, hdmi=False):
     """Check packaged identity before flash. Active registration still needs HDC."""
-    rows = manifest()
+    rows = manifest(hdmi=hdmi)
     for bundle, version, path, _ in rows:
         with zipfile.ZipFile(extract(path.removeprefix('/system/'))) as hap:
             if 'module.json' in hap.namelist():
