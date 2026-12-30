@@ -1,5 +1,11 @@
 # Orange Pi 5B · HDMI SceneBoard 离线构建与验证
 
+## HDMI PC 窗口统一尺寸回归与移除 HiSmartPerf
+
+2026-12-30，原板 .48 HDMI，3840×2560 50 Hz，保留用户数据。之前时钟、短信、播放器等偶发最大化后不能还原。原生窗口客户端发送最大化事件后又写入全屏模式 1，和 SceneBoard 工作区浮窗模式 102 冲突。仅修改 MaximizeEvent 后时钟仍失败。第二版 pc_maximize.patch 将电脑模式主窗口无参数 Maximize 也转入 MaximizeFloating，显式沉浸式请求使用原重载。通过 scripts/setup.sh 的 SceneBoard 路径应用后，重新编译 window/window_manager/libwm.z.so 再合成 HDMI 镜像。
+
+HDMI 合成时移除 HiSmartPerf，并从编译目录取新版 `libwm.z.so`。回读核对 69 个 HAP 和窗口库内容。LCD2 保留原有 70 个 HAP。以下历史包数量沿用发布时记录。
+
 ## .48 HDMI 预发布包
 
 [下载完整镜像与 SHA256SUMS](https://github.com/yangyachao/orangepi-5b-ohos7/releases/tag/v7.0.0.38-opi5b-hdmi-scb-20261229.48)。本包仅适用于 HDMI0，刷写会清空 userdata。开发测试签名，SELinux 为 Permissive。解压前核对压缩包摘要，解压后在目标目录执行 `sha256sum -c UPDATE.SHA256`。
@@ -90,7 +96,7 @@ bash scripts/hdmi/verify.sh "$dest"
 ## 验收范围
 
 1. 复用同一内核 Image，在临时目录内恢复 HDMI0 路由、PHY 和音频，重新编译设备树。校验 boot_linux 与 resource 中的设备树及横屏 Logo，检查 extlinux 的内核文件。
-2. 从产品构建结果合成 system 和 vendor。系统物理旋转偏移为 0，使用横向扫描和横屏开机动画。主声卡为 rockchiphdmi0。独立回读 70 个 HAP、79 份 ALSA 配置及 Wi-Fi 模块。
+2. 从产品构建结果合成 system 和 vendor。系统物理旋转偏移为 0，使用横向扫描和横屏开机动画。主声卡为 rockchiphdmi0。独立回读 69 个 HAP、79 份 ALSA 配置及 Wi-Fi 模块。
 3. Rockchip 工具反解完整包，逐一比对 13 个输入文件和外层引导文件。独立复验脚本检查 14 项摘要、三个文件系统、设备树节点、音频配置、系统版本及模块。将 HDMI 和 LCD2 的镜像交叉交给另一种配置验证，均因版本不匹配被拒绝。
 
 ## HDMI .48 全量刷机与实机测试

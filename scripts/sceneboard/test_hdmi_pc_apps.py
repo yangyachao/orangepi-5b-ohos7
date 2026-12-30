@@ -59,6 +59,18 @@ class HdmiPcAppsTest(unittest.TestCase):
             found = artifacts(self.root)
             self.assertEqual(set(found), {spec['rel'] for spec in APPS.values()})
 
+    def test_smartperf_only_removed_from_hdmi(self):
+        from compose_lcd2 import app_changes
+        from workspace import defaults
+        current = {p.removeprefix('/system/app/') for _, _, p, _ in manifest()}
+        self.assertEqual(app_changes(current, set(), hdmi=True), {'com.ohos.gameperceptio/SmartPerf.hap'})
+        self.assertFalse(app_changes(current, set()))
+        for hdmi in [False, True]:
+            items = defaults(hdmi=hdmi)['hw_launcher_default_workspace.json']['layoutInfo']
+            bundles = {b for b, _, _, _ in manifest(hdmi=hdmi)}
+            self.assertEqual('com.ohos.smartperf' in bundles, not hdmi)
+            self.assertEqual(any(i['bundleName'] == 'com.ohos.smartperf' for i in items), not hdmi)
+
     def test_manifest_keeps_lcd2_unchanged_and_overrides_hdmi(self):
         lcd2 = {b: v for b, v, _, _ in manifest(hdmi=False)}
         hdmi = {b: v for b, v, _, _ in manifest(hdmi=True)}

@@ -38,10 +38,13 @@ def check(data, previous=None):
         if count > 1:
             errors.append(f'Overlap {cell}')
     hidden = {'com.ohos.locationdialog', 'com.ohos.bluetooth', 'com.ohos.screenrecorder'}
+    hdmi = '-hdmi-' in data['version']
+    if hdmi:
+        hidden.add('com.ohos.smartperf')
     for row in rows:
         if row[0] in hidden:
             errors.append(f'Unexpected standalone dialog {row[0]}')
-    expected = defaults()['hw_launcher_default_workspace.json']['layoutInfo']
+    expected = defaults(hdmi=hdmi)['hw_launcher_default_workspace.json']['layoutInfo']
     for item in expected:
         key = [item[k] for k in ('bundleName', 'moduleName', 'abilityName')]
         matches = [r for r in rows if r[:3] == key and r[7] == 0]

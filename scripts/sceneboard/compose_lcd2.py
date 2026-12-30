@@ -19,11 +19,13 @@ def extract(img, path, dest):
     require(dest.is_file() and dest.stat().st_size > 0, path)
 
 
-def app_changes(current, supplied):
-    expected = {path.removeprefix('/system/app/') for _, _, path, _ in manifest()}
+def app_changes(current, supplied, *, hdmi=False):
+    expected = {path.removeprefix('/system/app/') for _, _, path, _ in manifest(hdmi=hdmi)}
     obsolete = LEGACY | {'com.example.distributedcalc', 'ohos.samples.clock',
                          'com.ohos.distributedmusicplayer', 'com.wifiservice.portallogin'}
     replaced = {p.replace('/SCB-', '/') for p in supplied}
+    if hdmi:
+        replaced.add('com.ohos.gameperceptio/SmartPerf.hap')
     unexpected = {p for p in current - expected - replaced if p.split('/')[0] not in obsolete}
     require(not unexpected, f'unexpected preinstalled modules: {unexpected}')
     require((current & expected) | supplied == expected, 'incomplete LCD2 app set')
@@ -61,7 +63,7 @@ def assemble(root, target, fresh=None, *, hdmi=False):
             shutil.copyfile(src, work / src.name)
             commands += [f'write {src.name} /system/{path}', f'set_inode_field /system/{path} mode 0100644']
         commands += ['mkdir /system/etc/desktop', 'set_inode_field /system/etc/desktop mode 040755']
-        for name, content in configs().items():
+        for name, content in configs(hdmi=hdmi).items():
             (work / name).parent.mkdir(exist_ok=True)
             path = '/system/etc/' + name
             (work / name).write_text(content)
@@ -79,7 +81,7 @@ def assemble(root, target, fresh=None, *, hdmi=False):
         modules = dict(sources(root))
         if hdmi:
             modules.update(hdmi_pc_apps.artifacts(root))
-        remove = app_changes(current, set(modules))
+        remove = app_changes(current, set(modules), hdmi=hdmi)
         for rel in sorted(remove):
             commands.append('rm ' + app + rel)
         wanted = {p.split('/')[0] for p in ((current - remove) | set(modules))}
@@ -112,6 +114,8 @@ def assemble(root, target, fresh=None, *, hdmi=False):
             'libscreen_session_manager.z.so': 'window/window_manager',
             'libscreen_session_manager_client.z.so': 'window/window_manager',
         }
+        if hdmi:
+            rebuilt['libwm.z.so'] = 'window/window_manager'
         for path in files:
             name = Path(path).name
             dest = work / name

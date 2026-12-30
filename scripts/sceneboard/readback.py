@@ -110,6 +110,8 @@ def verify(root, image, *, composed=False, hdmi=False):
             folder, _, name = lib.rpartition('/')
             path = str(Path('lib64') / folder / ('lib' + name + '.z.so'))
             expected_file = out / 'packages/phone/system' / path
+            if composed and hdmi and lib == 'wm':
+                expected_file = out / 'window/window_manager' / Path(path).name
             if composed and lib in ('platformsdk/scene_session_manager',
                                     'platformsdk/screen_session_manager',
                                     'platformsdk/screen_session_manager_client'):
@@ -128,7 +130,7 @@ def verify(root, image, *, composed=False, hdmi=False):
                 'lib64/libwifi_manager_service.z.so': out / 'communication/wifi/libwifi_manager_service.z.so',
             }.items():
                 require(filecmp.cmp(extract(path), src, shallow=False), path)
-            for name, content in configs().items():
+            for name, content in configs(hdmi=hdmi).items():
                 require(extract('etc/' + name).read_text() == content, name)
             require(filecmp.cmp(extract('bin/write_updater'), out / 'updater/updater/write_updater',
                                 shallow=False), 'write_updater')
@@ -161,6 +163,8 @@ def verify(root, image, *, composed=False, hdmi=False):
             require(not (seeded & {'device_provisioned', 'user_setup_complete'}),
                     'SettingsData pre-seeds setup completion flags')
             appdirs = subprocess.check_output(['debugfs', '-R', 'ls -p /system/app', image], text=True)
+            if hdmi:
+                require('/com.ohos.gameperceptio/' not in appdirs, 'unexpected SmartPerf preload')
             for name in LEGACY:
                 require('/' + name + '/' not in appdirs, 'legacy shell: ' + name)
             require(filecmp.cmp(extract('lib64/platformsdk/librender_service_base.z.so'),

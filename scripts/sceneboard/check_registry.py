@@ -41,7 +41,7 @@ def manifest(*, hdmi=False):
         raise ValueError('Unexpected LCD2 registry manifest')
     if hdmi:
         from hdmi_pc_apps import VERSION_OVERRIDES
-        rows = [[b, VERSION_OVERRIDES.get(b, v), p, c] for b, v, p, c in rows]
+        rows = [[b, VERSION_OVERRIDES.get(b, v), p, c] for b, v, p, c in rows if b != "com.ohos.smartperf"]
     for bundle, version, path, cert in rows:
         if not re.fullmatch(r'/system/app/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+[.]hap', path) or '..' in path:
             raise ValueError('Unexpected HAP path: ' + path)
@@ -65,7 +65,7 @@ def verify_image(extract, *, hdmi=False):
 
 
 if __name__ == '__main__':
-    rows = manifest()
+    rows = manifest(hdmi="--hdmi" in sys.argv[2:])
     names = {r[0] for r in rows}
     errors = verify(inspect(sys.argv[1], names), rows)
     for path, failed in errors:

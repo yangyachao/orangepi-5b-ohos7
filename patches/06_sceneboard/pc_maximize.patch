@@ -1,0 +1,40 @@
+diff --git a/wm/src/window_scene_session_impl.cpp b/wm/src/window_scene_session_impl.cpp
+index 7981f29c1e..acff526441 100644
+--- a/wm/src/window_scene_session_impl.cpp
++++ b/wm/src/window_scene_session_impl.cpp
+@@ -4434,6 +4434,11 @@ WMError WindowSceneSessionImpl::Maximize()
+         TLOGE(WmsLogTag::WMS_LAYOUT_PC, "session is invalid");
+         return WMError::WM_ERROR_INVALID_WINDOW;
+     }
++    // The default PC title action must not enter SetLayoutFullScreen().
++    // Explicit immersive presentations use the other Maximize overloads.
++    if (WindowHelper::IsMainWindow(GetType()) && system::GetBoolParameter("persist.sceneboard.ispcmode", false)) {
++        return MaximizeFloating();
++    }
+     if (WindowHelper::IsMainWindow(GetType()) || IsSubWindowMaximizeSupported()) {
+         UpdateIsShowDecorInFreeMultiWindow(true);
+         isMaximizeInvoked_ = !enableImmersiveMode_;
+@@ -4628,7 +4633,8 @@ WMError WindowSceneSessionImpl::MaximizeFloating()
+         TLOGW(WmsLogTag::WMS_COMPAT, "diable fullScreen in compatibleMode window ,id:%{public}d", GetPersistentId());
+         return WMError::WM_ERROR_INVALID_WINDOW;
+     }
+-    if (property_->GetMobileAppInPadLayoutFullScreen()) {
++    if (property_->GetMobileAppInPadLayoutFullScreen() &&
++        !system::GetBoolParameter("persist.sceneboard.ispcmode", false)) {
+         SystemBarProperty statusProperty = GetSystemBarPropertyByType(WindowType::WINDOW_TYPE_STATUS_BAR);
+         SystemBarProperty navigationIndicatorPorperty =
+             GetSystemBarPropertyByType(WindowType::WINDOW_TYPE_NAVIGATION_INDICATOR);
+@@ -4651,8 +4657,11 @@ void WindowSceneSessionImpl::MaximizeEvent(const sptr<ISession> &hostSession)
+         TLOGE(WmsLogTag::WMS_LAYOUT_PC, "hostSession is nullptr");
+         return;
+     }
+-    if (GetGlobalMaximizeMode() != MaximizeMode::MODE_AVOID_SYSTEM_BAR) {
+-        const bool isPcMode = system::GetBoolParameter("persist.sceneboard.ispcmode", false);
++    // PC title buttons maximize to the work area. Do not overwrite SceneBoard's
++    // floating mode with FULLSCREEN after dispatching the asynchronous event.
++    const bool isPcMode = system::GetBoolParameter("persist.sceneboard.ispcmode", false);
++    const bool pcMainWindow = isPcMode && WindowHelper::IsMainWindow(GetType());
++    if (!pcMainWindow && GetGlobalMaximizeMode() != MaximizeMode::MODE_AVOID_SYSTEM_BAR) {
+         if (IsFreeMultiWindowMode() && !isPcMode && !windowSystemConfig_.IsPcWindow() &&
+             !property_->GetIsPcAppInPad() && WindowHelper::IsMainWindow(GetType())) {
+             UpdateIsShowDecorInFreeMultiWindow(false);

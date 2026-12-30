@@ -28,11 +28,12 @@ DESKTOP = [
 ]
 
 
-def defaults():
+def defaults(*, hdmi=False):
     registered = {line.split()[0] for line in Path(__file__).with_name('installed_lcd2.txt').read_text().splitlines()}
     items = []
     columns, rows = 8, 4
-    for dock, apps in [(True, DOCK), (False, DESKTOP)]:
+    desktop = [item for item in DESKTOP if not hdmi or item[0] != 'smartperf']
+    for dock, apps in [(True, DOCK), (False, desktop)]:
         for i, (app, module, ability) in enumerate(apps):
             bundle = 'com.ohos.' + app
             if bundle not in registered:
@@ -44,7 +45,7 @@ def defaults():
             else:
                 item.update(area=[1, 1], page=0, row=i // columns, column=i % columns)
             items.append(item)
-    if len(set(DOCK + DESKTOP)) != len(items):
+    if len(set(DOCK + desktop)) != len(items):
         raise ValueError('duplicate launcher entry')
     return {
         # LCD2 runs landscape PadLayoutRulesController directly (defaultScreenOrientation != 0).
@@ -59,5 +60,5 @@ def defaults():
     }
 
 
-def configs():
-    return {name: json.dumps(data, indent=2) + '\n' for name, data in defaults().items()}
+def configs(*, hdmi=False):
+    return {name: json.dumps(data, indent=2) + '\n' for name, data in defaults(hdmi=hdmi).items()}
