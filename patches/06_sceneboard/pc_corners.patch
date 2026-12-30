@@ -1,0 +1,33 @@
+diff --git a/frameworks/core/components_ng/pattern/container_modal/container_modal_pattern.cpp b/frameworks/core/components_ng/pattern/container_modal/container_modal_pattern.cpp
+index 1daeaccc91f..d33204d50d7 100644
+--- a/frameworks/core/components_ng/pattern/container_modal/container_modal_pattern.cpp
++++ b/frameworks/core/components_ng/pattern/container_modal/container_modal_pattern.cpp
+@@ -16,6 +16,7 @@
+ #include "core/components_ng/pattern/container_modal/container_modal_pattern.h"
+ 
+ #include "base/subwindow/subwindow_manager.h"
++#include "base/utils/system_properties.h"
+ #include "core/common/container.h"
+ #include "core/components_ng/pattern/container_modal/container_modal_theme.h"
+ #include "core/components_ng/pattern/container_modal/container_modal_toolbar.h"
+@@ -87,7 +88,8 @@ void ContainerModalPattern::ShowTitle(bool isShow, bool hasDeco, bool needUpdate
+     renderContext->SetClipToBounds(true);
+     renderContext->UpdateBackgroundColor(GetContainerColor(isFocus_));
+     BorderRadiusProperty borderRadius;
+-    borderRadius.SetRadius(isShow ? CONTAINER_OUTER_RADIUS : 0.0_vp);
++    // SceneBoard clips PC windows. A second rounded clip exposes stale pixels when maximized.
++    borderRadius.SetRadius(isShow && !SystemProperties::IsPCMode() ? CONTAINER_OUTER_RADIUS : 0.0_vp);
+     renderContext->UpdateBorderRadius(borderRadius);
+     BorderColorProperty borderColor;
+     borderColor.SetColor(isShow ? CONTAINER_BORDER_COLOR : Color::TRANSPARENT);
+@@ -1099,6 +1101,10 @@ void ContainerModalPattern::CallSetContainerWindow(bool considerFloatingWindow)
+     } else {
+         borderRadius = isTitleShow_ ? CONTAINER_OUTER_RADIUS : 0.0_vp;
+     }
++    // Keep the RS inner opaque region consistent with the actual content clip.
++    if (SystemProperties::IsPCMode()) {
++        borderRadius = 0.0_vp;
++    }
+     auto borderRadiusValue = borderRadius.ConvertToPx();
+ 
+     auto expectRect = RRect::MakeRect(curWindowRect);

@@ -1,5 +1,21 @@
 # Orange Pi 5B · HDMI SceneBoard 离线构建与验证
 
+## HDMI PC 窗口黑角与还原后拖动偏移修复
+
+2026-12-31，原 Orange Pi 5B，.48 HDMI 电脑模式，3840×2560、50 Hz。备份后仅替换 SceneBoard 主 HAP 和 ArkUI 兼容库，两轮重启均保留用户数据，未重新刷写整包。第二轮启动后核对系统分区只读、文件摘要和 PC 模式。
+
+- 首轮只检查最大化标记仍出现外圆角 0、内圆角 32。最终由 SceneBoard 负责 PC 窗口圆角，ArkUI 的标题栏容器与传给 RenderService 的内部区域均取消二次圆角。正常浮窗外半径 32、内半径 0，最大化两者均为 0。此处数字为实测像素。
+- HDMI PC 工作区最大化与同 DPI 普通浮窗还原直接更新矩形，取消这条路径的过渡动画。恢复时重置缩放、平移和重力，避免后续鼠标拖动叠加旧动画位移。快捷键还原时在原有状态同步回调中复核圆角，保留分屏和跨 DPI 的还原路径。未回归跨显示器切换和 LCD2。
+- 在凯泉智慧云平台和无动画对照页分别采样 125、204 帧。每一页四个角的各自采样值均保持不变。对照页同一段 4 秒鼠标移动时左上角由 94 次变化降至 0。抽样读取 HDMI 主平面的绿色通道，修复前每 4 像素、修复后每 12 像素抽样，均包含左上顶点。未见整页闪白。图表提示框随鼠标进出仍有显隐，未修改站点。任务栏预览快速切换与控制中心闪烁需独立验收。
+- 构建时通过 scripts/setup.sh 应用 pc_corners.patch 并重编 arkui/ace_engine/libace_compatible.z.so，配合 hdmi_pc.patch 按下文 HDMI 模式重编、签名 SceneBoard，更新 hdmi_hap.sha256。此次 SceneBoard.hap SHA-256 为 8edfa69873dfd7957b47e1abadeb93169ea06990af5a012c4a184cdc9eaf4836，libace_compatible.z.so 为 3ed2cc1935370d161845ed3493bd0f08ca41325ebded908312687c0e0ee4078f。两个产物均已放入编译机打包输入目录。
+- 浏览器用 Win+↑，设置、文件管理用标题栏按钮。每个应用检查初始矩形 (500,300,2400,1600)、最大化 (0,0,3840,2428)、还原、放大至 2650×1800、缩回、移至 (700,420)、移回。21 个检查点的 WMS 和 RS 矩形、内外半径均通过，另测浏览器标题栏也通过。22 项 Python 单测通过。重启后未发现新增崩溃，测试结束已恢复休眠。编译机保留原始两项备份及实测日志。
+- 在窗口无遮挡、动画结束时运行只读检查。示例适用于上述分辨率与初始位置，可调整目标、窗口名和预期矩形。
+
+```bash
+python3 scripts/tests/hdmi_window.py "$TARGET" browser0 500 300 2400 1600
+python3 scripts/tests/hdmi_window.py "$TARGET" browser0 0 0 3840 2428 --maximized
+```
+
 ## HDMI PC 窗口统一尺寸回归与移除 HiSmartPerf
 
 2026-12-30，原板 .48 HDMI，3840×2560 50 Hz，保留用户数据。之前时钟、短信、播放器等偶发最大化后不能还原。原生窗口客户端发送最大化事件后又写入全屏模式 1，和 SceneBoard 工作区浮窗模式 102 冲突。仅修改 MaximizeEvent 后时钟仍失败。第二版 pc_maximize.patch 将电脑模式主窗口无参数 Maximize 也转入 MaximizeFloating，显式沉浸式请求使用原重载。通过 scripts/setup.sh 的 SceneBoard 路径应用后，重新编译 window/window_manager/libwm.z.so 再合成 HDMI 镜像。
@@ -54,7 +70,7 @@ install -m 0644 "$stage/SceneBoard.hap" "$stage/Browser.hap" "$stage/SCB-Calc_De
 python3 -B scripts/sceneboard/compose_lcd2.py "$HOME/ohos7" "$stage/system.img" --hdmi
 ```
 
-- 本轮签名 HAP 摘要：
+- 以下为窗口黑角修复前的历史签名 HAP 摘要。
   - `SceneBoard.hap`：`6095b42916c704c217ee5b6d1e181147f62b67e241443b4a409dc9e7fbeac6a1`
   - `Browser.hap`（PC 版）：`3021b7f21f1502ee88e7a1cf7ebb17e6d56b9aec73ae95c09fecf5d2b1aa1175`
   - `SCB-Calc_Demo.hap`（PC 版）：`34d2bc47034e75dfcb565e3f3bc00ed2d1aa53e644446af55014f8ca2d8be74e`

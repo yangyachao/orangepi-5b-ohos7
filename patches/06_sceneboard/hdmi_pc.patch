@@ -677,10 +677,9 @@ index e1f7aba..fc14037 100644
        log.showError(`${type} trigger mode change fail, catch err msg: ${(err as BusinessError)?.message}`);
      }
 diff --git a/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScene.ets b/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScene.ets
-index 4f372aa..773d1e1 100644
 --- a/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScene.ets
 +++ b/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScene.ets
-@@ -282,9 +282,21 @@ export struct SCBScene {
+@@ -282,9 +282,21 @@
      log.showInfo('OnSessionTitleAction actionId ' + actionId + ' id: ' + this.sceneSession?.session.persistentId);
      switch (actionId) {
        case SCBSessionEventId.EVENT_MAXIMIZE:
@@ -704,7 +703,7 @@ index 4f372aa..773d1e1 100644
          break;
        case SCBSessionEventId.EVENT_RECOVER:
          this.onRecover();
-@@ -304,11 +316,6 @@ export struct SCBScene {
+@@ -304,11 +316,6 @@
          performanceMonitor.end('WINDOW_RECT_MOVE');
          this.onMoveEnd(param);
          break;
@@ -716,10 +715,12 @@ index 4f372aa..773d1e1 100644
        case SCBSessionEventId.EVENT_SPLIT_PRIMARY:
          this.sceneSession!.isSessionResizeWhenDragEnd = false;
          this.onSplitPrimary();
-@@ -339,6 +346,44 @@ export struct SCBScene {
+@@ -337,6 +344,44 @@
+       default:
+         break;
      }
-   }
- 
++  }
++
 +  private getWorkAreaHeightPx(): number {
 +    const dockHeightPx = SCBSystemSceneUtils.getInstance().getDockHeightPx(this.screenProperty.screenId, this.getUIContext());
 +    const savedDockHeight = AppStorage.get<number>('dockHeight');
@@ -756,12 +757,18 @@ index 4f372aa..773d1e1 100644
 +      return false;
 +    }
 +    return true;
-+  }
-+
+   }
+ 
    onMaximize() {
-     if (!this.sceneSession) {
-       log.showError('onMaximize sceneSession is undefined');
-@@ -552,6 +597,28 @@ export struct SCBScene {
+@@ -546,17 +591,64 @@
+       log.showInfo(`onRecover id: ${this.sceneSession.session.persistentId} ` +
+         `lastRect: ${this.sceneSession.lastRect.printPx()}`);
+     }
++    const wasWorkArea = this.sceneSession.sceneInfo.windowMode === SCBSceneMode.FLOATING &&
++      this.isCurrentlyMaximizedFloating();
+     const lastWindowMode = this.sceneSession.sceneInfo.windowMode;
+     this.sceneSession.updateSizeChangeReason(sceneSessionManager.SessionSizeChangeReason.RECOVER);
+     this.sceneSession.sceneInfo.updateWindowModeAndSync(SCBSceneMode.FLOATING);
      this.sceneSession.sessionData.lastWindowMode = SCBSceneMode.FLOATING;
      this.sceneSession.isRecoveredFullScreen = false;
      this.sceneSession.sessionData.isMaximizeFloating = false;
@@ -785,12 +792,50 @@ index 4f372aa..773d1e1 100644
 +      if (this.sceneSession && this.sceneSession.session.persistentId === recoverId && !this.sceneSession.isMaximizeFloating) {
 +        sceneSessionManager.updateWindowMode(recoverId, SCBSceneMode.FLOATING);
 +        sceneSessionManager.updateMaximizeMode(recoverId, false);
++        // Shortcut delivery can clear the radius after the initial recover callback.
++        if (wasWorkArea && this.sceneSession.sceneInfo.windowMode === SCBSceneMode.FLOATING &&
++          !this.isCurrentlyMaximizedFloating() && !this.sceneSession.isLastSplit &&
++          !this.sceneSession.isRightAngle && !AppStorage.get('isLock') && !this.isScenePanelSplitOrRecentState()) {
++          this.sceneSession.setFloatCornerRadiusConfig();
++        }
 +      }
 +    }, 60);
  
      if (this.isScenePanelSplitOrRecentState() && this.needTrackSplitState.state !== SplitState.EXIT_SPLIT) {
        log.showInfo('onRecover in Recent!');
-@@ -822,12 +889,10 @@ export struct SCBScene {
+       this.onRecoverInRecent();
+       this.onSceneRectChange();
++      return;
++    }
++
++    // PC work-area transitions must not leave an implicit bounds animation
++    // attached to the same node that receives subsequent native drag deltas.
++    if (wasWorkArea && !this.sceneSession.isLastSplit && !AppStorage.get('isLock') &&
++      (this.sceneSession.sessionData.lastDpi === -1 ||
++        this.sceneSession.sessionData.lastDpi === this.getScreenDpiDensity())) {
++      this.sceneSession.resetAnimationProperty();
++      this.sceneSession.setGravity(sceneSessionManager.Gravity.TOP_LEFT);
++      this.sceneSession.setTran(0, 0);
++      this.sceneSession.setScale(1, 1);
++      this.sceneSession.currRect.copyFrom(this.sceneSession.lastRect);
++      this.setWindowEffectConfig();
++      this.sceneSession.setSidebarBlurMaximize(false);
++      this.sceneSession.sessionData.lastDpi = this.getScreenDpiDensity();
++      this.notifySubSessionEvent(sceneSessionManager.SessionSizeChangeReason.RECOVER);
+       return;
+     }
+ 
+@@ -570,8 +662,7 @@
+     if (lastWindowMode === SCBSceneMode.FULLSCREEN) {
+       systemAniSceneCtrl.enqueue(SystemAnimatedScene.EXIT_WINDOW_FULL_SCREEN, true);
+       AnimateToScheduleUtils.reportMaximizeToRss(WindowPanelType.RECOVERY, this.sceneSession.sceneInfo.bundleName);
+-    } else if (lastWindowMode === SCBSceneMode.FLOATING &&
+-    this.sceneSession.isMaximizeFloating) {
++    } else if (wasWorkArea) {
+       systemAniSceneCtrl.enqueue(SystemAnimatedScene.EXIT_MAX_WINDOW, true);
+     } else if (lastWindowMode === SCBSceneMode.PRIMARY ||
+       lastWindowMode === SCBSceneMode.SECONDARY) {
+@@ -822,12 +913,10 @@
    }
  
    onMaximizeFloating() {
@@ -807,22 +852,49 @@ index 4f372aa..773d1e1 100644
      log.showInfo('onMaximizeFloating statusBarHeight = ' + statusBarHeight + ' dockHeight = ' + dockHeight +
        ' screenHeight = ' + this.screenProperty.height + ' windowMode: ' + this.sceneSession.sceneInfo.windowMode +
        ' rect: [' + this.currRect.left.getPx() + ',' + this.currRect.top.getPx() + ',' +
-@@ -858,7 +923,7 @@ export struct SCBScene {
-     }, () => {
-       this.sceneSession.initSceneState();
-       this.sceneSession.currRect.setRectNum(0, statusBarHeight, this.screenProperty.width,
+@@ -840,28 +929,15 @@
+         this.sceneSession.sessionData.windowDragHotAreaTypeMap.get(this.screenProperty.screenId) ?? 0)) {
+       this.sceneSession.saveLastRect();
+     }
+-    systemAniSceneCtrl.enqueue(SystemAnimatedScene.ENTER_MAX_WINDOW, true);
+     this.sceneSession.updateSizeChangeReason(sceneSessionManager.SessionSizeChangeReason.MAXIMIZE);
+-    this.sceneSession.addAnimCount();
+-    const animCount = this.sceneSession.getAnimCount();
+-    this.getUIContext()?.animateTo({
+-      curve: Curve.EaseOut,
+-      duration: 400,
+-      onFinish: () => {
+-        this.needRenderDragHotAreaAnimConfig.isWindowDragHotArea = false;
+-        if (animCount === this.sceneSession.getAnimCount()) {
+-          this.sceneSession.clearAnimCount();
+-        }
+-        performanceMonitor.end('WINDOW_TITLE_BAR_MAXIMIZED_FLOATING');
+-        systemAniSceneCtrl.dequeue(SystemAnimatedScene.ENTER_MAX_WINDOW);
+-      },
+-    }, () => {
+-      this.sceneSession.initSceneState();
+-      this.sceneSession.currRect.setRectNum(0, statusBarHeight, this.screenProperty.width,
 -        this.screenProperty.height - statusBarHeight - vp2px(dockHeight));
-+        this.screenProperty.height - statusBarHeight - dockHeight);
-     })
+-    })
      this.sceneSession.sceneInfo.updateWindowModeAndSync(SCBSceneMode.FLOATING);
++    this.sceneSession.initSceneState();
++    this.sceneSession.resetAnimationProperty();
      this.sceneSession.sessionData.isMaximizeFloating = true;
-@@ -872,7 +937,12 @@ export struct SCBScene {
++    this.sceneSession.currRect.setRectNum(0, statusBarHeight, this.screenProperty.width,
++      this.screenProperty.height - statusBarHeight - dockHeight);
++    this.needRenderDragHotAreaAnimConfig.isWindowDragHotArea = false;
++    performanceMonitor.end('WINDOW_TITLE_BAR_MAXIMIZED_FLOATING');
+   }
+ 
+   onMoveStart(param?: sceneSessionManager.SessionEventParam) {
+@@ -872,7 +948,13 @@
      this.sceneSession?.saveSessionMovingState(true);
      this.apsWindowMoveBegin();
      if (this.sceneSession?.sceneInfo.windowMode === SCBSceneMode.FLOATING) {
 -      this.sceneSession?.saveLastRect();
 +      if (this.sceneSession.isMaximizeFloating) {
 +        this.sceneSession.sessionData.isMaximizeFloating = false;
++        this.setWindowEffectConfig();
 +        sceneSessionManager.updateMaximizeMode(this.sceneSession.session.persistentId, false);
 +      } else {
 +        this.sceneSession?.saveLastRect();
@@ -830,7 +902,7 @@ index 4f372aa..773d1e1 100644
      }
      if (this.sceneSession && param) {
        this.sceneSession.moveFarthestPointY = param.pointerY;
-@@ -1941,7 +2011,7 @@ export struct SCBScene {
+@@ -1941,7 +2023,7 @@
          log.showDebug(`do nothing in recent for current windowMode:${this.sceneSession.sceneInfo.windowMode}`);
        }
      }
@@ -839,7 +911,7 @@ index 4f372aa..773d1e1 100644
        return {};
      }
      // floatBorderRadius is assigned in SCBSceneSession class, and the value is not 0 only in floating mode
-@@ -2014,7 +2084,7 @@ export struct SCBScene {
+@@ -2014,7 +2096,7 @@
          log.showDebug(`do nothing in recent for current windowMode:${this.sceneSession.sceneInfo.windowMode}`);
        }
      }
@@ -848,7 +920,7 @@ index 4f372aa..773d1e1 100644
        return {};
      }
      // floatBorderRadius is assigned in SCBSceneSession class, and the value is not 0 only in floating mode
-@@ -2492,7 +2562,7 @@ export struct SCBScene {
+@@ -2492,7 +2574,7 @@
          .focusable(this.sceneSession.isFocusable)
          .hitTestBehavior(this.sceneSession.isTouchable ? HitTestMode.Block : HitTestMode.None)
          .borderRadius(this.getBoardRadius())
