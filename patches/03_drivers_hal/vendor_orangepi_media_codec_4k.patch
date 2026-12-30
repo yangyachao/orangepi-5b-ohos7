@@ -1,0 +1,17 @@
+diff --git a/orangepi_5b/hdf_config/uhdf/media_codec/media_codec_capabilities.hcs b/orangepi_5b/hdf_config/uhdf/media_codec/media_codec_capabilities.hcs
+--- a/orangepi_5b/hdf_config/uhdf/media_codec/media_codec_capabilities.hcs
++++ b/orangepi_5b/hdf_config/uhdf/media_codec/media_codec_capabilities.hcs
+@@ -97,5 +97,5 @@ root {
+                 heightAlignment = 2;
+                 minBlockCount = 99;
+-                maxBlockCount = 34560;
++                maxBlockCount = 65536;
+                 minBlocksPerSecond = 99;
+                 maxBlocksPerSecond = 2073600;
+@@ -301,5 +301,5 @@ root {
+                 heightAlignment = 2;
+                 minBlockCount = 99;
+-                maxBlockCount = 34560;
++                maxBlockCount = 65536;
+                 minBlocksPerSecond = 99;
+                 maxBlocksPerSecond = 2073600;

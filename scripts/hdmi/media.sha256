@@ -1,0 +1,3 @@
+3c64a2f8b85cdf1638d48a3afe2035ebd5ac2069dc7d8667eae98c61002a22d9  lib64/libaudio_render_adapter.z.so
+9c815ce56bd2a30ea61b7b93995a127d48b5dbcf92b8b201d2886eb04cdcad7c  lib64/libaudio_capture_adapter.z.so
+c4e72784fed4185694bf9f9a03def38d5165622368783aac298896a3803cf8c2  etc/hdfconfig/hdf_default.hcb

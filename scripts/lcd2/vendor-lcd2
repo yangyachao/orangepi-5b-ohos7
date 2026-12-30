@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Rebuild vendor with the product DAC and SELinux file contexts, in private staging.
 set -euo pipefail
-source "$(dirname "$(realpath "$0")")/env.sh"
+here=$(dirname "$(realpath "$0")")
+source "$here/env.sh"
 [[ ( $# == 1 || ( $# == 2 && $2 == --hdmi ) ) && ! -e "$1" && ! -L "$1" ]] || exit 2
 stage=$(mktemp -d "$OPI_BUILD/lcd2.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 cp -a --reflink=auto "$OPI_BUILD/packages/phone/vendor" "$stage/vendor"
 if [[ ${2:-} == --hdmi ]]; then
-    adapter="$(dirname "$(realpath "$0")")/../../overlays/vendor/orangepi/orangepi_5b/hals/audio/alsa_adapter.json"
+    bash "$here/../hdmi/media.sh" stage "$stage/vendor"
+    adapter="$here/../../overlays/vendor/orangepi/orangepi_5b/hals/audio/alsa_adapter.json"
     install -m644 "$adapter" "$stage/vendor/etc/hdfconfig/alsa_adapter.json"
 fi
 wpa="$OPI_BUILD/thirdparty/wpa_supplicant/libwpa.z.so"
@@ -51,6 +53,7 @@ mkdir "$stage/check"
     if [[ ${2:-} == --hdmi ]]; then
         debugfs -R 'dump /etc/hdfconfig/alsa_adapter.json adapter.json' ../vendor.img
         cmp "$adapter" adapter.json
+        bash "$here/../hdmi/media.sh" verify ../vendor.img
     fi
     cmp "$wpa" libwpa.z.so
     for ko in dhd_static_buf.ko bcmdhd.ko; do

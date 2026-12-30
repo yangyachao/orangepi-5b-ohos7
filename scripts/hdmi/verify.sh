@@ -30,5 +30,6 @@ for f in logo.bmp logo_kernel.bmp; do
     git -C "$OHOS_ROOT/device/board/orangepi" show "HEAD:orangepi_5b/kernel/$f" | cmp - "$f"
 done
 debugfs -R 'dump /etc/hdfconfig/alsa_adapter.json audio.json' "$img/vendor.img"
+bash "$repo/scripts/hdmi/media.sh" verify "$img/vendor.img"
 cmp audio.json "$repo/overlays/vendor/orangepi/orangepi_5b/hals/audio/alsa_adapter.json"
 python3 -B "$repo/scripts/sceneboard/readback.py" "$OHOS_ROOT" "$img/system.img" --hdmi

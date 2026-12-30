@@ -1,0 +1,193 @@
+diff --git a/orangepi_5b/hardware/audio/src/alsa_lib_capture.c b/orangepi_5b/hardware/audio/src/alsa_lib_capture.c
+index 4ca502d..10ada65 100755
+--- a/orangepi_5b/hardware/audio/src/alsa_lib_capture.c
++++ b/orangepi_5b/hardware/audio/src/alsa_lib_capture.c
+@@ -151,9 +151,9 @@ int32_t AudioCtlCaptureGetVolume(const struct DevHandle *handle, int cmdId, stru
+     }
+
+     if (strncmp(adapterName, PRIMARY, strlen(PRIMARY)) == 0) {
+-        if (cardIns->volElemList == NULL || cardIns->volElemList[0].elem == NULL) {
+-            AUDIO_FUNC_LOGE("ctrlVolumeList is NULL!");
+-            return HDF_FAILURE;
++        if (cardIns->volElemList == NULL || cardIns->volElemCount == 0 || cardIns->volElemList[0].elem == NULL) {
++            AUDIO_FUNC_LOGW("PRIMARY capture has no mixer volume controls.");
++            return HDF_ERR_NOT_SUPPORT;
+         }
+         ret = AudioCaptureMixerGetVolume(cardIns->mixer, cardIns->volElemList[0].elem, &vol);
+         if (ret < 0) {
+@@ -231,9 +231,9 @@ int32_t AudioCtlCaptureSetVolume(
+     }
+
+     if (strncmp(adapterName, PRIMARY, strlen(PRIMARY)) == 0) {
+-        if (cardIns->volElemList == NULL) {
+-            AUDIO_FUNC_LOGE("Get capture ctrlVolumeList is NULL!");
+-            return HDF_FAILURE;
++        if (cardIns->volElemList == NULL || cardIns->volElemCount == 0) {
++            AUDIO_FUNC_LOGW("PRIMARY capture has no mixer volume controls.");
++            return HDF_ERR_NOT_SUPPORT;
+         }
+         for (int32_t index = 0; index < (int32_t)cardIns->volElemCount; index++) {
+             if (cardIns->volElemList[index].elem == NULL) {
+@@ -271,10 +271,14 @@ static int32_t AudioCaptureSetMuteState(
+     long setVol;
+     float volRangeMin = 0.0;
+     float volRangeMax = 100.0;
+-    if (cardIns == NULL || cardIns->volElemList == NULL) {
++    if (cardIns == NULL) {
+         AUDIO_FUNC_LOGE("Parameter error!");
+         return HDF_FAILURE;
+     }
++    if (cardIns->volElemList == NULL || cardIns->volElemCount == 0 || cardIns->volElemList[0].elem == NULL) {
++        AUDIO_FUNC_LOGW("PRIMARY capture has no mixer volume controls.");
++        return HDF_ERR_NOT_SUPPORT;
++    }
+     int32_t ret = AudioCaptureMixerGetVolume(cardIns->mixer, cardIns->volElemList[0].elem, &vol);
+     if (ret < 0) {
+         AUDIO_FUNC_LOGE("AudioCaptureMixerGetVolume fail!");
+@@ -474,6 +478,11 @@ int32_t AudioCtlCaptureGetVolThreshold(
+         return HDF_SUCCESS;
+     }
+
++    if (cardIns->volElemList == NULL || cardIns->volElemCount == 0 || cardIns->volElemList[0].elem == NULL) {
++        handleData->captureMode.ctlParam.volThreshold.volMax = MAX_VOLUME;
++        handleData->captureMode.ctlParam.volThreshold.volMin = MIN_VOLUME;
++        return HDF_SUCCESS;
++    }
+     ret = snd_mixer_selem_get_capture_volume_range(cardIns->volElemList[0].elem, &volMin, &volMax);
+     if (ret < 0) {
+         AUDIO_FUNC_LOGE("Get capture volume range fail: %{public}s.", snd_strerror(ret));
+diff --git a/orangepi_5b/hardware/audio/src/alsa_lib_common.c b/orangepi_5b/hardware/audio/src/alsa_lib_common.c
+index 675577d..4109345 100755
+--- a/orangepi_5b/hardware/audio/src/alsa_lib_common.c
++++ b/orangepi_5b/hardware/audio/src/alsa_lib_common.c
+@@ -728,6 +728,11 @@ int32_t GetPriMixerCtlElement(struct AudioCardInfo *cardIns, snd_mixer_t *mixer,
+
+     if (stream == SND_PCM_STREAM_PLAYBACK) {
+         cardIns->volElemCount = primaryInfo->ctlRenderVolNameCount;
++        if (cardIns->volElemCount == 0) {
++            cardIns->volElemList = NULL;
++            AUDIO_FUNC_LOGW("PLAYBACK has no mixer volume controls, continuing without HW volume.");
++            return HDF_SUCCESS;
++        }
+         cardIns->volElemList =
+             (struct AlsaMixerElem *)OsalMemCalloc(cardIns->volElemCount * sizeof(struct AlsaMixerElem));
+         if (cardIns->volElemList == NULL) {
+@@ -739,6 +744,11 @@ int32_t GetPriMixerCtlElement(struct AudioCardInfo *cardIns, snd_mixer_t *mixer,
+         }
+     } else {
+         cardIns->volElemCount = primaryInfo->ctlCaptureVolNameCount;
++        if (cardIns->volElemCount == 0) {
++            cardIns->volElemList = NULL;
++            AUDIO_FUNC_LOGW("CAPTURE has no mixer volume controls, continuing without HW volume.");
++            return HDF_SUCCESS;
++        }
+         cardIns->volElemList =
+             (struct AlsaMixerElem *)OsalMemCalloc(cardIns->volElemCount * sizeof(struct AlsaMixerElem));
+         if (cardIns->volElemList == NULL) {
+@@ -846,6 +856,10 @@ int32_t AudioSetCtrlVolumeRange(struct AudioCardInfo *cardIns, const char *adapt
+     }
+
+     if (strncmp(adapterName, PRIMARY, strlen(PRIMARY)) == 0) {
++        if (cardIns->volElemList == NULL || cardIns->volElemCount == 0) {
++            AUDIO_FUNC_LOGW("PRIMARY has no mixer volume controls.");
++            return HDF_SUCCESS;
++        }
+         for (int32_t i = 0; i < (int32_t)cardIns->volElemCount; i++) {
+             if (InitMixerCtrlVolumeRange(cardIns->volElemList[i].elem, stream) != HDF_SUCCESS) {
+                 AUDIO_FUNC_LOGE("set valume failed!");
+@@ -1260,6 +1274,10 @@ static int32_t AudioGetRenderVolumeInstance(struct DevProcInfo *adapter, cJSON *
+     }
+
+     adapter->ctlRenderVolNameCount = arraySize;
++    if (arraySize == 0) {
++        adapter->ctlRenderNameList = NULL;
++        return HDF_SUCCESS;
++    }
+     adapter->ctlRenderNameList =
+         (struct MixerCtlVolumeName *)OsalMemCalloc(arraySize * sizeof(struct MixerCtlVolumeName));
+     if (adapter->ctlRenderNameList == NULL) {
+@@ -1308,6 +1326,10 @@ static int32_t AudioGetCaptureVolumeInstance(struct DevProcInfo *adapter, cJSON
+         return HDF_FAILURE;
+     }
+     adapter->ctlCaptureVolNameCount = arraySize;
++    if (arraySize == 0) {
++        adapter->ctlCaptureNameList = NULL;
++        return HDF_SUCCESS;
++    }
+     adapter->ctlCaptureNameList =
+         (struct MixerCtlVolumeName *)OsalMemCalloc(arraySize * sizeof(struct MixerCtlVolumeName));
+     if (adapter->ctlCaptureNameList == NULL) {
+@@ -1350,8 +1372,12 @@ static int32_t AudioGetVolumeControls(cJSON *object, struct DevProcInfo *adapter
+     }
+     ctlVolumeObj = cJSON_GetObjectItem(object, MIXER_CTL_VOLUME);
+     if (ctlVolumeObj == NULL) {
+-        AUDIO_FUNC_LOGE("cJSON_GetObjectItem failed!");
+-        return HDF_FAILURE;
++        adapter->ctlRenderVolNameCount = 0;
++        adapter->ctlCaptureVolNameCount = 0;
++        adapter->ctlRenderNameList = NULL;
++        adapter->ctlCaptureNameList = NULL;
++        AUDIO_FUNC_LOGW("No simple_mixer_ctl_volume configured for primary card.");
++        return HDF_SUCCESS;
+     }
+     ret = AudioGetVolumeJsonObj(ctlVolumeObj, &ctlRenderVolumeList, PLAYBACK);
+     if (ret != HDF_SUCCESS) {
+diff --git a/orangepi_5b/hardware/audio/src/alsa_lib_render.c b/orangepi_5b/hardware/audio/src/alsa_lib_render.c
+index 04cfe9a..ff937d0 100755
+--- a/orangepi_5b/hardware/audio/src/alsa_lib_render.c
++++ b/orangepi_5b/hardware/audio/src/alsa_lib_render.c
+@@ -171,9 +171,9 @@ int32_t AudioCtlRenderSetVolume(const struct DevHandle *handle, int cmdId, const
+
+     vol = (long)handleData->renderMode.ctlParam.volume;
+     if (strncmp(adapterName, PRIMARY, strlen(PRIMARY)) == 0) {
+-        if (cardIns->volElemList == NULL) {
+-            AUDIO_FUNC_LOGE("primaryVolElems is NULL!");
+-            return HDF_FAILURE;
++        if (cardIns->volElemList == NULL || cardIns->volElemCount == 0) {
++            cardIns->tempVolume = (float)vol;
++            return HDF_SUCCESS;
+         }
+         for (index = 0; index < (int32_t)cardIns->volElemCount; index++) {
+             ret = AudioSetVolumeSub(cardIns->volElemList[index].elem, vol);
+@@ -241,9 +241,9 @@ static int32_t AudioRenderGetVolumeSub(struct AudioCardInfo *cardIns, long *vol,
+         return HDF_FAILURE;
+     }
+     if (strncmp(adapterName, PRIMARY, strlen(PRIMARY)) == 0) {
+-        if (cardIns->volElemList == NULL || cardIns->volElemList[0].elem == NULL) {
+-            AUDIO_FUNC_LOGE("ctrlVolumeList is NULL!");
+-            return HDF_FAILURE;
++        if (cardIns->volElemList == NULL || cardIns->volElemCount == 0 || cardIns->volElemList[0].elem == NULL) {
++            *vol = (long)cardIns->tempVolume;
++            return HDF_SUCCESS;
+         }
+         ret = MixerGetVolume(cardIns->mixer, cardIns->volElemList[0].elem, vol);
+     } else if (strncmp(adapterName, USB, strlen(USB)) == 0) {
+@@ -334,10 +334,13 @@ static int32_t AudioPrimarySetMuteState(
+     long alsaVol;
+     float volRangeMin = 0.0;
+     float volRangeMax = 100.0;
+-    if (cardIns == NULL || cardIns->volElemList == NULL) {
++    if (cardIns == NULL) {
+         AUDIO_FUNC_LOGE("Parameter error!");
+         return HDF_FAILURE;
+     }
++    if (cardIns->volElemList == NULL || cardIns->volElemCount == 0) {
++        return HDF_SUCCESS;
++    }
+     int32_t ret = AudioRenderGetVolumeSub(cardIns, &vol, adapterName);
+     if (ret != HDF_SUCCESS) {
+         AUDIO_FUNC_LOGE("AudioRenderGetVolumeSub error!");
+@@ -527,9 +530,10 @@ int32_t AudioCtlRenderGetVolThreshold(const struct DevHandle *handle, int cmdId,
+     }
+     /* use simple mixer control */
+     if (strncmp(adapterName, PRIMARY, strlen(PRIMARY)) == 0) {
+-        if (cardIns->volElemList[0].elem == NULL) {
+-            AUDIO_FUNC_LOGE("simple mixer control is NULL.");
+-            return HDF_FAILURE;
++        if (cardIns->volElemList == NULL || cardIns->volElemCount == 0 || cardIns->volElemList[0].elem == NULL) {
++            handleData->renderMode.ctlParam.volThreshold.volMin = MIN_VOLUME;
++            handleData->renderMode.ctlParam.volThreshold.volMax = MAX_VOLUME;
++            return HDF_SUCCESS;
+         }
+         ret = MixerGetVolumeRange(cardIns->volElemList[0].elem, &volMin, &volMax);
+         if (ret < 0) {

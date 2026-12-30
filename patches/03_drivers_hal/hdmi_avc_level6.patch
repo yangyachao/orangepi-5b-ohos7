@@ -1,0 +1,20 @@
+--- a/media_codec/media_codec_capabilities.hcs
++++ b/media_codec/media_codec_capabilities.hcs
+@@ -82,7 +82,7 @@
+                 role = 1;
+                 type = 0;
+                 name = "OMX.rk.video_decoder.avc";
+-                supportProfiles = [1, 32768, 2, 32768, 8, 32768];
++                supportProfiles = [1, 32768, 2, 32768, 8, 131072];
+                 maxInst = 6;
+                 isSoftwareCodec = false;
+                 processModeMask = [];
+@@ -96,7 +96,7 @@
+                 widthAlignment = 2;
+                 heightAlignment = 2;
+                 minBlockCount = 99;
+-                maxBlockCount = 65536;
++                maxBlockCount = 38400;
+                 minBlocksPerSecond = 99;
+                 maxBlocksPerSecond = 2073600;
+                 blockSizeWidth = 16;

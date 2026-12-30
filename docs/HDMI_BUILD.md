@@ -64,6 +64,15 @@ python3 -B scripts/sceneboard/compose_lcd2.py "$HOME/ohos7" "$stage/system.img" 
 - SHA-256 为 `3b035caaf9611f18d5331ad73db5a75bffdd1b5f09a9b63eb7169f850c9cbc37`。
 - 同目录 `SHA256SUMS` 覆盖 13 个输入文件和完整包。构建及复验日志在上一级目录的 `build1.log` 和 `final-check.log`。
 
+## HDMI 系统播放器与音频修复（.48 PC 候选包）
+
+本次沿用 .48 版本号，已发布的 .48 镜像未更新。候选包 `update.img` 为 4,039,391,818 字节，SHA-256 为 `8c376cec58ae49a360bfdd9b610b7c17e2631ee035afa30526913bbeb414513f`。实机仅更新解码配置，完整包通过离线解包和独立校验，未全量刷写。
+
+1. 在标准 SceneBoard 源码准备完成后、编译板级音频库前执行 `bash scripts/hdmi/prepare-audio.sh "$HOME/ohos7"`。无硬件混音器时允许初始化，缺少硬件音量控制时播放端缓存音量值。还需现场核对音量与静音。增量编译目标为 `device_orangepi_5b/rockchip_products/libaudio_render_adapter.z.so` 和同目录的 `libaudio_capture_adapter.z.so`。
+2. 使用下文打包命令。HDMI 专用脚本从板级产物取两份库，在临时目录编译 HCS，保留原工作树。H.264 High 的等级改为 Level 6，每帧上限限制为 38,400 个 16×16 块。原 Level 5.1 的 36,864 块在宽 3840 时最多容纳 2448 行，超出后播放器曾回退至 NV12 软解并出现 EGL_BAD_ALLOC。仅提高 HCS 块数不能解除等级限制。
+3. 在 Linux 编译机运行 `bash scripts/tests/hdmi_media.sh` 检查干净基线重放、重复应用和 HCB 一致性。打包与独立复验均检查 `scripts/hdmi/media.sha256`。校验失败先排查旧库、配置及编译版本，核实产物后再更新摘要。
+4. HDC 用 viewData 冷启动 com.ohos.players，分别播放 1280×720、3840×2160、3840×2560 的 4 秒 24 fps H.264 无声测试片。三档均读到 OMX.rk.video_decoder.avc、RGBA、播放中彩色画面及 completed，采样日志未见 EGL_BAD_ALLOC。未覆盖音画同步、长时间播放、HEVC 或所有 Level 6 码流。
+
 ## 构建条件
 
 先按 [LCD2 构建文档](LCD2_BUILD.md) 生成 .48 的内核、模块、产品分区，再按上文生成 HDMI 专用的 Beta 主模块。使用同一套 OpenHarmony 工作树、Podman 容器和 Rockchip 工具。需要保留内核编译产生的 `out/kernel/src_tmp` 和 `out/kernel/OBJ`。打包使用当前编译产物，无需旧版发布镜像。
