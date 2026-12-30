@@ -1,4 +1,4 @@
-"""Offline verification of the actual LCD2 system ext4 image. Never mounts or writes it."""
+"""Offline verification of the actual SceneBoard system ext4 image. Never mounts or writes it."""
 import filecmp
 import source_hap
 import xml.etree.ElementTree as ET
@@ -7,7 +7,6 @@ from check_registry import verify_image
 import json
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import zipfile
 
@@ -29,6 +28,18 @@ const.window.screen.scan_type=1
 """.strip().splitlines()
 
 
+HDMI_VERSION = VERSION.replace('-lcd2-', '-hdmi-')
+HDMI_PARAMS = [
+    'abilitymanagerservice.support.appgallery.selector=false',
+    'const.window.multiWindowUIType=TabletSmartWindow',
+    'const.window.phyrotation.offset=0',
+    'const.window.device.default_screen_rotation=0',
+    'const.window.device.fixed_rotation=0',
+    'const.window.device.rotatable=0',
+    'const.window.screen.scan_type=0',
+]
+
+
 def require(ok, detail):
     if not ok:
         raise SystemExit('SceneBoard image rejected: ' + detail)
@@ -46,7 +57,7 @@ def check_window_config(xml):
             'free multi-window bypasses supportedMode')
 
 
-def verify(root, image, *, composed=False):
+def verify(root, image, *, composed=False, hdmi=False):
     out = root / 'out/orangepi_5b'
     require(image.is_file() and 0 < image.stat().st_size <= 0x400000 * 512, 'system partition size')
     subprocess.run(['e2fsck', '-fn', image], check=True)
@@ -64,7 +75,7 @@ def verify(root, image, *, composed=False):
         require(extract('etc/sceneboard.config').read_text().splitlines()[0] == 'ENABLED', 'switch')
         params = extract('etc/param/ohos.para').read_text().splitlines()
         for expected in ('const.product.devicetype=tablet',
-                         'const.product.incremental.version=' + (VERSION if composed else 'opi5b.20261225.24-lcd2-scb-dev')):
+                         'const.product.incremental.version=' + ((HDMI_VERSION if hdmi else VERSION) if composed else 'opi5b.20261225.24-lcd2-scb-dev')):
             require([p for p in params if p.startswith(expected.split('=')[0] + '=')] == [expected], expected)
         services = json.loads(extract('profile/foundation.json').read_text())['systemability']
         require([s['libpath'] for s in services if s['name'] == 4607] ==
@@ -89,7 +100,8 @@ def verify(root, image, *, composed=False):
             folder, _, name = lib.rpartition('/')
             path = str(Path('lib64') / folder / ('lib' + name + '.z.so'))
             expected_file = out / 'packages/phone/system' / path
-            if composed and lib in ('platformsdk/screen_session_manager',
+            if composed and lib in ('platformsdk/scene_session_manager',
+                                    'platformsdk/screen_session_manager',
                                     'platformsdk/screen_session_manager_client'):
                 expected_file = out / 'window/window_manager' / Path(path).name
             require(filecmp.cmp(extract(path), expected_file, shallow=False), path)
@@ -144,7 +156,13 @@ def verify(root, image, *, composed=False):
             require([(s['libpath'], s['run-on-create']) for s in services if s['name'] == 4606] ==
                     [('libsms.z.so', False)], 'service 4606')
             require(extract('etc/unirender.config').read_text().strip() == 'ENABLED_FOR_ALL', 'UniRender')
-            for expected in LCD2_PARAMS:
+            if hdmi:
+                require(not any(p.startswith('const.window.device.orientation_map=') for p in params),
+                        'unexpected LCD2 orientation map')
+                for name in ('bootpic.zip', 'bootvideo.mp4'):
+                    ref = Path(__file__).resolve().parents[2] / 'prebuilt/graphic' / name
+                    require(filecmp.cmp(extract('etc/graphic/' + name), ref, shallow=False), name)
+            for expected in (HDMI_PARAMS if hdmi else LCD2_PARAMS):
                 prefix = expected.split('=')[0] + '='
                 require([p for p in params if p.startswith(prefix)] == [expected], expected)
             verify_image(extract)
@@ -161,7 +179,8 @@ if __name__ == '__main__':
     parser.add_argument('source', type=Path)
     parser.add_argument('image', type=Path, nargs='?')
     parser.add_argument('--composed', action='store_true', help='check the LCD2 compatibility image')
+    parser.add_argument('--hdmi', action='store_true', help='verify a composed HDMI image')
     args = parser.parse_args()
     source = args.source.resolve()
     verify(source, args.image or source / 'out/orangepi_5b/packages/phone/images/system.img',
-           composed=args.composed)
+           composed=args.composed or args.hdmi, hdmi=args.hdmi)

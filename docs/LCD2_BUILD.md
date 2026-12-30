@@ -21,7 +21,7 @@ scripts/lcd2/pack-lcd2 "$dest"
 已完成编译时可直接执行打包步骤。打包不会触发源码重编。内核构建已跟踪 make-ohos.sh、defconfig 和两个 Wi-Fi 模块的产出。ninja-lcd2 在显式指定 kernel 时会检查旧构建图并按需重新生成。若修改未被跟踪的设备树文件后 Ninja 仍未检测到变化，可移走生成目录 `~/ohos7/out/kernel/src_tmp/linux-5.10/boot_linux`，重新执行编译并核对日志中的内核目标。不要同时运行另一份构建。
 
 - 从当前产品 `packages/phone/images` 取 11 个文件，包括 `boot_linux.img`、`resource.img`、`userdata.img`。引导加载器等沿用板厂预编译输入。缺少文件、文件为空或目标目录已存在时停止。
-- 从本次产品原生 `system.img` 合成平板系统，校验 70 个模块（含 `com.ohos.ohcast/OHCast.hap`）、51 项关键系统文件（含 `libsharing_service.z.so` / `libsharing_network.z.so`）和首次引导默认值。签名应用和预装策略位于 `scripts/sceneboard`。
+- 从本次产品原生 `system.img` 合成平板系统，校验 70 个模块（含 `com.ohos.ohcast/OHCast.hap`）、52 项关键系统文件（含 `libscene_session_manager.z.so` / `libsharing_service.z.so` / `libsharing_network.z.so`）和首次引导默认值。签名应用和预装策略位于 `scripts/sceneboard`。
 - 从 `packages/phone/vendor` 的独立副本生成 `vendor.img`。合入重编的 `libwpa.z.so`、随内核编译并 strip 的 `bcmdhd.ko`（`101.10.591.68.32`）与 `dhd_static_buf.ko`、小写 `nvram_ap6275p.txt` 以及 `third_party/alsa-lib/src/conf` 下的 79 个配置，使用产品原生镜像工具及权限配置，执行文件系统检查并逐文件回读。上游文件数量变化时需复核清单。无线投屏适配与 GNOME 接收端测试方法另见 `docs/MIRACAST_WFD.md`。
 - 反向解包比对 13 个输入文件及外层引导文件。仅在脚本成功退出且 `SHA256SUMS` 含 14 条并全部通过后使用产物。全量包含 userdata，刷写会覆盖用户数据。
 

@@ -249,6 +249,7 @@ if $SCENEBOARD; then
   apply_patch "third_party/wpa_supplicant" "$REPO_ROOT/patches/06_sceneboard/wfd_channels.patch"
   apply_patch "device/board/orangepi" "$REPO_ROOT/patches/06_sceneboard/device_board_bcmdhd_modules.patch"
   apply_patch "foundation/window/window_manager" "$REPO_ROOT/patches/06_sceneboard/window_cfi.patch"
+  apply_patch "foundation/window/window_manager" "$REPO_ROOT/patches/06_sceneboard/window_focus.patch"
   apply_patch "foundation/graphic/graphic_2d" "$REPO_ROOT/patches/06_sceneboard/gl_capture.patch"
   apply_patch "foundation/graphic/graphic_2d" "$REPO_ROOT/patches/06_sceneboard/render_commit.patch"
   apply_patch "foundation/window/window_manager" "$REPO_ROOT/patches/06_sceneboard/lcd2_screen.patch"

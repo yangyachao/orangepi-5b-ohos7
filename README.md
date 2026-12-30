@@ -2,6 +2,8 @@
 
 将 **OpenHarmony 7.0 (`OpenHarmony-v7.0-Release`)** 标准系统（Standard System, `arm64`）完整移植并真机点亮到 **Orange Pi 5B（香橙派 5B，RK3588S）** 的多仓库工程、补丁集、定制系统应用与打包脚本。
 
+> **HDMI0 SceneBoard 显示器** · [构建与测试记录](docs/HDMI_BUILD.md) · [下载 .48 全量预发布包](https://github.com/yangyachao/orangepi-5b-ohos7/releases/tag/v7.0.0.38-opi5b-hdmi-scb-20261229.48)，刷写会清空用户数据。
+>
 > **LCD2 SceneBoard 平板** · [从当前编译树生成全量包并验证各分区](docs/LCD2_BUILD.md)
 >
 > **项目主页 / 详细教程**：https://yangyachao.com/orangepi-5b-ohos7  

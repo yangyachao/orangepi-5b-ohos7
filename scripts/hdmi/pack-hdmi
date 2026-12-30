@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Reuse the current SceneBoard product outputs, never a prior release.
+set -euo pipefail
+here=$(dirname "$(realpath "$0")")
+source "$here/../lcd2/env.sh"
+[[ $# == 1 ]] || { echo "Usage: $0 NEW_DIRECTORY" >&2; exit 2; }
+raw="$OPI_BUILD/packages/phone/images"
+parts=(MiniLoaderAll.bin parameter.txt uboot.img misc.img ramdisk.img updater.img sys_prod.img chip_prod.img userdata.img)
+for name in "${parts[@]}" system.img; do test -s "$raw/$name"; done
+mkdir -- "$1"
+dest=$(realpath "$1")
+mkdir "$dest/imgs"
+for name in "${parts[@]}"; do cp -p --reflink=auto "$raw/$name" "$dest/imgs/"; done
+bash "$here/boot.sh" "$dest/imgs"
+bash "$here/../lcd2/vendor-lcd2" "$dest/imgs/vendor.img" --hdmi
+python3 -B "$here/../sceneboard/compose_lcd2.py" "$OHOS_ROOT" "$dest/imgs/system.img" --hdmi
+for name in "${parts[@]}"; do cmp "$raw/$name" "$dest/imgs/$name"; done
+bash "$here/../pack_update_img.sh" "$dest/imgs" "$dest" "$HOME/rktools"
+(cd "$dest" && sha256sum imgs/* update.img > SHA256SUMS && test "$(wc -l < SHA256SUMS)" = 14 && sha256sum -c SHA256SUMS)

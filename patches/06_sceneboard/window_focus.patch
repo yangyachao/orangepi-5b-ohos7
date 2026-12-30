@@ -1,0 +1,78 @@
+--- a/window_scene/session_manager/src/window_focus_controller.cpp
++++ b/window_scene/session_manager/src/window_focus_controller.cpp
+@@ -85,14 +85,11 @@
+     }
+     {
+         std::lock_guard<std::mutex> lock(focusGroupMapMutex_);
+-        auto iter = focusGroupMap_.find(displayGroupId);
+-        if (iter == focusGroupMap_.end()) {
+-            sptr<FocusGroup> focusGroup = sptr<FocusGroup>::MakeSptr(displayGroupId);
+-            focusGroup->displayIds_.insert(displayId);
+-            focusGroupMap_.insert(std::make_pair(displayGroupId, focusGroup));
+-        } else {
+-            iter->second->displayIds_.insert(displayId);
+-        }
++        auto& group = focusGroupMap_[displayGroupId];
++        if (group == nullptr) {
++            group = sptr<FocusGroup>::MakeSptr(displayGroupId);
++        }
++        group->displayIds_.insert(displayId);
+     }
+     LogDisplayIds();
+     {
+@@ -120,9 +117,9 @@
+         std::lock_guard<std::mutex> lock(focusGroupMapMutex_);
+         auto iter = focusGroupMap_.find(displayGroupId);
+         if (iter != focusGroupMap_.end()) {
+-            auto displayIds = iter->second->displayIds_;
++            auto& displayIds = iter->second->displayIds_;
+             displayIds.erase(displayId);
+-            if (displayIds.size() == 0) {
++            if (displayIds.empty()) {
+                 focusGroupMap_.erase(displayGroupId);
+             }
+         } else {
+@@ -147,9 +144,7 @@
+ {
+     DisplayId displayGroupId = GetDisplayGroupId(displayId);
+     std::lock_guard<std::mutex> lock(focusGroupMapMutex_);
+-    if (displayGroupId == DEFAULT_DISPLAY_ID) {
+-        return focusGroupMap_[DEFAULT_DISPLAY_ID];
+-    }
++    // HDMI may be the only display. A lookup while disconnected must not create a null group.
+     auto iter = focusGroupMap_.find(displayGroupId);
+     if (iter == focusGroupMap_.end()) {
+         TLOGE(WmsLogTag::WMS_FOCUS, "Not found focus group with displayId: %{public}" PRIu64, displayId);
+--- a/window_scene/test/unittest/window_focus/window_focus_controller_test.cpp
++++ b/window_scene/test/unittest/window_focus/window_focus_controller_test.cpp
+@@ -101,6 +101,30 @@
+     GTEST_LOG_(INFO) << "WindowFocusControllerTest::AddFocusGroup02 end";
+ }
+
++HWTEST_F(WindowFocusControllerTest, ReconnectDefaultDisplayAfterFocusQuery, TestSize.Level1)
++{
++    auto controller = sptr<WindowFocusController>::MakeSptr();
++    for (int i = 0; i < 3; ++i) {
++        ASSERT_EQ(WSError::WS_OK, controller->RemoveFocusGroup(0, 0));
++        EXPECT_EQ(nullptr, controller->GetFocusGroup(0));
++        EXPECT_EQ(0u, controller->focusGroupMap_.count(0));
++        ASSERT_EQ(WSError::WS_OK, controller->AddFocusGroup(0, 0));
++        ASSERT_NE(nullptr, controller->GetFocusGroup(0));
++    }
++}
++
++HWTEST_F(WindowFocusControllerTest, RemoveLastDisplayFromSharedGroup, TestSize.Level1)
++{
++    auto controller = sptr<WindowFocusController>::MakeSptr();
++    controller->AddFocusGroup(1, 1);
++    controller->AddFocusGroup(1, 2);
++    controller->RemoveFocusGroup(1, 1);
++    ASSERT_NE(nullptr, controller->GetFocusGroup(2));
++    EXPECT_EQ(1u, controller->GetFocusGroup(2)->displayIds_.size());
++    controller->RemoveFocusGroup(1, 2);
++    EXPECT_EQ(0u, controller->focusGroupMap_.count(1));
++}
++
+ /**
+  * @tc.name: RemoveFocusGroup
+  * @tc.desc: RemoveFocusGroup

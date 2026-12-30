@@ -1,4 +1,4 @@
-"""Assemble the LCD2 compatibility image offline. Does not access any device."""
+"""Assemble the LCD2 or HDMI SceneBoard image offline. Does not access any device."""
 from pathlib import Path
 import source_hap
 import filecmp
@@ -6,12 +6,11 @@ from check_registry import manifest
 from workspace import configs
 import shutil
 import subprocess
-import sys
 import tempfile
 
 from suite import LEGACY, LOCATION, VERSION, VPN, configure_suite, sources
 from preinstall import POLICY, check_policy
-from readback import LCD2_PARAMS, require, verify
+from readback import HDMI_PARAMS, HDMI_VERSION, LCD2_PARAMS, require, verify
 
 
 def extract(img, path, dest):
@@ -30,13 +29,18 @@ def app_changes(current, supplied):
     return (current - expected) | (current & supplied)
 
 
-def assemble(root, target, fresh=None):
+def assemble(root, target, fresh=None, *, hdmi=False):
     if fresh is None:
         fresh = root / 'out/orangepi_5b/packages/phone/images/system.img'
     require(not target.exists(), 'use a new output filename')
     verify(root, fresh)
     files = Path(__file__).with_name('lcd2_files.txt').read_text().splitlines()
-    require(len(files) == len(set(files)) == 51, 'LCD2 manifest')
+    require(len(files) == len(set(files)) == 52, 'LCD2 manifest')
+    graphics = {}
+    if hdmi:
+        graphics = {name: Path(__file__).resolve().parents[2] / 'prebuilt/graphic' / name
+                    for name in ('bootpic.zip', 'bootvideo.mp4')}
+        files.extend('/system/etc/graphic/' + name for name in graphics)
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         work = Path(tmp).resolve()
         img = work / 'trial.img'
@@ -96,13 +100,16 @@ def assemble(root, target, fresh=None):
             'VpnDialog.hap': str(Path(VPN).parent),
             'librender_service_base.z.so': 'graphic/graphic_2d',
             'librender_service.z.so': 'graphic/graphic_2d',
+            'libscene_session_manager.z.so': 'window/window_manager',
             'libscreen_session_manager.z.so': 'window/window_manager',
             'libscreen_session_manager_client.z.so': 'window/window_manager',
         }
         for path in files:
             name = Path(path).name
             dest = work / name
-            if name in rebuilt:
+            if name in graphics:
+                shutil.copyfile(graphics[name], dest)
+            elif name in rebuilt:
                 shutil.copyfile(out / rebuilt[name] / name, dest)
             elif name == 'unirender.config':
                 dest.write_text('ENABLED_FOR_ALL\n')
@@ -131,9 +138,9 @@ def assemble(root, target, fresh=None):
                 require(profile.count(legacy) == 1, 'unexpected window service profile')
                 dest.write_text(profile.replace(legacy, '"libpath": "libsms.z.so",\n            "run-on-create": false'))
             if name == 'ohos.para':
-                params = dest.read_text().replace('opi5b.20261225.24-lcd2-scb-dev', VERSION)
+                params = dest.read_text().replace('opi5b.20261225.24-lcd2-scb-dev', HDMI_VERSION if hdmi else VERSION)
                 require('const.window.' not in params, 'unexpected window parameters')
-                dest.write_text(params.rstrip() + '\n' + '\n'.join(LCD2_PARAMS) + '\n')
+                dest.write_text(params.rstrip() + '\n' + '\n'.join(HDMI_PARAMS if hdmi else LCD2_PARAMS) + '\n')
             if not path.startswith('/system/app/SceneBoard/') and name != 'unirender.config':
                 if name in entries(str(Path(path).parent)):
                     commands.append('rm ' + path)
@@ -147,11 +154,15 @@ def assemble(root, target, fresh=None):
             extract(img, path, actual)
             require(filecmp.cmp(actual, work / Path(path).name, shallow=False), path)
             actual.unlink()
-        verify(root, img, composed=True)
+        verify(root, img, composed=True, hdmi=hdmi)
         img.rename(target)
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 3:
-        sys.exit('Usage: compose_lcd2.py OHOS_ROOT NEW_OUTPUT_IMG')
-    assemble(*(Path(p).resolve() for p in sys.argv[1:]))
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument('root', type=Path)
+    parser.add_argument('target', type=Path)
+    parser.add_argument('--hdmi', action='store_true')
+    args = parser.parse_args()
+    assemble(args.root.resolve(), args.target.resolve(), hdmi=args.hdmi)
