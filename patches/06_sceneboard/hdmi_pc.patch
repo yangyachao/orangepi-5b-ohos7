@@ -1,0 +1,195 @@
+diff --git a/build-profile.json5 b/build-profile.json5
+index 4046bc2..8213fa6 100644
+--- a/build-profile.json5
++++ b/build-profile.json5
+@@ -171,18 +171,6 @@
+     },
+     {
+       "name": "phone_sceneboard",
+-      "srcPath": "./product/phone",
+-      "targets": [
+-        {
+-          "name": "default",
+-          "applyToProducts": [
+-            "default"
+-          ]
+-        }
+-      ]
+-    },
+-    {
+-      "name": "pad_sceneboard",
+       "srcPath": "./product/pad",
+       "targets": [
+         {
+diff --git a/feature/controlcentercomponent/src/main/ets/com/ohos/controller/MultiWindowToggleController.ets b/feature/controlcentercomponent/src/main/ets/com/ohos/controller/MultiWindowToggleController.ets
+index f6a469a..89e2c6f 100644
+--- a/feature/controlcentercomponent/src/main/ets/com/ohos/controller/MultiWindowToggleController.ets
++++ b/feature/controlcentercomponent/src/main/ets/com/ohos/controller/MultiWindowToggleController.ets
+@@ -35,6 +35,9 @@ import { RotationConstants } from '@ohos/commonconstants';
+ import { PromptAdapter } from '@ohos/controlcentercommon/src/main/ets/adapter/PromptAdapter';
+ import { EventManagerAdapter } from '@ohos/systemuicommon';
+ import { DeviceInfoVm } from '@ohos/systemuicommon/src/main/ets/vm/DeviceInfoVm';
++import { ModeChangeUtils } from '@ohos/frameworkwrapper/src/main/ets/utils/ModeChangeUtils';
++import systemParameterEnhance from '@ohos.systemParameterEnhance';
++import process from '@ohos.process';
+ 
+ const TAG: string = 'MultiWindowToggleController';
+ const log: LogHelper = LogHelper.getLogHelper(LogDomain.CC, TAG);
+@@ -47,8 +50,7 @@ export class MultiWindowToggleController extends ToggleBaseViewModel {
+   private rotateChangeCallBack = (screenProperty: SCBScreenProperty, reason: SCBRotateChangeReason) => {
+     if (reason === SCBRotateChangeReason.ROTATE_BEGIN) {
+       log.showInfo(`rotateChangeCallBack rotation: ${screenProperty.rotation}`);
+-      this.getViewData().isUnavailable = screenProperty.rotation === RotationConstants.ROTATION_0 ||
+-        screenProperty.rotation === RotationConstants.ROTATION_180;
++      this.getViewData().isUnavailable = false;
+     }
+   }
+ 
+@@ -77,7 +79,7 @@ export class MultiWindowToggleController extends ToggleBaseViewModel {
+   async init(): Promise<void> {
+     log.showInfo(`init`);
+     try {
+-      this.getViewData().isOn = DeviceInfoVm.instance.isMultiWinPcMode;
++      this.getViewData().isOn = ModeChangeUtils.isSupportWindowPcModeSwitch() ? ModeChangeUtils.isPcMode() : DeviceInfoVm.instance.isMultiWinPcMode;
+       AppStorage.setOrCreate('pcModeState', this.getViewData().isOn);
+       if (this.isThreeFoldProduct) {
+         this.getViewData().isUnavailable = true;
+@@ -116,7 +118,7 @@ export class MultiWindowToggleController extends ToggleBaseViewModel {
+   }
+ 
+   isAvailable(): boolean {
+-    return SceneSessionAdapter.isSupportPcMode();
++    return ModeChangeUtils.isSupportWindowPcModeSwitch() || SceneSessionAdapter.isSupportPcMode();
+   }
+ 
+   async handleOneClick(): Promise<void> {
+@@ -137,6 +139,20 @@ export class MultiWindowToggleController extends ToggleBaseViewModel {
+       IS_ENTER: !this.getViewData().isOn
+     });
+ 
++    if (ModeChangeUtils.isSupportWindowPcModeSwitch()) {
++      const enable: boolean = !ModeChangeUtils.isPcMode();
++      this.getViewData().isOn = enable;
++      try {
++        systemParameterEnhance.setSync('persist.sceneboard.ispcmode', enable ? 'true' : 'false');
++        systemParameterEnhance.setSync('persist.sceneboard.restart', '1');
++        setTimeout(() => {
++          new process.ProcessManager().exit(0);
++        }, 150);
++      } catch (err) {
++        log.error(TAG, `switch pc mode failed: ${err}`);
++      }
++      return;
++    }
+     this.getViewData().isOn = !this.getViewData().isOn;
+     if (!this.getViewData().isOn) {
+       EventManagerAdapter.startAbility(obtainLocalEvent('onExitPCModeClick', true));
+diff --git a/feature/controlcentercomponent/src/main/ets/com/ohos/controller/QuickToggleController.ets b/feature/controlcentercomponent/src/main/ets/com/ohos/controller/QuickToggleController.ets
+index 2651dd7..d9f2425 100644
+--- a/feature/controlcentercomponent/src/main/ets/com/ohos/controller/QuickToggleController.ets
++++ b/feature/controlcentercomponent/src/main/ets/com/ohos/controller/QuickToggleController.ets
+@@ -669,6 +669,20 @@ export class QuickToggleController {
+     let topToggles: string[] = isDefault ? this.getDefaultTopToggleData() : this.getTopToggleData();
+     let quickToggles: string[] = isDefault ? this.getDefaultQuickToggleData() : this.getQuickToggleData();
+ 
++    if (DeviceHelper.isPC()) {
++      topToggles = topToggles.filter(item => item !== FASlotName.COMBINED_SLIDER &&
++        item !== FASlotName.BRIGHTNESS && item !== FASlotName.SOUND);
++      if (!topToggles.includes(FASlotName.WIFI)) {
++        topToggles.unshift(FASlotName.WIFI);
++      }
++      if (!topToggles.includes(FASlotName.BLUETOOTH)) {
++        topToggles.push(FASlotName.BLUETOOTH);
++      }
++    }
++    if (!quickToggles.includes(FASlotName.MULTI_WINDOW) &&
++      MultiWindowToggleController.getInstance().isAvailable()) {
++      quickToggles.unshift(FASlotName.MULTI_WINDOW);
++    }
+     this.filterOutAvailableToggles(topToggles, quickToggles, toggleData);
+     this.updateAlternativeToggle(topToggles, quickToggles, toggleData);
+ 
+diff --git a/feature/controlcentercomponent/src/main/resources/zh_CN/element/string.json b/feature/controlcentercomponent/src/main/resources/zh_CN/element/string.json
+index 1793fe3..cc3a6c4 100644
+--- a/feature/controlcentercomponent/src/main/resources/zh_CN/element/string.json
++++ b/feature/controlcentercomponent/src/main/resources/zh_CN/element/string.json
+@@ -247,7 +247,7 @@
+         },
+         {
+             "name": "multi_window_widget_name",
+-            "value": "自由多窗",
++            "value": "电脑模式",
+             "attr": {
+                 "priority": "translate"
+             }
+diff --git a/product/pad/src/main/ets/MainAbility/MainAbility.ets b/product/pad/src/main/ets/MainAbility/MainAbility.ets
+index f53781a..552eed7 100644
+--- a/product/pad/src/main/ets/MainAbility/MainAbility.ets
++++ b/product/pad/src/main/ets/MainAbility/MainAbility.ets
+@@ -151,7 +151,7 @@ const INITRDB_TIMEOUT = 3 * 60 * 1000;
+ /**
+  * worker默认路径
+  */
+-const WORK_URL: string = 'pad_sceneboard/ets/workers/PluginWorker.ts';
++const WORK_URL: string = 'phone_sceneboard/ets/workers/PluginWorker.ts';
+ /**
+  * overlay hsp 路径
+  */
+@@ -179,6 +179,11 @@ export default class MainAbility extends ServiceExtensionAbility {
+     if (ModeChangeUtils.isSupportWindowPcModeSwitch()) {
+       GlobalContext.getInstance().setObject('initToggleDataBridger', ToggleDataBridger.getInstance().init);
+     }
++    if (DeviceHelper.is2In1DevicePcType()) {
++      MainAbilityProxy.getInstance().onCreate(want, ENTRY_PAGE_URL, WORK_URL, this.context);
++      this.setSystemParameterForInitSceneboardFinish('true');
++      return;
++    }
+ 
+     this.context.area = 0;
+ 
+diff --git a/product/pad/src/main/module.json5 b/product/pad/src/main/module.json5
+index a363ca2..698897e 100644
+--- a/product/pad/src/main/module.json5
++++ b/product/pad/src/main/module.json5
+@@ -1,6 +1,6 @@
+ {
+   "module": {
+-    "name": "pad_sceneboard",
++    "name": "phone_sceneboard",
+     "type": "entry",
+     "srcEntry": "./ets/Application/AbilityStage.ets",
+     "description": "$string:mainability_description",
+diff --git a/product/pcbase/src/main/ets/SceneBoard/modechangemanager/ModeChangeController.ets b/product/pcbase/src/main/ets/SceneBoard/modechangemanager/ModeChangeController.ets
+index e1f7aba..e484f99 100644
+--- a/product/pcbase/src/main/ets/SceneBoard/modechangemanager/ModeChangeController.ets
++++ b/product/pcbase/src/main/ets/SceneBoard/modechangemanager/ModeChangeController.ets
+@@ -22,6 +22,8 @@ import { default as DropDownPanelManager } from '@ohos/systemuicommon/src/main/e
+ import osAccount from '@ohos.account.osAccount';
+ import { inputConsumer } from '@kit.InputKit';
+ import { DesktopSwitchController } from '../virtualmachine/DesktopSwitchController';
++import systemParameterEnhance from '@ohos.systemParameterEnhance';
++import process from '@ohos.process';
+ 
+ const TAG = 'mode';
+ const log: LogHelper = LogHelper.getLogHelper(LogDomain.HOME, TAG);
+@@ -101,13 +103,13 @@ export class ModeChangeController {
+     DropDownPanelManager.hideWindowDirectly();
+ 
+     try {
+-      let result: boolean = settings.setValueSync(
+-        GlobalContext.getContext(),
+-        'isSystemModePc',
+-        ModeChangeUtils.isPcMode() ? 'false' : 'true',
+-        settings.domainName.USER_PROPERTY
+-      );
+-      log.showInfo(`${type} trigger mode change settings set result: ${result}`);
++      const target: string = ModeChangeUtils.isPcMode() ? 'false' : 'true';
++      systemParameterEnhance.setSync('persist.sceneboard.ispcmode', target);
++      systemParameterEnhance.setSync('persist.sceneboard.restart', '1');
++      log.showInfo(`${type} trigger mode change to ispcmode=${target}`);
++      setTimeout(() => {
++        new process.ProcessManager().exit(0);
++      }, 150);
+     } catch (err) {
+       log.showError(`${type} trigger mode change fail, catch err msg: ${(err as BusinessError)?.message}`);
+     }

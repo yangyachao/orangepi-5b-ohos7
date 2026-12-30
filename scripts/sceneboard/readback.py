@@ -32,12 +32,16 @@ HDMI_VERSION = VERSION.replace('-lcd2-', '-hdmi-')
 HDMI_PARAMS = [
     'abilitymanagerservice.support.appgallery.selector=false',
     'const.window.multiWindowUIType=TabletSmartWindow',
+    'const.window.support_window_pcmode_switch=true',
+    'persist.sceneboard.ispcmode=true',
     'const.window.phyrotation.offset=0',
     'const.window.device.default_screen_rotation=0',
     'const.window.device.fixed_rotation=0',
     'const.window.device.rotatable=0',
     'const.window.screen.scan_type=0',
 ]
+HDMI_DAC_RULE = 'persist.sceneboard.=root:root:0777'
+HDMI_DPI = '320'
 
 
 def require(ok, detail):
@@ -45,7 +49,7 @@ def require(ok, detail):
         raise SystemExit('SceneBoard image rejected: ' + detail)
 
 
-def check_window_config(xml):
+def check_window_config(xml, *, hdmi=False):
     root = ET.fromstring(xml)
     require(root.findtext('rotationMode') == 'screenRotation', 'screen rotation')
     require(len(root.findall('decor')) == 1 and root.find('decor').get('enable') == 'true',
@@ -53,8 +57,10 @@ def check_window_config(xml):
     # An unknown token resets the platform bitmask to ALL, including fullscreen.
     require(len(root.findall('decor/supportedMode')) == 1 and
             root.findtext('decor/supportedMode') == 'floating split pip fb', 'fullscreen title overlap')
+    # Native PC_WINDOW mode (persist.sceneboard.ispcmode=true) draws full titlebars and live
+    # RESIZE_EACH_FRAME resize only when freeMultiWindowSupport_ is false.
     require(not any(node.get('enable') == 'true' for node in root.findall('freeMultiWindow')),
-            'free multi-window bypasses supportedMode')
+            'free multi-window hides native PC titlebar decor')
 
 
 def verify(root, image, *, composed=False, hdmi=False):
@@ -88,7 +94,7 @@ def verify(root, image, *, composed=False, hdmi=False):
             original = root / 'applications/standard/hap/sceneboard' / path
             actual = extract('app/SceneBoard/' + path)
             if composed and name == 'SceneBoard':
-                require(filecmp.cmp(source_hap.artifact(root), actual, shallow=False), 'source SceneBoard.hap')
+                require(filecmp.cmp(source_hap.artifact(root, hdmi=hdmi), actual, shallow=False), 'source SceneBoard.hap')
             else:
                 require(filecmp.cmp(actual, original, shallow=False), path)
         for lib in ('wm', 'wm_lite', 'inputmethod_service', 'dataobsms', 'pasteboard_service',
@@ -159,6 +165,10 @@ def verify(root, image, *, composed=False, hdmi=False):
             if hdmi:
                 require(not any(p.startswith('const.window.device.orientation_map=') for p in params),
                         'unexpected LCD2 orientation map')
+                dac_lines = extract('etc/param/ohos.para.dac').read_text().splitlines()
+                require(HDMI_DAC_RULE in dac_lines, 'missing persist.sceneboard DAC rule')
+                dmc = ET.fromstring(extract('etc/window/resources/display_manager_config.xml').read_text())
+                require(dmc.findtext('dpi') == HDMI_DPI, f'expected HDMI dpi={HDMI_DPI}')
                 for name in ('bootpic.zip', 'bootvideo.mp4'):
                     ref = Path(__file__).resolve().parents[2] / 'prebuilt/graphic' / name
                     require(filecmp.cmp(extract('etc/graphic/' + name), ref, shallow=False), name)
@@ -166,7 +176,7 @@ def verify(root, image, *, composed=False, hdmi=False):
                 prefix = expected.split('=')[0] + '='
                 require([p for p in params if p.startswith(prefix)] == [expected], expected)
             verify_image(extract)
-            check_window_config(extract('etc/window/resources/window_manager_config.xml').read_text())
+            check_window_config(extract('etc/window/resources/window_manager_config.xml').read_text(), hdmi=hdmi)
             require(filecmp.cmp(extract('lib64/librender_service.z.so'),
                                 out / 'graphic/graphic_2d/librender_service.z.so', shallow=False), 'GL capture')
     subprocess.run(['sha256sum', image], check=True)

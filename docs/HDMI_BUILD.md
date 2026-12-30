@@ -8,6 +8,39 @@
 - 完整包已解包对比、校验文件系统及 70 个 HAP。窗口管理库与上板修复版一致。实机测试采用初版全量刷写后更新单库的方式，未再次全量刷写预发布包。
 - 重新构建时先通过 SceneBoard 模式的 setup.sh 应用 window_focus.patch，重新编译 `window/window_manager/libscene_session_manager.z.so`，再合成镜像。
 
+## HDMI 原生华为电脑模式（实验分支）
+
+已发布的 .48 预发布包不包含这项改动。此分支改为使用 `window_scene_board` 源码自带的原生 **`product/pad` 双模式（`@ohos/pcbase` + `@ohos/pcsmartdock` + `SCBAppCenterView` + `ControlCenterComponentPcMode`）** 配合 OpenHarmony 7.0 C++ 窗口管理器的原生 `WindowUIType::PC_WINDOW` 管线，完整呈现华为电脑版交互体验，并支持在控制中心一键切换「电脑模式 ↔ 平板模式」（亦支持 `Ctrl+Win+Left` 快捷键）：
+
+- **默认原生电脑模式 + 4K Retina 高分适配**：通过 `ohos.para` 注入 `const.window.support_window_pcmode_switch=true`、`persist.sceneboard.ispcmode=true`，通过 `ohos.para.dac` 授予 `persist.sceneboard.` 写权限（`root:root:0777`）以支持无崩溃模式切换重启（`persist.sceneboard.restart=1`），并在 `display_manager_config.xml` 中设置 `<dpi>320</dpi>`（在 3840×2560 显示器上以 `Density=2` / `1920×1280 vp` 渲染，字号、图标与任务栏比例清晰锐利）。
+- **原生 PC 桌面与任务栏**：左对齐列排桌面图标、底部通栏磨砂 PC SmartDock（应用中心 Launchpad、多任务视图、常驻与运行中应用圆点指示、右下角 PC 系统托盘含音量/Wi-Fi/电量/时间/通知与 PC 控制中心）。
+- **原生 PC 窗口标题栏与实时重排缩放**：保留标准 `window_manager_config.xml`（不启用 `<freeMultiWindow>`，避免覆盖 `PC_WINDOW` 标题栏），每个窗口均具备原生华为 PC 标题栏（应用图标、标题及分屏/全屏最大化/最小化/关闭按钮），支持拖动标题栏移动、`RESIZE_EACH_FRAME` 拖边拖角实时重新排版缩放（`Scale=1.0`）、全屏沉浸与最小化至 PC Dock 点击恢复。
+- **双模式无损兼容**：`product/pad` 主模块保留模块名 `phone_sceneboard` 与 `PluginWorker` 路径，可直接替换或全量打包，不影响 LCD2 产物和配置；切换回平板模式后自动恢复 8 列平板桌面、平板悬浮 Dock 与平板控制中心，并持久化到下一次冷启动。
+
+在 Mac 上按 LCD2 构建文档准备环境，指定编译机别名和全新目录。脚本依次应用通用补丁与 `patches/06_sceneboard/hdmi_pc.patch`。
+
+```bash
+BUILD_HOST=ohos-builder bash scripts/hap-build/sceneboard-mac.sh /tmp/hdmi-pc --hdmi-pc
+scp /tmp/hdmi-pc/SceneBoard-unsigned.hap ohos-builder:hdmi-pc-unsigned.hap
+```
+
+在 Linux 编译机的本分支仓库根目录执行以下命令。`source_hap.py --hdmi` 校验 `product/pad` 双模式扩展能力与权限增量并重签，同步摘要到 `scripts/sceneboard/hdmi_hap.sha256` 后合成并回读 HDMI 离线 `system.img`，保留 LCD2 独立产物与摘要。
+
+```bash
+set -e
+stage=$(mktemp -d)
+out="$HOME/ohos7/out/orangepi_5b/hdmi-sceneboard"
+python3 -B scripts/sceneboard/source_hap.py "$HOME/ohos7" "$HOME/hdmi-pc-unsigned.hap" "$stage/SceneBoard.hap" --hdmi
+mkdir -p "$out"
+install -m 0644 "$stage/SceneBoard.hap" "$out/SceneBoard.hap"
+(cd "$out" && sha256sum SceneBoard.hap) > scripts/sceneboard/hdmi_hap.sha256
+python3 -B scripts/sceneboard/compose_lcd2.py "$HOME/ohos7" "$stage/system.img" --hdmi
+```
+
+- 本轮签名 HAP 的 SHA-256 为 `2922e2fb3af0b8ab125eae4192cde0bba018ee6e913a5cc6f2902b68939e486d`。
+- 离线 `system.img` 已通过 `e2fsck`、70 个 HAP 一致性及 `ohos.para` / `ohos.para.dac` / `display_manager_config.xml` / `window_manager_config.xml` 全项回读校验，17 项本地与远端单测全部通过。
+- 实机已采用备份原文件后更新主 HAP 与上述系统配置并重启（根分区恢复 `ro`）的方式完成全项验证：4K Retina（`3840×2560`、`Density=2`、`50 Hz`）原生华为 PC 桌面、PC 控制中心（顶栏 `Wi-Fi` + `蓝牙` + 媒体卡片 + 亮度/音量 + `电脑模式` 等 10 项开关）、多应用 PC 标题栏与 `RESIZE_EACH_FRAME` 实时重排、全屏沉浸、最小化至 PC Dock 并点击恢复、标题栏关闭、一键切换平板模式及平板冷启动、再一键切回华为电脑模式全部实机截屏通过，全程零新增崩溃，Wi-Fi 与用户应用完整保留。回退需恢复备份的原 HAP 与 4 份系统配置并重启。尚未全量刷写此实验版完整 `update.img`。
+
 ## 历史候选包（未含焦点组修复）
 
 原始候选包已上板测试，HDMI 重连修复见文末。HDMI0 为唯一启用的板载 HDMI 输出，DSI 屏与对应 GT9xx 触控节点关闭。完整包包含 userdata，刷写会覆盖用户文件、应用、网络设置和蓝牙配对。使用测试签名，仅供开发验证。
@@ -19,7 +52,7 @@
 
 ## 构建条件
 
-先按 [LCD2 构建文档](LCD2_BUILD.md) 生成 .48 的内核、模块、产品分区和 Beta 签名的 SceneBoard 主模块。使用同一套 OpenHarmony 工作树、Podman 容器和 Rockchip 工具。需要保留内核编译产生的 `out/kernel/src_tmp` 和 `out/kernel/OBJ`。打包使用当前编译产物，无需旧版发布镜像。
+先按 [LCD2 构建文档](LCD2_BUILD.md) 生成 .48 的内核、模块、产品分区，再按上文生成 HDMI 专用的 Beta 主模块。使用同一套 OpenHarmony 工作树、Podman 容器和 Rockchip 工具。需要保留内核编译产生的 `out/kernel/src_tmp` 和 `out/kernel/OBJ`。打包使用当前编译产物，无需旧版发布镜像。
 
 在包含本次 HDMI 脚本、补丁、音频配置和启动资源的仓库根目录执行，输出目录必须尚未创建。编译和打包应串行执行。
 

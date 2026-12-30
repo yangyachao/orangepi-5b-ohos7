@@ -10,16 +10,45 @@ from zipfile import ZipFile
 HAP_SHA = 'cffcc5ebc3ee4d587d5566c875900b2598c1486a690d24cbe05a2f04387db786'
 
 
-def artifact(root):
+def artifact(root, *, hdmi=False):
     """Use the locally signed release, never a stale fallback from the HAP tree."""
-    hap = root / 'out/orangepi_5b/lcd2-sceneboard/SceneBoard.hap'
-    expected = Path(__file__).with_name('source_hap.sha256').read_text().split()[0]
+    profile = 'hdmi' if hdmi else 'lcd2'
+    hap = root / f'out/orangepi_5b/{profile}-sceneboard/SceneBoard.hap'
+    expected = Path(__file__).with_name('hdmi_hap.sha256' if hdmi else 'source_hap.sha256').read_text().split()[0]
     if hashlib.sha256(hap.read_bytes()).hexdigest() != expected:
         raise ValueError(f'Unverified SceneBoard build: {hap}')
     return hap
 
 
-def check_contents(original, candidate):
+HDMI_PAD_EXTS = {
+    'ExtendedScreenDialogAbility',
+    'IntentServiceExtAbility',
+    'SoundPermissionAbility',
+    'WallpaperComponentExtAbility',
+}
+HDMI_PAD_PERMS_ADD = {
+    'ohos.permission.CLEAR_RECYCLEBIN',
+    'ohos.permission.CLOUDFILE_SYNC',
+    'ohos.permission.FILE_ACCESS_MANAGER',
+    'ohos.permission.GET_DEFAULT_APPLICATION',
+    'ohos.permission.MANAGE_ACCESSORY',
+    'ohos.permission.MANAGE_SYSTEM_AUDIO_EFFECTS',
+    'ohos.permission.MOUNT_UNMOUNT_MANAGER',
+    'ohos.permission.PRINT',
+    'ohos.permission.PROCESS_FILE_COPY_PASTE',
+    'ohos.permission.READ_IMAGEVIDEO',
+    'ohos.permission.SECURE_PASTE',
+    'ohos.permission.SET_SUPER_PRIVACY',
+}
+HDMI_PAD_PERMS_DROP = {
+    'ohos.permission.DETECT_GESTURE',
+    'ohos.permission.GET_BLUETOOTH_LOCAL_MAC',
+    'ohos.permission.GET_BLUETOOTH_PEERS_MAC',
+}
+HDMI_PAD_DEFINE_DROP = {'ohos.permission.DETECT_GESTURE'}
+
+
+def check_contents(original, candidate, *, hdmi=False):
     with ZipFile(original) as base, ZipFile(candidate) as built:
         if len(set(built.namelist())) != len(built.namelist()) or built.testzip():
             raise ValueError('Invalid source-built HAP')
@@ -36,23 +65,32 @@ def check_contents(original, candidate):
                     raise ValueError('Unexpected SceneBoard ' + key)
         for key in ('abilities', 'extensionAbilities'):
             names = [{item['name'] for item in m['module'].get(key, [])} for m in (before, after)]
-            if names[0] != names[1]:
-                raise ValueError(f'Unexpected {key}: {names[0] ^ names[1]}')
-        for key in ('requestPermissions', 'definePermissions'):
-            if before['module'].get(key) != after['module'].get(key):
-                raise ValueError('SceneBoard permission metadata changed: ' + key)
+            expected = names[0] | (HDMI_PAD_EXTS if (hdmi and key == 'extensionAbilities') else set())
+            if names[1] != expected:
+                raise ValueError(f'Unexpected {key}: {names[1] ^ expected}')
+        if hdmi:
+            req = [{item['name'] for item in m['module'].get('requestPermissions', [])} for m in (before, after)]
+            if req[1] != (req[0] - HDMI_PAD_PERMS_DROP) | HDMI_PAD_PERMS_ADD:
+                raise ValueError('SceneBoard permission metadata changed: requestPermissions')
+            defs = [{item['name'] for item in m['module'].get('definePermissions', [])} for m in (before, after)]
+            if defs[1] != defs[0] - HDMI_PAD_DEFINE_DROP:
+                raise ValueError('SceneBoard permission metadata changed: definePermissions')
+        else:
+            for key in ('requestPermissions', 'definePermissions'):
+                if before['module'].get(key) != after['module'].get(key):
+                    raise ValueError('SceneBoard permission metadata changed: ' + key)
         for lib in base.namelist():
             if lib.endswith('.so') and (lib not in built.namelist() or not built.getinfo(lib).file_size):
                 raise ValueError('Missing native library: ' + lib)
 
 
-def build(root, unsigned, dest):
+def build(root, unsigned, dest, *, hdmi=False):
     if dest.exists():
         raise FileExistsError(dest)
     original = root / 'applications/standard/hap/sceneboard/SceneBoard.hap'
     if hashlib.sha256(original.read_bytes()).hexdigest() != HAP_SHA:
         raise ValueError('Not the pinned upstream SceneBoard package')
-    check_contents(original, unsigned)
+    check_contents(original, unsigned, hdmi=hdmi)
     tools = root / 'developtools/hapsigner/dist'
     config = (root / 'build/ohos_var.gni').read_text()
     pw = [re.search(r'^' + key + r' = "([^"]+)"', config, re.M)[1] for key in
@@ -92,5 +130,11 @@ def build(root, unsigned, dest):
 
 
 if __name__ == '__main__':
-    import sys
-    build(*(Path(p).resolve() for p in sys.argv[1:]))
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument('root', type=Path)
+    parser.add_argument('unsigned', type=Path)
+    parser.add_argument('dest', type=Path)
+    parser.add_argument('--hdmi', action='store_true', help='validate product/pad dual-mode HDMI PC SceneBoard')
+    args = parser.parse_args()
+    build(args.root.resolve(), args.unsigned.resolve(), args.dest.resolve(), hdmi=args.hdmi)

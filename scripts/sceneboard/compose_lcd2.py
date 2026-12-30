@@ -10,7 +10,7 @@ import tempfile
 
 from suite import LEGACY, LOCATION, VERSION, VPN, configure_suite, sources
 from preinstall import POLICY, check_policy
-from readback import HDMI_PARAMS, HDMI_VERSION, LCD2_PARAMS, require, verify
+from readback import HDMI_DAC_RULE, HDMI_DPI, HDMI_PARAMS, HDMI_VERSION, LCD2_PARAMS, require, verify
 
 
 def extract(img, path, dest):
@@ -41,6 +41,8 @@ def assemble(root, target, fresh=None, *, hdmi=False):
         graphics = {name: Path(__file__).resolve().parents[2] / 'prebuilt/graphic' / name
                     for name in ('bootpic.zip', 'bootvideo.mp4')}
         files.extend('/system/etc/graphic/' + name for name in graphics)
+        files.extend(['/system/etc/param/ohos.para.dac',
+                      '/system/etc/window/resources/display_manager_config.xml'])
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         work = Path(tmp).resolve()
         img = work / 'trial.img'
@@ -123,9 +125,16 @@ def assemble(root, target, fresh=None, *, hdmi=False):
                 xml = xml.replace(decor, '<decor enable="true"><supportedMode>floating split pip fb</supportedMode></decor>')
                 dest.write_text(xml.replace('<Configs>', '<Configs>\n    <rotationMode>screenRotation</rotationMode>'))
             elif name == 'SceneBoard.hap':
-                shutil.copyfile(source_hap.artifact(root), dest)
+                shutil.copyfile(source_hap.artifact(root, hdmi=hdmi), dest)
             elif name not in POLICY:
                 extract(fresh, path, dest)
+            if name == 'ohos.para.dac' and hdmi:
+                dac_lines = [l for l in dest.read_text().splitlines() if not l.startswith('persist.sceneboard.')]
+                dest.write_text('\n'.join(dac_lines + [HDMI_DAC_RULE]) + '\n')
+            if name == 'display_manager_config.xml' and hdmi:
+                dmc = dest.read_text()
+                require('<dpi>160</dpi>' in dmc, 'unexpected display dpi config')
+                dest.write_text(dmc.replace('<dpi>160</dpi>', f'<dpi>{HDMI_DPI}</dpi>', 1))
             if name == 'screencapture_config.para':
                 cfg = dest.read_text()
                 require(cfg.count('com.ohos.systemui') == 2, 'unexpected screen capture dialog')

@@ -17,3 +17,11 @@ class WindowConfigTest(unittest.TestCase):
                     xml.replace('screenRotation', '')):
             with self.subTest(xml=bad), self.assertRaises(SystemExit):
                 check_window_config(bad)
+
+    def test_hdmi_pc_profile(self):
+        xml = ('<Configs><rotationMode>screenRotation</rotationMode>'
+               '<decor enable="true"><supportedMode>floating split pip fb</supportedMode></decor>'
+               '<defaultWindowMode>1</defaultWindowMode></Configs>')
+        check_window_config(xml, hdmi=True)
+        with self.assertRaises(SystemExit):
+            check_window_config(xml.replace('</Configs>', '<freeMultiWindow enable="true"/></Configs>'), hdmi=True)

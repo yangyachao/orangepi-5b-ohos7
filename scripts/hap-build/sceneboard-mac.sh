@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build in an isolated directory. No changes to the system SDK or the board.
 set -euo pipefail
-[[ $# == 1 || ( $# == 2 && $2 == --upstream ) ]] || { echo "Usage: $0 NEW_DIRECTORY [--upstream]" >&2; exit 2; }
+[[ $# == 1 || ( $# == 2 && ( $2 == --upstream || $2 == --hdmi-pc ) ) ]] || { echo "Usage: $0 NEW_DIRECTORY [--upstream|--hdmi-pc]" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd -P)
 repo=$(cd "$here/../.." && pwd -P)
 host=${BUILD_HOST:?Set BUILD_HOST to the SSH host of your OpenHarmony build machine}
@@ -25,11 +25,14 @@ export OHOS_SDK_HOME="$base/sdk"
 cp -cR "$sdk/26.0.0" "$base/sdk/"
 cd "$base/src"
 ssh "$host" "cd $root/applications/standard/window_scene_board && git archive $revision" | tar xf -
-if [[ $# == 1 ]]; then
+if [[ ${2:-} != --upstream ]]; then
     # Ignore a parent repository if the build directory is inside a checkout.
     patch="$repo/patches/06_sceneboard/window_scene_board.patch"
     GIT_CEILING_DIRECTORIES="$base" git apply "$patch"
     GIT_CEILING_DIRECTORIES="$base" git apply --reverse --check "$patch"
+    if [[ ${2:-} == --hdmi-pc ]]; then
+        GIT_CEILING_DIRECTORIES="$base" git apply "$repo/patches/06_sceneboard/hdmi_pc.patch"
+    fi
     grep -q 'defaultScreenOrientation: number = 1;' staticcommon/basecommon/windowscene/src/main/ets/screen/session/SCBScreenSession.ts
 fi
 # The public SDK lacks system-only APIs, kit exports and WindowScene interfaces,
@@ -51,5 +54,9 @@ grep -q performanceMonitor "$ets/build-tools/ets-loader/kit_configs/@kit.ArkUI.j
 echo "sdk.dir=$OHOS_SDK_HOME" >local.properties
 ohpm install
 hvigorw --no-daemon --mode module -p product=default -p buildMode=release -p module=phone_sceneboard@default assembleHap
-cp product/phone/build/default/outputs/default/phone_sceneboard-default-unsigned.hap "$base/SceneBoard-unsigned.hap"
+out_product=phone
+if [[ ${2:-} == --hdmi-pc ]]; then
+    out_product=pad
+fi
+cp "product/$out_product/build/default/outputs/default/phone_sceneboard-default-unsigned.hap" "$base/SceneBoard-unsigned.hap"
 shasum -a 256 "$base/SceneBoard-unsigned.hap"
