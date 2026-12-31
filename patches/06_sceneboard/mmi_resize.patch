@@ -1,0 +1,67 @@
+diff --git a/service/window_manager/src/input_windows_manager.cpp b/service/window_manager/src/input_windows_manager.cpp
+index 2d30f456f..1dc0ee0b7 100644
+--- a/service/window_manager/src/input_windows_manager.cpp
++++ b/service/window_manager/src/input_windows_manager.cpp
+@@ -2159,12 +2159,9 @@ void InputWindowsManager::UpdateDisplayInfo(OLD::DisplayGroupInfo &displayGroupI
+     }
+     UpdateDisplayMode(displayGroupInfo.groupId);
+ #ifdef OHOS_BUILD_ENABLE_POINTER
+-#ifdef OHOS_BUILD_ENABLE_POINTER_DRAWING
+-    if (Rosen::SceneBoardJudgement::IsSceneBoardEnabled() &&
+-       INPUT_DEV_MGR->HasPointerDeviceIncludingVirtual()) {
+-#else // OHOS_BUILD_ENABLE_POINTER_DRAWING
++    // Build resize areas even before a mouse is attached. Hot-plug and
++    // injected mouse events need not trigger another window list update.
+     if (Rosen::SceneBoardJudgement::IsSceneBoardEnabled()) {
+-#endif // OHOS_BUILD_ENABLE_POINTER_DRAWING
+         UpdatePointerChangeAreas(displayGroupInfo);
+     }
+     InitPointerStyle(displayGroupInfo.groupId);
+@@ -4431,28 +4428,22 @@ bool InputWindowsManager::SelectPointerChangeArea(const WindowInfo &windowInfo,
+     int32_t logicalX, int32_t logicalY)
+ {
+     CALL_DEBUG_ENTER;
+-    int32_t windowId = windowInfo.id;
+-    bool findFlag = false;
+-    if (windowsHotAreas_.find(windowId) != windowsHotAreas_.end()) {
+-        std::vector<Rect> windowHotAreas = windowsHotAreas_[windowId];
+-        MMI_HILOG_CURSORD("windowHotAreas size:%{public}zu, windowId:%{public}d, pid:%{public}d",
+-            windowHotAreas.size(), windowId, windowInfo.pid);
+-        findFlag = InWhichHotArea(logicalX, logicalY, windowHotAreas, pointerStyle);
++    // UpdatePointerChangeAreas stores resize regions per display group.
++    const auto group = windowsHotAreasMap_.find(windowInfo.groupId);
++    if (group == windowsHotAreasMap_.end()) {
++        return false;
+     }
+-    return findFlag;
++    const auto areas = group->second.find(windowInfo.id);
++    return areas != group->second.end() && InWhichHotArea(logicalX, logicalY, areas->second, pointerStyle);
+ }
+ 
+ bool InputWindowsManager::SelectPointerChangeArea(int32_t windowId, int32_t logicalX, int32_t logicalY)
+ {
+     CALL_DEBUG_ENTER;
+-    bool findFlag = false;
+-    if (windowsHotAreas_.find(windowId) != windowsHotAreas_.end()) {
+-        std::vector<Rect> windowHotAreas = windowsHotAreas_[windowId];
+-        MMI_HILOGE("windowHotAreas size:%{public}zu, windowId:%{public}d",
+-            windowHotAreas.size(), windowId);
+-        findFlag = InWhichHotArea(logicalX, logicalY, windowHotAreas);
+-    }
+-    return findFlag;
++    // An application cursor update must respect the same edge hit as mouse motion.
++    const auto window = GetWindowInfoById(windowId);
++    PointerStyle style;
++    return window && SelectPointerChangeArea(*window, style, logicalX, logicalY);
+ }
+ 
+ void InputWindowsManager::UpdatePointerChangeAreas(const OLD::DisplayGroupInfo &displayGroupInfo)
+@@ -4471,7 +4462,7 @@ void InputWindowsManager::UpdatePointerChangeAreas(const OLD::DisplayGroupInfo &
+         windowArea.height = windowInfo.transform[SCALE_Y] != 0 ? windowInfo.area.height / windowInfo.transform[SCALE_Y]
+             : windowInfo.area.height;
+         std::vector<int32_t> pointerChangeAreas = windowInfo.pointerChangeAreas;
+-        if (!pointerChangeAreas.empty()) {
++        if (pointerChangeAreas.size() > LEFT_AREA) {
+             UpdateTopBottomArea(windowArea, pointerChangeAreas, windowHotAreas);
+             UpdateLeftRightArea(windowArea, pointerChangeAreas, windowHotAreas);
+             UpdateInnerAngleArea(windowArea, pointerChangeAreas, windowHotAreas);

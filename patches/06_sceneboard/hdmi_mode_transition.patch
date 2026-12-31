@@ -1,0 +1,522 @@
+diff --git a/BUILD.gn b/BUILD.gn
+index 375d00bc42..cc0b04ac7f 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -19,6 +19,7 @@ group("default") {
+ 
+   if (graphic_2d_feature_bootanimation_enable) {
+     deps += [ "frameworks/bootanimation:bootanimation" ]
++    deps += [ "frameworks/bootanimation:hdmi_mode_transition" ]
+     deps += [ "frameworks/bootanimation:bootanimation_para" ]
+     deps += [ "frameworks/bootanimation:bootanimation_pics" ]
+     deps += [ "frameworks/bootanimation:bootanimation_sounds" ]
+diff --git a/frameworks/bootanimation/BUILD.gn b/frameworks/bootanimation/BUILD.gn
+index afdaea9167..63a4e722b4 100644
+--- a/frameworks/bootanimation/BUILD.gn
++++ b/frameworks/bootanimation/BUILD.gn
+@@ -120,6 +120,48 @@ ohos_executable("bootanimation") {
+ 
+ ## Build bootanimation }}}
+ 
++## Build hdmi_mode_transition {{{
++ohos_executable("hdmi_mode_transition") {
++  install_enable = false
++
++  sources = [ "src/hdmi_mode_transition.cpp" ]
++
++  configs = [ ":bootanimation_config" ]
++
++  deps = [
++    "$graphic_2d_root/rosen/modules/2d_graphics:2d_graphics",
++    "$graphic_2d_root/rosen/modules/render_service_base:librender_service_base",
++    "$graphic_2d_root/rosen/modules/render_service_client:librender_service_client",
++  ]
++
++  external_deps = [
++    "hilog:libhilog",
++    "image_framework:image_native",
++    "ipc:ipc_core",
++  ]
++
++  if (is_standard_system) {
++    external_deps += [ "init:libbegetutil" ]
++  } else {
++    external_deps += [ "startup:syspara" ]
++  }
++
++  part_name = "graphic_2d"
++  subsystem_name = "graphic"
++
++  sanitize = {
++    cfi = true
++    cfi_cross_dso = true
++    debug = false
++    cfi_vcall_icall_only = true
++    integer_overflow = true
++    ubsan = true
++    boundary_sanitize = true
++  }
++  branch_protector_ret = "pac_ret"
++}
++## Build hdmi_mode_transition }}}
++
+ ## Install boot animation resource to /system/etc/graphic/ {{{
+ ohos_prebuilt_etc("bootanimation_pics") {
+   source = "data/bootpic.zip"
+diff --git a/frameworks/bootanimation/src/hdmi_mode_transition.cpp b/frameworks/bootanimation/src/hdmi_mode_transition.cpp
+new file mode 100644
+index 0000000000..ae1f7abb72
+--- /dev/null
++++ b/frameworks/bootanimation/src/hdmi_mode_transition.cpp
+@@ -0,0 +1,451 @@
++// SPDX-License-Identifier: Apache-2.0
++#include <algorithm>
++#include <atomic>
++#include <chrono>
++#include <cmath>
++#include <cstdint>
++#include <memory>
++#include <mutex>
++#include <unordered_map>
++#include <unordered_set>
++#include <vector>
++#include <unistd.h>
++#include "hilog/log.h"
++#include "parameters.h"
++#include "pixel_map.h"
++#include "effect/shader_effect.h"
++#include "recording/recording_canvas.h"
++#include "transaction/rs_interfaces.h"
++#include "transaction/rs_occlusion_data.h"
++#include "transaction/rs_render_interface.h"
++#include "ui/rs_canvas_node.h"
++#include "ui/rs_surface_node.h"
++#include "ui/rs_ui_context.h"
++#include "ui/rs_ui_director.h"
++
++#undef LOG_DOMAIN
++#define LOG_DOMAIN 0xD001406
++#undef LOG_TAG
++#define LOG_TAG "HdmiModeTransition"
++
++namespace {
++using namespace OHOS::Rosen;
++using Clock = std::chrono::steady_clock;
++using Node = std::shared_ptr<RSCanvasNode>;
++
++float Clamp01(float t)
++{
++    return std::clamp(t, 0.f, 1.f);
++}
++
++float Smooth(float t)
++{
++    t = Clamp01(t);
++    return t * t * (3.f - 2.f * t);
++}
++
++float EaseInOutCubic(float t)
++{
++    t = Clamp01(t);
++    return t < 0.5f ? 4.f * t * t * t : 1.f - std::pow(-2.f * t + 2.f, 3.f) * 0.5f;
++}
++
++float EaseOutCubic(float t)
++{
++    t = Clamp01(t);
++    float u = 1.f - t;
++    return 1.f - u * u * u;
++}
++
++struct ProbeState {
++    pid_t myPid = 0;
++    std::mutex mutex;
++    std::unordered_set<pid_t> initialPids;
++    std::vector<NodeId> candidateNodes;
++    std::atomic<bool> restartCleared{false};
++    std::atomic<bool> desktopVisible{false};
++    std::atomic<bool> pixelsReady{false};
++    std::atomic<bool> exiting{false};
++    std::atomic<int> inFlightCaptures{0};
++    std::atomic<pid_t> detectedNewPid{0};
++};
++
++class ReadyCaptureCallback final : public SurfaceCaptureCallback {
++public:
++    ReadyCaptureCallback(std::shared_ptr<ProbeState> state, NodeId nodeId)
++        : state_(std::move(state)), nodeId_(nodeId) {}
++
++    void OnSurfaceCapture(std::shared_ptr<OHOS::Media::PixelMap> pixelmap) override
++    {
++        if (!state_) {
++            return;
++        }
++        state_->inFlightCaptures.fetch_sub(1, std::memory_order_relaxed);
++        if (state_->exiting.load(std::memory_order_acquire) ||
++            state_->pixelsReady.load(std::memory_order_acquire) || !pixelmap) {
++            return;
++        }
++        const int32_t pw = pixelmap->GetWidth();
++        const int32_t ph = pixelmap->GetHeight();
++        const int32_t stride = pixelmap->GetRowStride();
++        const uint8_t* data = pixelmap->GetPixels();
++        // Only treat full-screen surfaces (wallpaper / lockscreen / desktop) as ready;
++        // at 0.03x scale a 3840x2560 surface is ~115x76, whereas bars/docks are < 12px tall.
++        if (!data || pw < 60 || ph < 40 || stride < pw * 4) {
++            return;
++        }
++        int total = 0;
++        int painted = 0;
++        for (int32_t y = 0; y < ph; y += 2) {
++            const uint8_t* row = data + static_cast<size_t>(y) * static_cast<size_t>(stride);
++            for (int32_t x = 0; x < pw; x += 2) {
++                const uint8_t* px = row + static_cast<size_t>(x) * 4;
++                // Works for RGBA_8888 and BGRA_8888 alike (alpha is byte 3).
++                if (px[3] >= 128 && (px[0] >= 24 || px[1] >= 24 || px[2] >= 24)) {
++                    ++painted;
++                }
++                ++total;
++            }
++        }
++        if (total > 0 && painted * 100 >= total * 35) {
++            if (!state_->pixelsReady.exchange(true, std::memory_order_acq_rel)) {
++                HILOG_INFO(LOG_CORE, "pixels ready node=%{public}llu size=%{public}dx%{public}d painted=%{public}d/%{public}d",
++                           static_cast<unsigned long long>(nodeId_), pw, ph, painted, total);
++            }
++        }
++    }
++
++    void OnSurfaceCaptureHDR(std::shared_ptr<OHOS::Media::PixelMap> pixelmap,
++                             std::shared_ptr<OHOS::Media::PixelMap> /*pixelmapHDR*/) override
++    {
++        OnSurfaceCapture(std::move(pixelmap));
++    }
++
++private:
++    std::shared_ptr<ProbeState> state_;
++    NodeId nodeId_;
++};
++
++int Show(int forcedMode)
++{
++    const bool isPreview = (forcedMode >= 0);
++    const bool pc = isPreview
++        ? (forcedMode != 0)
++        : (OHOS::system::GetParameter("persist.sceneboard.ispcmode", "false") == "true");
++    auto& rs = RSInterfaces::GetInstance();
++    auto id = rs.GetDefaultScreenId();
++    auto mode = rs.GetScreenActiveMode(id);
++    float w = mode.GetScreenWidth();
++    float h = mode.GetScreenHeight();
++    auto director = RSUIDirector::Create(nullptr);
++    auto ctx = director ? director->GetRSUIContext() : nullptr;
++    if (!ctx || w <= 0 || h <= 0) {
++        HILOG_ERROR(LOG_CORE, "init failed: ctx=%{public}d size=%{public}.0fx%{public}.0f", ctx != nullptr, w, h);
++        return 1;
++    }
++
++    auto state = std::make_shared<ProbeState>();
++    state->myPid = getpid();
++    auto renderIf = ctx->GetRSRenderInterface();
++
++    if (!isPreview && renderIf) {
++        int32_t ret = renderIf->RegisterOcclusionChangeCallback(
++            [state](std::shared_ptr<RSOcclusionData> data) {
++                if (!data || state->exiting.load(std::memory_order_acquire)) {
++                    return;
++                }
++                const auto& vis = data->GetVisibleData();
++                std::lock_guard<std::mutex> lock(state->mutex);
++                if (!state->restartCleared.load(std::memory_order_acquire)) {
++                    for (const auto& item : vis) {
++                        pid_t owner = static_cast<pid_t>(item.first >> 32);
++                        if (owner > 0 && owner != state->myPid) {
++                            state->initialPids.insert(owner);
++                        }
++                    }
++                    return;
++                }
++                std::unordered_map<pid_t, std::vector<NodeId>> byPid;
++                for (const auto& item : vis) {
++                    if (item.second != WINDOW_LAYER_INFO_TYPE::ALL_VISIBLE &&
++                        item.second != WINDOW_LAYER_INFO_TYPE::SEMI_VISIBLE) {
++                        continue;
++                    }
++                    pid_t owner = static_cast<pid_t>(item.first >> 32);
++                    if (owner <= 0 || owner == state->myPid || state->initialPids.count(owner)) {
++                        continue;
++                    }
++                    byPid[owner].push_back(item.first);
++                }
++                pid_t bestPid = 0;
++                size_t bestCount = 0;
++                for (const auto& kv : byPid) {
++                    if (kv.second.size() > bestCount) {
++                        bestPid = kv.first;
++                        bestCount = kv.second.size();
++                    }
++                }
++                if (bestPid > 0 && bestCount >= 2) {
++                    state->candidateNodes = byPid[bestPid];
++                    state->detectedNewPid.store(bestPid, std::memory_order_relaxed);
++                    if (!state->desktopVisible.exchange(true, std::memory_order_acq_rel)) {
++                        HILOG_INFO(LOG_CORE, "new SceneBoard visible pid=%{public}d nodes=%{public}zu",
++                                   bestPid, bestCount);
++                    }
++                }
++            });
++        HILOG_INFO(LOG_CORE, "start pc=%{public}d myPid=%{public}d occCbRet=%{public}d", pc, state->myPid, ret);
++    }
++
++    RSSurfaceNodeConfig config;
++    config.SurfaceNodeName = "ModeTransition";
++    config.isSync = true;
++    auto surface = RSSurfaceNode::Create(config, RSSurfaceNodeType::SELF_DRAWING_WINDOW_NODE, true, false, ctx);
++    if (!surface) {
++        return 2;
++    }
++    surface->SetPositionZ(100000.f);
++    surface->SetBounds(0, 0, w, h);
++    surface->SetFrame(0, 0, w, h);
++    // Keep alpha < 1.0 (0xfe / 0.996f) so RSUniRenderVisitor never occlusion-culls
++    // the new SceneBoard wallpaper/lockscreen while they render behind this overlay.
++    surface->SetBackgroundColor(0xfe141c40);
++
++    auto add = [&](uint32_t color) {
++        auto node = RSCanvasNode::Create(true, false, ctx);
++        if (node) {
++            node->SetBackgroundColor(color);
++            surface->AddChild(node, -1);
++        }
++        return node;
++    };
++
++    auto sky = add(0);
++    auto glow = add(0);
++    auto plate = add(0x11ffffff);
++    auto stem = add(0xffe4f1ff);
++    auto base = add(0xfff0f7ff);
++    auto bezel = add(0xfff5faff);
++    auto panel = add(0xff3965c4);
++    auto winLeft = add(0x42ffffff);
++    auto winLeftBar = add(0x52ffffff);
++    auto winRight = add(0x74ffffff);
++    auto winRightBar = add(0x90ffffff);
++    auto bar = add(0xdcebf7ff);
++    Node dots[4];
++    for (int i = 0; i < 4; ++i) {
++        dots[i] = add(0xe8ffffff);
++    }
++    auto camera = add(0x882d53a8);
++
++    if (!sky || !glow || !plate || !stem || !base || !bezel || !panel ||
++        !winLeft || !winLeftBar || !winRight || !winRightBar || !bar || !camera ||
++        !dots[0] || !dots[1] || !dots[2] || !dots[3]) {
++        return 3;
++    }
++
++    // Deep HarmonyOS sapphire radial backdrop
++    sky->SetBounds(0, 0, w, h);
++    if (auto canvas = sky->BeginRecording(w, h)) {
++        Drawing::Brush brush;
++        brush.SetShaderEffect(Drawing::ShaderEffect::CreateRadialGradient(
++            Drawing::Point(w * 0.47f, h * 0.40f), std::max(w, h) * 0.85f,
++            std::vector<Drawing::ColorQuad>{0xff5c8ede, 0xff2d4a9a, 0xff131b3f},
++            {0.f, 0.48f, 1.f}, Drawing::TileMode::CLAMP));
++        canvas->AttachBrush(brush);
++        canvas->DrawRect(Drawing::Rect(0, 0, w, h));
++        sky->FinishRecording();
++    }
++
++    // Soft central breathing halo drawn once
++    const float baseScale = std::min(w, h) / 1080.f;
++    const float haloSize = 560.f * baseScale;
++    glow->SetBounds((w - haloSize) * 0.5f, (h - haloSize) * 0.5f, haloSize, haloSize);
++    if (auto canvas = glow->BeginRecording(haloSize, haloSize)) {
++        Drawing::Brush brush;
++        brush.SetShaderEffect(Drawing::ShaderEffect::CreateRadialGradient(
++            Drawing::Point(haloSize * 0.5f, haloSize * 0.5f), haloSize * 0.5f,
++            std::vector<Drawing::ColorQuad>{0x408ec5ff, 0x165e9bf2, 0x002d4a9a},
++            {0.f, 0.55f, 1.f}, Drawing::TileMode::CLAMP));
++        canvas->AttachBrush(brush);
++        canvas->DrawRect(Drawing::Rect(0, 0, haloSize, haloSize));
++        glow->FinishRecording();
++    }
++
++    const float cx = w * 0.5f;
++    const float cy = h * 0.5f;
++    const auto start = Clock::now();
++    float restartClearedMs = -1.f;
++    float desktopVisibleMs = -1.f;
++    float pixelsReadyMs = -1.f;
++    float lastProbeMs = -1000.f;
++    float fadeStartMs = -1.f;
++    bool attached = false;
++    float lastAlpha = -1.f;
++
++    while (true) {
++        float ms = std::chrono::duration<float, std::milli>(Clock::now() - start).count();
++
++        if (!isPreview) {
++            if (restartClearedMs < 0.f && ms >= 200.f &&
++                OHOS::system::GetParameter("persist.sceneboard.restart", "0") != "1") {
++                restartClearedMs = ms;
++                state->restartCleared.store(true, std::memory_order_release);
++                HILOG_INFO(LOG_CORE, "restart cleared at %{public}.0fms", ms);
++            }
++            if (desktopVisibleMs < 0.f && state->desktopVisible.load(std::memory_order_acquire)) {
++                desktopVisibleMs = ms;
++                HILOG_INFO(LOG_CORE, "desktop visible at %{public}.0fms pid=%{public}d",
++                           ms, state->detectedNewPid.load(std::memory_order_relaxed));
++            }
++            if (desktopVisibleMs >= 0.f && pixelsReadyMs < 0.f) {
++                if (state->pixelsReady.load(std::memory_order_acquire)) {
++                    pixelsReadyMs = ms;
++                } else if (renderIf && (ms - lastProbeMs) >= 120.f &&
++                           state->inFlightCaptures.load(std::memory_order_relaxed) <= 0) {
++                    std::vector<NodeId> nodes;
++                    {
++                        std::lock_guard<std::mutex> lock(state->mutex);
++                        nodes = state->candidateNodes;
++                    }
++                    RSSurfaceCaptureConfig capCfg;
++                    capCfg.scaleX = 0.03f;
++                    capCfg.scaleY = 0.03f;
++                    capCfg.useDma = false;
++                    for (NodeId nid : nodes) {
++                        state->inFlightCaptures.fetch_add(1, std::memory_order_relaxed);
++                        auto cb = std::make_shared<ReadyCaptureCallback>(state, nid);
++                        if (!renderIf->TakeSurfaceCapture(nid, cb, capCfg)) {
++                            state->inFlightCaptures.fetch_sub(1, std::memory_order_relaxed);
++                        }
++                    }
++                    lastProbeMs = ms;
++                }
++            }
++            if (fadeStartMs < 0.f) {
++                bool readyToFade = (pixelsReadyMs >= 0.f && ms >= pixelsReadyMs + 180.f && ms >= 1100.f);
++                bool fallbackFade = (desktopVisibleMs >= 0.f && ms >= desktopVisibleMs + 3400.f);
++                bool timedOut = (ms >= 10500.f);
++                if (readyToFade || fallbackFade || timedOut) {
++                    fadeStartMs = ms;
++                    HILOG_INFO(LOG_CORE, "begin fadeout at %{public}.0fms pixels=%{public}d fallback=%{public}d timeout=%{public}d",
++                               ms, readyToFade, fallbackFade, timedOut);
++                }
++            }
++        } else if (fadeStartMs < 0.f && ms >= 1500.f) {
++            fadeStartMs = ms;
++        }
++
++        float fadeIn = EaseOutCubic(ms / 130.f);
++        float fadeOut = fadeStartMs < 0.f ? 0.f : EaseInOutCubic((ms - fadeStartMs) / 360.f);
++        float morph = EaseInOutCubic((ms - 120.f) / 760.f);
++        float p = pc ? morph : (1.f - morph);
++
++        float zoom = (0.90f + 0.10f * fadeIn) * (1.f + 0.05f * fadeOut);
++        float s = baseScale * zoom;
++
++        auto place = [&](const Node& n, float ox, float oy, float bw, float bh, float r) {
++            n->SetBounds(cx + (ox - bw * 0.5f) * s, cy + (oy - bh * 0.5f) * s, bw * s, bh * s);
++            n->SetCornerRadius(r * s);
++        };
++
++        // Soft ambient halo pulse
++        float glowScale = 0.94f + 0.08f * p + 0.04f * std::sin(ms * 0.0045f) + fadeOut * 0.18f;
++        float gs = haloSize * glowScale;
++        glow->SetBounds((w - gs) * 0.5f, (h - gs) * 0.5f, gs, gs);
++        glow->SetAlpha(0.75f + 0.25f * std::sin(ms * 0.0045f));
++
++        // Subtle translucent glass card aura behind the morphing icon
++        place(plate, 0.f, 0.f, 264.f + 46.f * p, 198.f + 16.f * p, 44.f - 4.f * p);
++        plate->SetAlpha(0.85f * (1.f - fadeOut * 0.5f));
++
++        // Monitor neck & foot smoothly emerging as p -> 1
++        float standA = Smooth((p - 0.15f) / 0.75f);
++        float footA = Smooth((p - 0.28f) / 0.65f);
++        float width = 160.f + 56.f * p;
++        float height = 114.f + 4.f * p;
++        float bodyY = -16.f * p;
++
++        float stemH = 8.f + 22.f * standA;
++        place(stem, 0.f, bodyY + height * 0.5f + stemH * 0.5f - 2.f, 10.f, stemH, 2.5f);
++        stem->SetAlpha(standA);
++
++        place(base, 0.f, bodyY + height * 0.5f + 26.f * standA + 4.f, 30.f + 46.f * footA, 6.f, 3.f);
++        base->SetAlpha(footA);
++
++        // Tablet <-> Monitor bezel and inner screen
++        place(bezel, 0.f, bodyY, width, height, 20.f - 10.f * p);
++        place(panel, 0.f, bodyY, width - 14.f, height - 14.f, 14.f - 7.f * p);
++
++        // Tablet camera dot (visible only in tablet mode)
++        place(camera, width * 0.5f - 3.6f, bodyY, 3.6f, 3.6f, 1.8f);
++        camera->SetAlpha(Clamp01(1.f - p * 2.2f));
++
++        // Floating multi-window preview cards emerging inside PC screen
++        float winA = Smooth((p - 0.20f) / 0.70f);
++        float winShift = (1.f - winA) * 10.f;
++        place(winLeft, -34.f, bodyY - 8.f + winShift, 96.f, 60.f, 6.f);
++        winLeft->SetAlpha(winA);
++        place(winLeftBar, -34.f, bodyY - 33.f + winShift, 96.f, 10.f, 4.f);
++        winLeftBar->SetAlpha(winA);
++
++        place(winRight, 34.f, bodyY + 2.f + winShift * 1.4f, 82.f, 52.f, 6.f);
++        winRight->SetAlpha(winA);
++        place(winRightBar, 34.f, bodyY - 19.f + winShift * 1.4f, 82.f, 10.f, 4.f);
++        winRightBar->SetAlpha(winA);
++
++        // Bottom gesture bar (Tablet) <-> PC SmartDock capsule + app dots
++        float dockW = 46.f + 64.f * p;
++        float dockH = 4.f + 6.f * p;
++        float dockY = bodyY + height * 0.5f - 14.f - 1.f * p;
++        place(bar, 0.f, dockY, dockW, dockH, dockH * 0.5f);
++        bar->SetAlpha(0.90f - 0.35f * p);
++
++        float dotA = Smooth((p - 0.45f) / 0.50f);
++        for (int i = 0; i < 4; ++i) {
++            float dx = (i - 1.5f) * 16.f;
++            place(dots[i], dx, dockY, 6.f, 6.f, 2.f);
++            dots[i]->SetAlpha(dotA);
++        }
++
++        // Max alpha 0.996f keeps the overlay visually opaque while preventing RS
++        // opaque-region occlusion of the restarting SceneBoard windows beneath it.
++        float alpha = 0.996f * fadeIn * (1.f - fadeOut);
++        if (std::fabs(alpha - lastAlpha) > 1e-4f) {
++            surface->SetAlpha(alpha);
++            lastAlpha = alpha;
++        }
++        if (!attached) {
++            surface->AttachToDisplay(id);
++            attached = true;
++        }
++        director->SendMessages();
++        if (fadeOut >= 1.f) {
++            break;
++        }
++        usleep(16667);
++    }
++    state->exiting.store(true, std::memory_order_release);
++    surface->DetachToDisplay(id);
++    director->SendMessages();
++    // Allow RenderService to process DetachToDisplay before teardown.
++    usleep(35000);
++    HILOG_INFO(LOG_CORE, "exit clean");
++    _exit(0);
++}
++}
++
++int main(int argc, char** argv)
++{
++    int forcedMode = -1;
++    if (argc > 1) {
++        if (argv[1][0] == 'p') {
++            forcedMode = 1;
++        } else if (argv[1][0] == 't') {
++            forcedMode = 0;
++        }
++    }
++    // Never let stalled graphics IPC strand a layer over the new desktop.
++    alarm(13);
++    return Show(forcedMode);
++}

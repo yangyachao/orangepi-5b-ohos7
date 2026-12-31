@@ -1,5 +1,27 @@
 # Orange Pi 5B · HDMI SceneBoard 离线构建与验证
 
+## HDMI PC ↔ 平板模式切换过渡动画
+
+2026-12-31，原 Orange Pi 5B 的 .48 HDMI 电脑模式，3840×2560、50 Hz。备份后新增 `/system/bin/hdmi_mode_transition` 与 `/system/etc/init/hdmi_mode_transition.cfg`，重启后根分区保持只读，保留用户数据，未影响冷启动与 LCD2 镜像。
+
+- 切换电脑/平板模式时 `SceneBoard` 会退出并冷启动，原路径在旧进程退出到新壁纸首帧渲染之间存在数秒黑屏。现由 `init` 条件服务在 `bootevent.boot.completed=true && persist.sceneboard.restart=1` 时于 1 ms 内拉起独立 RS 覆盖层进程（`uid: graphics`、`secon: u:r:bootanimation:s0`、`once: 1`），渲染鸿蒙风格蓝紫径向光晕与平板 ↔ 宽屏显示器双向变形动效，冷启动不触发。
+- 过渡层最大不透明度保持 `0.996f` 以避免 RenderService 不透明遮挡剔除，监听 `RSRenderInterface::RegisterOcclusionChangeCallback` 识别新 `SceneBoard` 多窗口首次可见，再通过 `TakeSurfaceCapture` 低分辨率采样验证全屏新桌面像素已实际绘制（非全黑）后平滑淡出并 `DetachToDisplay`，附带 `10.5s` 兜底淡出与 `alarm(13)` 硬超时保护，避免异常时覆盖层残留。
+- 50 Hz 无缓存 DRM 主平面（plane 57）逐帧实测：PC → 平板共采样 370 帧（最低亮度 87.7，6.08s 像素就绪淡出）、平板 → PC 共采样 456 帧（最低亮度 70.9，8.49s 像素就绪淡出），双向均为 **0 帧黑屏**；冷启动零误触发，正式 GN/CFI 产物双轮切换均以退出码 `0` 正常结束且无新增崩溃。
+- `scripts/setup.sh` 应用 `patches/06_sceneboard/hdmi_mode_transition.patch` 后，重编 `graphic/graphic_2d/hdmi_mode_transition`（`install_enable = false`，不进入 LCD2 镜像），`compose_lcd2.py --hdmi` 与 `readback.py --hdmi` 已接入二进制及 `scripts/sceneboard/hdmi_mode_transition.cfg`，25 项 Python 单测及 HDMI/LCD2 双离线合成回读均通过。本次正式产物 SHA-256 为 `d7462c86719dbe1dd9a0f2361a1280aa79e7ef2e47a11afd695a703a8cb40c7b`。
+
+## HDMI PC 窗口缩放指针
+
+2026-12-31，原 Orange Pi 5B 的 .48 HDMI 电脑模式，3840×2560、50 Hz。备份后只更新 libmmi-server.z.so，保留用户数据。系统分区重启后为只读。
+
+- 输入服务按显示组保存窗口缩放区域，两个命中检查却仍读取旧表。修正查表后，设备枚举状态仍会导致跳过初始化。现按 SceneBoard 窗口数据更新热区，检查八个方向的配置长度，应用回写指针时也沿用相同命中逻辑。
+- 文件管理、浏览器、设置在 (500,300,2400,1600) 各测四角、四边和标题栏，共 27 个检查点。通过 HDC 注入移动并读取输入服务的 currentMouseStyle，左上角起顺时针依次为 12、6、11、5、12、6、11、5，标题栏为 0。文件管理右下角拖动中保持 12，窗口放大至 2650×1800 后缩回。最大化后八项热区为零，右边指针为 0。未做实体鼠标目测。
+- scripts/setup.sh 应用 mmi_resize.patch 后，重编 multimodalinput/input/libmmi-server.z.so。HDMI 合成和回读脚本已接入该库，22 项单测通过，未重新生成完整镜像。实机库 SHA-256 为 26870ac879a55e689f67bb0e955d11927902285d0c6afa58e7664792c733bb61。
+- 复测前将可缩放窗口置于前台且无遮挡。下列命令会移动指针，不点击或改变尺寸。
+
+```bash
+python3 scripts/tests/hdmi_cursor.py "$TARGET" filemanager0 500 300 2400 1600
+```
+
 ## HDMI PC 窗口黑角与还原后拖动偏移修复
 
 2026-12-31，原 Orange Pi 5B，.48 HDMI 电脑模式，3840×2560、50 Hz。备份后仅替换 SceneBoard 主 HAP 和 ArkUI 兼容库，两轮重启均保留用户数据，未重新刷写整包。第二轮启动后核对系统分区只读、文件摘要和 PC 模式。

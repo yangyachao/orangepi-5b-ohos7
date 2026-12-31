@@ -48,6 +48,9 @@ def assemble(root, target, fresh=None, *, hdmi=False):
         }
         files.extend('/system/etc/graphic/' + name for name in graphics)
         files.extend(['/system/etc/param/ohos.para.dac',
+                      '/system/lib64/libmmi-server.z.so',
+                      '/system/bin/hdmi_mode_transition',
+                      '/system/etc/init/hdmi_mode_transition.cfg',
                       '/system/etc/window/resources/display_manager_config.xml'])
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         work = Path(tmp).resolve()
@@ -116,6 +119,8 @@ def assemble(root, target, fresh=None, *, hdmi=False):
         }
         if hdmi:
             rebuilt['libwm.z.so'] = 'window/window_manager'
+            rebuilt['libmmi-server.z.so'] = 'multimodalinput/input'
+            rebuilt['hdmi_mode_transition'] = 'graphic/graphic_2d'
         for path in files:
             name = Path(path).name
             dest = work / name
@@ -123,6 +128,8 @@ def assemble(root, target, fresh=None, *, hdmi=False):
                 shutil.copyfile(graphics[name], dest)
             elif name in rebuilt:
                 shutil.copyfile(out / rebuilt[name] / name, dest)
+            elif name == 'hdmi_mode_transition.cfg':
+                shutil.copyfile(Path(__file__).with_name(name), dest)
             elif name == 'unirender.config':
                 dest.write_text('ENABLED_FOR_ALL\n')
             elif name == 'window_manager_config.xml':
@@ -167,9 +174,11 @@ def assemble(root, target, fresh=None, *, hdmi=False):
             if not path.startswith('/system/app/SceneBoard/') and name != 'unirender.config':
                 if name in entries(str(Path(path).parent)):
                     commands.append('rm ' + path)
-            mode = {'ohos.para': '0100500', 'write_updater': '0100755'}.get(name, '0100644')
+            mode = {'ohos.para': '0100500', 'write_updater': '0100755', 'hdmi_mode_transition': '0100755'}.get(name, '0100644')
             commands += [f'write {name} {path}', f'set_inode_field {path} mode {mode}']
         commands.append('set_inode_field /system/bin/write_updater gid 2000')
+        if hdmi:
+            commands.append('set_inode_field /system/bin/hdmi_mode_transition gid 2000')
         subprocess.run(['debugfs', '-w', '-f', '-', img], cwd=work, text=True,
                        input='\n'.join(commands) + '\n', check=True)
         for path in files:

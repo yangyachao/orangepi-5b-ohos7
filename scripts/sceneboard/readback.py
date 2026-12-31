@@ -117,6 +117,15 @@ def verify(root, image, *, composed=False, hdmi=False):
                                     'platformsdk/screen_session_manager_client'):
                 expected_file = out / 'window/window_manager' / Path(path).name
             require(filecmp.cmp(extract(path), expected_file, shallow=False), path)
+        if composed and hdmi:
+            mmi = 'libmmi-server.z.so'
+            require(filecmp.cmp(extract('lib64/' + mmi), out / 'multimodalinput/input' / mmi, shallow=False), mmi)
+            require(filecmp.cmp(extract('bin/hdmi_mode_transition'),
+                                out / 'graphic/graphic_2d/hdmi_mode_transition', shallow=False),
+                    'hdmi_mode_transition')
+            require(filecmp.cmp(extract('etc/init/hdmi_mode_transition.cfg'),
+                                Path(__file__).with_name('hdmi_mode_transition.cfg'), shallow=False),
+                    'hdmi_mode_transition.cfg')
         if composed:
             cast = out / 'castplus/sharing_framework'
             cast_services = root / 'foundation/CastEngine/castengine_wifi_display/services'

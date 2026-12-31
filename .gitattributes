@@ -7,3 +7,4 @@ patches/upgrades/from46/*.patch -text whitespace=-blank-at-eol,cr-at-eol
 patches/06_sceneboard/window_scene_board.patch -text whitespace=-blank-at-eol,cr-at-eol
 patches/06_sceneboard/hdmi_pc.patch -text whitespace=-blank-at-eol,cr-at-eol
 patches/06_sceneboard/pc_corners.patch -text whitespace=-blank-at-eol,cr-at-eol
+patches/06_sceneboard/mmi_resize.patch -text whitespace=-blank-at-eol
