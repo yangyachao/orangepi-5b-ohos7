@@ -1,6 +1,7 @@
 """Offline verification of the actual SceneBoard system ext4 image. Never mounts or writes it."""
 import filecmp
 import hdmi_pc_apps
+import node_probe_policy as probe
 import source_hap
 import xml.etree.ElementTree as ET
 from workspace import configs
@@ -67,7 +68,8 @@ def check_window_config(xml, *, hdmi=False):
                 'HDMI floating windows require defaultCornerRadiusL to clip square corners')
 
 
-def verify(root, image, *, composed=False, hdmi=False):
+def verify(root, image, *, composed=False, hdmi=False, node_id=None):
+    require(not node_id or (hdmi and composed), 'Node Probe requires composed HDMI')
     out = root / 'out/orangepi_5b'
     require(image.is_file() and 0 < image.stat().st_size <= 0x400000 * 512, 'system partition size')
     subprocess.run(['e2fsck', '-fn', image], check=True)
@@ -118,6 +120,13 @@ def verify(root, image, *, composed=False, hdmi=False):
                 expected_file = out / 'window/window_manager' / Path(path).name
             require(filecmp.cmp(extract(path), expected_file, shallow=False), path)
         if composed and hdmi:
+            if node_id:
+                probe.check(extract('etc/param/appfwk.para').read_text(),
+                            extract('etc/ability_runtime/' + probe.ALLOW_FILE).read_text(), node_id)
+            else:
+                # Do not accept a diagnostic image as a standard HDMI release.
+                require('const.max_native_child_process = 0' in
+                        extract('etc/param/appfwk.para').read_text().splitlines(), 'unexpected child quota')
             mmi = 'libmmi-server.z.so'
             require(filecmp.cmp(extract('lib64/' + mmi), out / 'multimodalinput/input' / mmi, shallow=False), mmi)
             require(filecmp.cmp(extract('bin/hdmi_mode_transition'),
@@ -215,7 +224,8 @@ if __name__ == '__main__':
     parser.add_argument('image', type=Path, nargs='?')
     parser.add_argument('--composed', action='store_true', help='check the LCD2 compatibility image')
     parser.add_argument('--hdmi', action='store_true', help='verify a composed HDMI image')
+    probe.add_options(parser)
     args = parser.parse_args()
     source = args.source.resolve()
     verify(source, args.image or source / 'out/orangepi_5b/packages/phone/images/system.img',
-           composed=args.composed or args.hdmi, hdmi=args.hdmi)
+           composed=args.composed or args.hdmi, hdmi=args.hdmi, node_id=args.node_id)

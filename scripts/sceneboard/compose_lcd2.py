@@ -1,6 +1,7 @@
 """Assemble the LCD2 or HDMI SceneBoard image offline. Does not access any device."""
 from pathlib import Path
 import hdmi_pc_apps
+import node_probe_policy as probe
 import source_hap
 import filecmp
 from check_registry import manifest
@@ -32,7 +33,8 @@ def app_changes(current, supplied, *, hdmi=False):
     return (current - expected) | (current & supplied)
 
 
-def assemble(root, target, fresh=None, *, hdmi=False):
+def assemble(root, target, fresh=None, *, hdmi=False, node_id=None):
+    require(not node_id or hdmi, 'Node Probe requires HDMI')
     if fresh is None:
         fresh = root / 'out/orangepi_5b/packages/phone/images/system.img'
     require(not target.exists(), 'use a new output filename')
@@ -77,6 +79,17 @@ def assemble(root, target, fresh=None, *, hdmi=False):
                                            text=True, stderr=subprocess.PIPE)
             return {r.split('/')[5] for r in data.splitlines()
                     if r.startswith('/') and r.split('/')[5] not in ('', '.', '..')}
+
+        probe_files = {}
+        if node_id:
+            directory = '/system/etc/ability_runtime'
+            require(probe.ALLOW_FILE not in entries(directory), 'existing child process allowlist')
+            if 'ability_runtime' not in entries('/system/etc'):
+                commands += ['mkdir ' + directory, f'set_inode_field {directory} mode 040755']
+            params_path = '/system/etc/param/appfwk.para'
+            extract(fresh, params_path, work / 'original.para')
+            probe_files = probe.policy((work / 'original.para').read_text(), node_id)
+            files.extend([params_path, directory + '/' + probe.ALLOW_FILE])
 
         app = '/system/app/'
         dirs = entries(app)
@@ -124,7 +137,9 @@ def assemble(root, target, fresh=None, *, hdmi=False):
         for path in files:
             name = Path(path).name
             dest = work / name
-            if name in graphics:
+            if name in probe_files:
+                dest.write_text(probe_files[name])
+            elif name in graphics:
                 shutil.copyfile(graphics[name], dest)
             elif name in rebuilt:
                 shutil.copyfile(out / rebuilt[name] / name, dest)
@@ -179,7 +194,7 @@ def assemble(root, target, fresh=None, *, hdmi=False):
             if not path.startswith('/system/app/SceneBoard/') and name != 'unirender.config':
                 if name in entries(str(Path(path).parent)):
                     commands.append('rm ' + path)
-            mode = {'ohos.para': '0100500', 'write_updater': '0100755', 'hdmi_mode_transition': '0100755'}.get(name, '0100644')
+            mode = {'appfwk.para': '0100500', 'ohos.para': '0100500', 'write_updater': '0100755', 'hdmi_mode_transition': '0100755'}.get(name, '0100644')
             commands += [f'write {name} {path}', f'set_inode_field {path} mode {mode}']
         commands.append('set_inode_field /system/bin/write_updater gid 2000')
         if hdmi:
@@ -191,7 +206,7 @@ def assemble(root, target, fresh=None, *, hdmi=False):
             extract(img, path, actual)
             require(filecmp.cmp(actual, work / Path(path).name, shallow=False), path)
             actual.unlink()
-        verify(root, img, composed=True, hdmi=hdmi)
+        verify(root, img, composed=True, hdmi=hdmi, node_id=node_id)
         img.rename(target)
 
 
@@ -201,5 +216,6 @@ if __name__ == '__main__':
     parser.add_argument('root', type=Path)
     parser.add_argument('target', type=Path)
     parser.add_argument('--hdmi', action='store_true')
+    probe.add_options(parser)
     args = parser.parse_args()
-    assemble(args.root.resolve(), args.target.resolve(), hdmi=args.hdmi)
+    assemble(args.root.resolve(), args.target.resolve(), hdmi=args.hdmi, node_id=args.node_id)

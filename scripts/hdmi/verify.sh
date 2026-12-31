@@ -3,7 +3,7 @@
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 source "$repo/scripts/lcd2/env.sh"
-[[ $# == 1 ]] || { echo "Usage: $0 HDMI_PACKAGE_DIRECTORY" >&2; exit 2; }
+[[ $# == 1 || ( $# == 2 && ( ${2:-} == --node-probe || ${2:-} == --rscode-node ) ) ]] || { echo "Usage: $0 HDMI_PACKAGE_DIRECTORY [--node-probe|--rscode-node]" >&2; exit 2; }
 out=$(realpath "$1")
 (
     cd "$out"
@@ -34,4 +34,4 @@ bash "$repo/scripts/hdmi/media.sh" verify "$img/vendor.img"
 cmp audio.json "$repo/overlays/vendor/orangepi/orangepi_5b/hals/audio/alsa_adapter.json"
 debugfs -R 'dump /etc/audio/audio_policy_config.xml audio_policy_config.xml' "$img/chip_prod.img"
 cmp audio_policy_config.xml "$repo/overlays/vendor/orangepi/orangepi_5b/hals/audio/config/audio_policy_config.xml"
-python3 -B "$repo/scripts/sceneboard/readback.py" "$OHOS_ROOT" "$img/system.img" --hdmi
+python3 -B "$repo/scripts/sceneboard/readback.py" "$OHOS_ROOT" "$img/system.img" --hdmi "${@:2}"

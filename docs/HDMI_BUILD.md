@@ -213,3 +213,23 @@ bash scripts/hdmi/verify.sh "$dest"
 - 现场确认拔插后恢复出画，SceneBoard PID 保持 1857，未新增崩溃，窗口保持 3840×2560，IWS 登录页正常。软件模拟观察到 DRM disconnected → connected，但显示服务事件记录仅见开机连接，无法确认本轮实机经历与首次故障完全相同的移除和重建序列。
 - 系统合成清单增至 52 项，合成和回读均使用本次编译的窗口管理库。focus/system.img 已通过 70 个 HAP、系统回读、库逐字节比对及 e2fsck 检查。旧 candidate1/update.img 未改动，不含本修复。本次单库测试后另行封装了文首预发布包。高分辨率桌面缩放另行处理。
 
+### 可选的 RSCode 原生子进程诊断
+
+仅开发环境使用 `scripts/hdmi/pack-hdmi 新目录 --node-probe`，验收时同样传入
+`scripts/hdmi/verify.sh 同目录 --node-probe`。常规 HDMI 包不带此策略。
+诊断镜像仅为独立 Node Probe 开启签名标识白名单，普通子进程配额为 1，
+全局多进程模式保持关闭。该参数按应用 token 计数。
+诊断 HAP 单独安装，release profile 的 `bundle-info.app-identifier` 须与
+`scripts/sceneboard/node_probe_policy.py` 的 `PROBE_ID` 一致。
+不要用空标识或给正式应用复用此标识。
+
+在 HDMI .48 原板上，连续启动三次、关闭诊断应用再启动一次，均返回
+`Node returned zero`。探针验证 Node v22.23.4 和固定 JS 运算，扩展宿主另行测试。
+
+主包 0.5.19 使用另一套互斥的开发选项。打包和验收分别使用
+`scripts/hdmi/pack-hdmi 新目录 --rscode-node` 和
+`scripts/hdmi/verify.sh 同目录 --rscode-node`。白名单仅含主包签名标识
+`com.yangyachao.rscode`，不预装应用。单独安装后先用
+`bm dump -n com.yangyachao.rscode` 核实 appIdentifier，再用
+`aa start -b com.yangyachao.rscode -a NodeDiagnosticAbility` 检测能力、运行固定脚本。
+旧包 `com.example.rscode.ohospreview` 的沙箱独立，保留旧包即可保留原草稿。
