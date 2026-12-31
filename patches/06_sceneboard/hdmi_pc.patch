@@ -987,3 +987,195 @@ index b3298ec..443d8dd 100644
    buttonDiameterSingleFold: number = ResUtils.getConvertNumber($r('app.float.Single_fold_control_center_button_diameter'));
    buttonLabelSpace: number = ResUtils.getConvertNumber($r('app.float.Control_center_button_label_space'));
    buttonLabelHeight: number = ResUtils.getConvertNumber($r('app.float.Control_center_button_font_lineheight'));
+diff --git a/feature/smartdock/pcsmartdock/src/main/ets/default/layout/DockStatusBarComponent.ets b/feature/smartdock/pcsmartdock/src/main/ets/default/layout/DockStatusBarComponent.ets
+index 2fe1157..8cead7b 100644
+--- a/feature/smartdock/pcsmartdock/src/main/ets/default/layout/DockStatusBarComponent.ets
++++ b/feature/smartdock/pcsmartdock/src/main/ets/default/layout/DockStatusBarComponent.ets
+@@ -69,6 +69,9 @@ import { StatusBarGroupComponent } from '@ohos/statusbarcomponent/src/main/ets/p
+ import screenSessionManager from '@ohos.screenSessionManager';
+ import { RotationConstants } from '@ohos/commonconstants';
+ import { trayPanelMenuVM } from '@ohos/statusbarcomponent/src/main/ets/pc/viewmodel/TrayPanelMenuVM';
++import media from '@ohos.multimedia.media';
++import Want from '@ohos.app.ability.Want';
++import { BusinessError } from '@ohos.base';
+ 
+ const TAG = 'DockStatusBarComponent';
+ const log: LogHelper = LogHelper.getLogHelper(LogDomain.HOME, TAG);
+@@ -88,6 +91,15 @@ const HOVER_LEAVE_TIPS_DELAY: number = 0;
+ const POPUP_MIN_TEXT_WIDTH: number = 64;
+ const HARMONY_RING_WIDTH: number = 60;
+ const GROUP_COMPONENT_END_MARGIN: number = 2.5;
++const REC_CAPSULE_HEIGHT: number = 28;
++const REC_CAPSULE_BG: string = '#E84026';
++const REC_CAPSULE_HOVER_BG: string = '#D6361E';
++
++enum ScreenCaptureEvent {
++  SCREENCAPTURE_STARTED = 0,
++  SCREENCAPTURE_STOPPED = 1,
++  SCREENCAPTURE_DIED = 2,
++}
+ 
+ @Component
+ export struct DockStatusBarComponent {
+@@ -117,6 +129,12 @@ export struct DockStatusBarComponent {
+   @State showArrowButton: boolean = true;
+   private trayPosChangeCurve: curves.ICurve = curves.interpolatingSpring(0, 1, 660, 66);
+   @State pluginStyle: StatusBarStyle = StyleManager.getInstance().getDockStatusBarStyle();
++  @State isScreenRecording: boolean = false;
++  @State recordDurationText: string = '00:00';
++  @State isRecCapsuleHover: boolean = false;
++  private screenCaptureMonitor?: media.ScreenCaptureMonitor = undefined;
++  private recordTimerId: number = -1;
++  private recordStartMs: number = 0;
+ 
+   private colorModeChange(): void {
+     this.contentColor = (this.currColorMode === 0) ? DARK_COLOR : LIGHT_COLOR;
+@@ -139,6 +157,7 @@ export struct DockStatusBarComponent {
+         log.showInfo('slot to Tray when GroupWrapperComponent is ready!');
+         PcStatusBarDragMgr.getInstance().slotToTray();
+       }, 3000);
++      this.initScreenRecorderMonitor();
+     }
+     SCBScreenSessionManager.getInstance().registerScreenPropertyChangeCallbacks(this.onScreenPropertyChange);
+   }
+@@ -158,6 +177,130 @@ export struct DockStatusBarComponent {
+     PcStatusBarDragMgr.getInstance().unregisterShowArrowButtonCallback();
+     SCBScreenSessionManager.getInstance().unRegisterScreenPropertyChangeCallbacks(this.onScreenPropertyChange);
+     this.eventMgr.offAll();
++    this.releaseScreenRecorderMonitor();
++  }
++
++  private async initScreenRecorderMonitor(): Promise<void> {
++    try {
++      this.screenCaptureMonitor = await media.getScreenCaptureMonitor();
++      if (!this.screenCaptureMonitor) {
++        log.showError('getScreenCaptureMonitor returned undefined');
++        return;
++      }
++      this.screenCaptureMonitor.on('systemScreenRecorder', (state: ScreenCaptureEvent) => {
++        log.showInfo(`PC dock screen recorder event state: ${state}`);
++        if (state === ScreenCaptureEvent.SCREENCAPTURE_DIED) {
++          this.updateScreenRecordingState(false);
++          return;
++        }
++        this.updateScreenRecordingState(state === ScreenCaptureEvent.SCREENCAPTURE_STARTED);
++      });
++      this.updateScreenRecordingState(this.screenCaptureMonitor.isSystemScreenRecorderWorking);
++    } catch (e) {
++      log.showError(`initScreenRecorderMonitor error: ${e}`);
++    }
++  }
++
++  private releaseScreenRecorderMonitor(): void {
++    this.clearRecordTimer();
++    if (this.screenCaptureMonitor) {
++      try {
++        this.screenCaptureMonitor.off('systemScreenRecorder');
++      } catch (e) {
++        log.showWarn(`releaseScreenRecorderMonitor off error: ${e}`);
++      }
++      this.screenCaptureMonitor = undefined;
++    }
++  }
++
++  private clearRecordTimer(): void {
++    if (this.recordTimerId !== -1) {
++      clearInterval(this.recordTimerId);
++      this.recordTimerId = -1;
++    }
++  }
++
++  private formatRecordDuration(totalSec: number): string {
++    const sec = Math.max(0, Math.floor(totalSec));
++    const hours = Math.floor(sec / 3600);
++    const mins = Math.floor((sec % 3600) / 60);
++    const rem = sec % 60;
++    const mm = mins < 10 ? `0${mins}` : `${mins}`;
++    const ss = rem < 10 ? `0${rem}` : `${rem}`;
++    return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
++  }
++
++  private updateScreenRecordingState(recording: boolean): void {
++    if (recording === this.isScreenRecording) {
++      return;
++    }
++    this.isScreenRecording = recording;
++    this.clearRecordTimer();
++    if (recording) {
++      this.recordStartMs = Date.now();
++      this.recordDurationText = '00:00';
++      this.recordTimerId = setInterval(() => {
++        this.recordDurationText = this.formatRecordDuration((Date.now() - this.recordStartMs) / 1000);
++      }, 500);
++    } else {
++      this.recordDurationText = '00:00';
++      this.isRecCapsuleHover = false;
++    }
++  }
++
++  private stopScreenRecording(): void {
++    const want: Want = {
++      bundleName: 'com.ohos.screenrecorder',
++      abilityName: 'com.ohos.screenrecorder.ServiceExtAbility',
++    };
++    GlobalContext.getContext().startServiceExtensionAbility(want).then(() => {
++      log.showInfo('stop screenrecorder from PC dock capsule success');
++    }).catch((error: BusinessError) => {
++      log.showError(`stop screenrecorder failed: ${error?.code} ${error?.message}`);
++    });
++  }
++
++  @Builder
++  screenRecorderCapsule() {
++    Row({ space: 6 }) {
++      Stack() {
++        Row()
++          .width(7)
++          .height(7)
++          .borderRadius(1.5)
++          .backgroundColor('#FFFFFF')
++      }
++      .width(16)
++      .height(16)
++      .borderRadius(8)
++      .backgroundColor('#33FFFFFF')
++      .alignContent(Alignment.Center)
++      Text(this.recordDurationText)
++        .draggable(false)
++        .fontSize(13)
++        .fontWeight(FontWeight.Medium)
++        .fontColor('#FFFFFF')
++        .maxLines(1)
++    }
++    .key(`${TAG}_screenRecorderCapsule`)
++    .height(REC_CAPSULE_HEIGHT)
++    .padding({ left: 8, right: 10 })
++    .margin({ end: LengthMetrics.vp(6) })
++    .borderRadius(REC_CAPSULE_HEIGHT / 2)
++    .backgroundColor(this.isRecCapsuleHover ? REC_CAPSULE_HOVER_BG : REC_CAPSULE_BG)
++    .alignItems(VerticalAlign.Center)
++    .justifyContent(FlexAlign.Center)
++    .onTouch((event) => {
++      if (event?.type === TouchType.Down) {
++        event?.stopPropagation();
++      }
++    })
++    .onHover((hover: boolean) => {
++      this.isRecCapsuleHover = hover;
++    })
++    .onClick(() => {
++      this.stopScreenRecording();
++    })
+   }
+ 
+   private onShowArrowButton = (showArrowButton: boolean): void => {
+@@ -500,6 +643,9 @@ export struct DockStatusBarComponent {
+         Row()
+           .width(this.spaceRowWidth)
+           .height('100%')
++        if (this.isScreenRecording) {
++          this.screenRecorderCapsule()
++        }
+         if (this.showArrowButton) {
+           this.arrowButton()
+         }

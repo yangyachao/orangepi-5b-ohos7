@@ -156,6 +156,11 @@ def verify(root, image, *, composed=False, hdmi=False):
                     'dialogconnectionbundlename = "com.ohos.sceneboard"' in capture and
                     'dialogconnectionabilityname = "com.ohos.sceneboard.systemdialog"' in capture,
                     'capture dialog')
+            if hdmi:
+                require('com.ohos.screenshot' not in capture and
+                        'screenrecorderbundlename = "com.ohos.screenrecorder"' in capture and
+                        'screenrecorderabilityname = "com.ohos.screenrecorder.DialogAbility"' in capture,
+                        'hdmi screen recorder bundle')
             require(filecmp.cmp(extract('app/LocationDialog/LocationDialog.hap'), out / LOCATION, shallow=False),
                     'Location dialog')
             require(filecmp.cmp(extract('app/VpnDialog/VpnDialog.hap'), out / VPN, shallow=False), 'VPN dialog')

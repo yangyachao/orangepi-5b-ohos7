@@ -1,5 +1,27 @@
 # Orange Pi 5B · HDMI SceneBoard 离线构建与验证
 
+## HDMI PC 模式任务栏录屏状态胶囊与 `screencapture_config.para` 修正
+
+2026-12-31，原 Orange Pi 5B `.48` HDMI 电脑模式，3840×2560、50 Hz。备份后原子更新 `/system/app/SceneBoard/SceneBoard.hap` 与 `/system/etc/param/screencapture_config.para` 并重启，重启后根分区保持只读，保留用户数据，不影响 LCD2。
+
+- **双层根因**：
+  1. 预装录屏应用 `com.ohos.screenrecorder` 按 `deviceInfo.deviceType = tablet` 走平板 SystemLiveView 胶囊路径，未向 PC 任务栏托盘注册 `2in1` 远端插件；而电脑模式不挂载平板顶部状态栏，导致开始录屏后屏幕和任务栏均无录屏状态与停止入口。
+  2. `/system/etc/param/screencapture_config.para` 仍将 `const.multimedia.screencapture.screenrecorderbundlename` / `screenrecorderabilityname` 写为旧版 `com.ohos.screenshot` / `com.ohos.screenshot.DialogAbility`，导致 `player_framework` 的 `ScreenCaptureServer::SetSystemScreenRecorderStatus` 不识别 `com.ohos.screenrecorder`，`media.getScreenCaptureMonitor()` 的 `systemScreenRecorder` 回调与 `isSystemScreenRecorderWorking` 始终不触发（同时导致控制中心「屏幕录制」开关无法同步高亮）。
+- **修复**：
+  - `patches/06_sceneboard/hdmi_pc.patch` 在 PC 任务栏右侧 `DockStatusBarComponent.ets` 订阅 `media.getScreenCaptureMonitor()`，录屏进行中在右下角托盘箭头左侧显示华为 PC 风格红色录屏胶囊（`28 vp`、`#E84026`、停止方块 + 实时 `MM:SS` 计时，悬停加深 `#D6361E`），点击即调用 `com.ohos.screenrecorder.ServiceExtAbility` 停止并保存录屏，空闲态不占宽度。
+  - `scripts/sceneboard/compose_lcd2.py` 与 `readback.py` 仅在 `--hdmi` 链路将 `screencapture_config.para` 改为 `com.ohos.screenrecorder` / `com.ohos.screenrecorder.DialogAbility`，新增单测 `scripts/sceneboard/test_screen_recorder.py`（全量 27 项 Python 单测及 HDMI 离线合成/69 HAP 回读校验均通过）。
+- **实机验证**：
+  - 空闲态任务栏无录屏胶囊；点击控制中心「屏幕录制」开始录屏后，控制中心开关与 PC 任务栏同时收到 `systemScreenRecorder` `STARTED(0)` 事件，任务栏右下角出现红色录屏胶囊 `[3124,2466][3272,2522]` 并实时跳秒（`00:03` → `00:07`）；点击胶囊触发 `stop screenrecorder from PC dock capsule success` 与 `STOPPED(1)` 事件，录屏保存至媒体库且胶囊立即消失，零新增崩溃。
+  - 本次 `SceneBoard.hap` SHA-256 为 `df9f20c246e59ea908291029e6280aecbe31bd33cf76ab73dcecc0d985f0a358`，`screencapture_config.para` SHA-256 为 `424c4cfdc784a7427962bdea4064b51e544dc74bc7ea9803f24939a78580eb9d`。
+
+## HDMI 带音轨视频播放音频路由修复（`audio_policy_config.xml`）
+
+2026-12-31，原 Orange Pi 5B `.48` HDMI 电脑模式，3840×2560、50 Hz。备份后原子更新 `/chip_prod/etc/audio/audio_policy_config.xml` 并重启，重启后 `/chip_prod` 保持只读，保留用户数据，不影响 LCD2。
+
+- 此前媒体播放器播放无声测试片正常，但播放带 AAC 音轨的真实视频时弹窗「格式不支持或文件损坏」：`AudioPolicyService` 在 HDMI 接入后将最高优先级输出设备切为 `HDMI`（`DEVICE_TYPE_HDMI = 27`），而 `audio_policy_config.xml` 的 `primary_output` 未声明 `Hdmi_Out`（`DEVICE_TYPE_HDMI` / `PIN_OUT_HDMI`），导致 `AudioCoreService::StartClient` 报 `Cannot find session`（`-62980126` / `AUD_OUTPUT_ERR`）。
+- 现已在 `overlays/vendor/orangepi/orangepi_5b/hals/audio/config/audio_policy_config.xml` 的 `primary` 适配器补齐 `Hdmi_Out` 并加入 `primary_output` 的 `supportDevices`，`scripts/hdmi/verify.sh` 增加 `chip_prod.img` 中 `audio_policy_config.xml` 的离线逐字节回读校验，新增 `scripts/sceneboard/test_audio_policy.py`。
+- 实机复测 `com.ohos.players` 播放带 AAC 音轨的 4K 录屏视频 `VID_1798677869_008.mp4`：`hidumper -s 3009 -a "-apc"` 确认解析出 `Hdmi_Out (type=27, pin=8)`，`hidumper -s 3001 -a "-p"` 确认音频流 `Status: RUNNING`（`s16le 1ch 48000Hz`），播放进度从 `00:00` 持续推进至 `00:03+`（日志 `initProgress` 连续推进至 59%+），零 `AUD_OUTPUT_ERR` / `EGL_BAD_ALLOC` / 新增崩溃。更新后 `audio_policy_config.xml` SHA-256 为 `88a38f57c4b23d211eafccd0fff43597db7974ff6f36204de70d33a412ae08c9`。
+
 ## HDMI PC ↔ 平板模式切换过渡动画
 
 2026-12-31，原 Orange Pi 5B 的 .48 HDMI 电脑模式，3840×2560、50 Hz。备份后新增 `/system/bin/hdmi_mode_transition` 与 `/system/etc/init/hdmi_mode_transition.cfg`，重启后根分区保持只读，保留用户数据，未影响冷启动与 LCD2 镜像。

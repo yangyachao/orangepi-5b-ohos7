@@ -159,8 +159,13 @@ def assemble(root, target, fresh=None, *, hdmi=False):
             if name == 'screencapture_config.para':
                 cfg = dest.read_text()
                 require(cfg.count('com.ohos.systemui') == 2, 'unexpected screen capture dialog')
-                dest.write_text(cfg.replace('com.ohos.systemui.dialog', 'com.ohos.sceneboard.systemdialog')
-                                .replace('com.ohos.systemui', 'com.ohos.sceneboard'))
+                cfg = (cfg.replace('com.ohos.systemui.dialog', 'com.ohos.sceneboard.systemdialog')
+                          .replace('com.ohos.systemui', 'com.ohos.sceneboard'))
+                if hdmi:
+                    require(cfg.count('com.ohos.screenshot') == 2, 'unexpected screen recorder bundle')
+                    cfg = (cfg.replace('com.ohos.screenshot.DialogAbility', 'com.ohos.screenrecorder.DialogAbility')
+                              .replace('com.ohos.screenshot', 'com.ohos.screenrecorder'))
+                dest.write_text(cfg)
             if name == 'foundation.json':
                 # SceneBoard publishes SA 4606 when its client connects.
                 profile = dest.read_text()

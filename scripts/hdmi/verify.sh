@@ -16,7 +16,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
 img="$out/imgs"
 tools="$OHOS_ROOT/out/kernel/OBJ/linux-5.10/scripts"
-for part in boot_linux system vendor; do
+for part in boot_linux system vendor chip_prod; do
     e2fsck -fn "$img/$part.img"
 done
 "$tools/resource_tool" --unpack --image="$img/resource.img"
@@ -32,4 +32,6 @@ done
 debugfs -R 'dump /etc/hdfconfig/alsa_adapter.json audio.json' "$img/vendor.img"
 bash "$repo/scripts/hdmi/media.sh" verify "$img/vendor.img"
 cmp audio.json "$repo/overlays/vendor/orangepi/orangepi_5b/hals/audio/alsa_adapter.json"
+debugfs -R 'dump /etc/audio/audio_policy_config.xml audio_policy_config.xml' "$img/chip_prod.img"
+cmp audio_policy_config.xml "$repo/overlays/vendor/orangepi/orangepi_5b/hals/audio/config/audio_policy_config.xml"
 python3 -B "$repo/scripts/sceneboard/readback.py" "$OHOS_ROOT" "$img/system.img" --hdmi
