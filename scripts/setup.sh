@@ -204,6 +204,7 @@ cp -a "$REPO_ROOT/prebuilt/graphic/bootvideo.mp4"      "$OHOS_ROOT/foundation/gr
 mkdir -p "$OHOS_ROOT/device/board/orangepi/orangepi_5b/startup/early_boot_ring"
 cp -f "$REPO_ROOT/scripts/early_boot_ring/early_boot_ring.c" \
       "$REPO_ROOT/scripts/early_boot_ring/early_boot_logo.h" \
+      "$REPO_ROOT/scripts/early_boot_ring/early_boot_logo_4k.h" \
       "$REPO_ROOT/scripts/early_boot_ring/BUILD.gn" \
       "$OHOS_ROOT/device/board/orangepi/orangepi_5b/startup/early_boot_ring/"
 

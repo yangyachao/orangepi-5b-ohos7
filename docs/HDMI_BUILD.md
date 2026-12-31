@@ -1,5 +1,32 @@
 # Orange Pi 5B · HDMI SceneBoard 离线构建与验证
 
+## HDMI 4K 原生无损开机 Logo 与动画清晰度升级
+
+2026-12-31，原 Orange Pi 5B `.48` HDMI 电脑模式，3840×2560、50 Hz。备份后原子更新 `/system/etc/graphic/bootpic.zip` 与 `/vendor/bin/early_boot_ring` 并重启，重启后 `/` 与 `/vendor` 均保持只读，保留用户数据，LCD2 竖屏路径完全不受影响。
+
+- **根因**：
+  1. 早期启动阶段（`0s ~ 7.8s`）的 `/vendor/bin/early_boot_ring` 在 `3840×2560` 的 `/dev/graphics/fb0` 上沿用了 `800×800` 空间中的 `693×112` 位图并通过整数最近邻放大 `3.2×` 绘制，且 Logo 占比（`2218 px`）与后续 `bootanimation` 不一致。
+  2. `bootanimation` 阶段（`7.8s ~ 24s`）使用的旧版 `bootpic_hdmi.zip` 仅为 `1440×1440` 有损 4:2:0 JPEG（且 Logo 仍由低清位图放大生成），而 `BootPicturePlayer::OnDraw` 默认使用 `SamplingOptions()`（`FilterMode::NEAREST`）将其最近邻拉伸 `1.78×` 至 `2560×2560`，导致边缘锯齿、色度模糊与压缩振铃。
+- **修复与验证**：
+  - 使用 4962×3509 原图下采样凯泉徽标 + 同心圆解析矢量 OpenHarmony 徽标 + `HarmonyOS_Sans.ttf` 4× 超采样字标 + 4× 超采样圆角同心加载环，生成真正 `2560×2560` 1:1 像素对齐的 24 位无损 WebP（VP8L）`prebuilt/graphic/bootpic_hdmi.zip`（315 帧 / 9 圈、`ZIP_STORED`、`11.31 MiB`，零缩放、零 JPEG 振铃与色度模糊）。
+  - 新增 `scripts/early_boot_ring/early_boot_logo_4k.h`（同源 `1549×256` 无损 4K RLE）并更新 `scripts/early_boot_ring/early_boot_ring.c` 与 `scripts/setup.sh`：横屏 HDMI 模式在 `2560` 高度下 1:1 像素直写（其他横屏分辨率双线性插值），并将加载环中心/半径/圆角头精确对齐 `bootpic_hdmi.zip`（`(1280, 1738)`、`R=64`、`HW=5.25`），`portrait` 分支（LCD2）逐字节保持不变；通过 GN 重新编译 `/vendor/bin/early_boot_ring` 并同步至 `prebuilt/graphic/early_boot_ring`。
+  - 实机验证：从 DRM 主平面（`plane 57 -> fb 239`，`3840×2560`）直接抓取 `bootanimation` 阶段硬件扫描输出像素，Logo 与同心圆环 1:1 清晰锐利、无锯齿无压缩伪影，`early_boot_ring → bootanimation` 交接延迟 `0.17 ms`、`bootanimation` 退出码 `0`，零新增崩溃；新增单测 `scripts/sceneboard/test_hdmi_boot_assets.py`（全量 30 项单测与 HDMI 离线合成/回读均通过）。
+  - 本次产物 SHA-256：`bootpic_hdmi.zip` 为 `1dfc3919a1c28973756b78b1d0f2f4f21985e73a68562e2746a8eda5211a7cc8`，`early_boot_ring` 为 `e915a43f7422a0df3c333987d9e759724e52191f03bae5c9a939a3f23e744139`。
+
+## HDMI PC 模式任务栏自动隐藏与切回解锁补显修复
+
+2026-12-31，原 Orange Pi 5B `.48` HDMI 电脑模式，3840×2560、50 Hz。备份后原子更新 `/system/app/SceneBoard/SceneBoard.hap` 并重启，重启后根分区保持只读，保留用户数据，不影响 LCD2。
+
+- **根因**：
+  1. `feature/smartdock/pcsmartdock/src/main/ets/default/manager/PcDockVisibilityMgr.ets` 中注释明确要求将未开源的自动隐藏开关写死为 `false`，但两处代码误写为 `this.isAutoHide = true`，导致进入 PC 模式后 `AppStorage('isDockAutoHide')` 恒为 `true`。这导致分屏与平板切回 PC 时的全屏应用（`windowMode = FULLSCREEN`）被强制判定为 `layoutFullScreen = true`，触发 `dockVisibleCallback(false)` 隐藏 `SCBSmartDock`、拉起 `SCBSmartDockMask` 热区，并使最大化/分屏避让区忽略任务栏高度（窗口拉满至 `2560` 盖住任务栏）。
+  2. `product/pcbase/src/main/ets/SceneBoard/systemscene/SCBSmartDock.ets` 的 `onLock()` 在 `isLock` 翻转为 `false` 时未检查并补显任务栏，若 `showDockViewWithAnimation()` 在锁屏态提前到达并被跳过，解锁后可能停留在隐藏态。
+- **修复与验证**：
+  - `patches/06_sceneboard/hdmi_pc.patch` 将 `PcDockVisibilityMgr.ets` 两处 `this.isAutoHide` 修正为 `false`，并在 `SCBSmartDock.ets` 的 `onLock()` 解锁分支补齐 `this.dockVisibleState && !viewMgrPolicy.isViewShowing(ViewType.SMART_DOCK)` 时的自动补显兜底；新增单测 `scripts/sceneboard/test_dock_visibility.py`（全量 28 项单测与 HDMI 离线合成/69 HAP 回读校验均通过）。
+  - 实机验证：
+    - **PC 分屏（`Win+Left`）**：修复前 `SCBSmartDock6 ZOrd=-1` 隐藏、`SCBSmartDockMask5 ZOrd=901`、`browser0` 高度 `2560`；修复后 `SCBSmartDock6` 保持常显（`ZOrd=902`，`[0,2428,3840,132]`）、`SCBSmartDockMask5 ZOrd=-1`、`browser0` 高度精准避让至 `[0,0,1908,2428]`。
+    - **`PC → 平板（设置全屏）→ PC` 往返**：解锁时触发 `SCBSmartDock: onLock recover hidden dock`，全程零 `dockVisibleCallback: false` / `hide dock` / `SCBSmartDockMask fullscreen-0-true-true`，`SCBSmartDock6` 立即常显且零新增崩溃。
+  - 本次 `SceneBoard.hap` SHA-256 为 `ec96b25685f1971adaea76c1992f99eff0b527380070fac1592e06290d99b5e7`。
+
 ## HDMI PC 模式任务栏录屏状态胶囊与 `screencapture_config.para` 修正
 
 2026-12-31，原 Orange Pi 5B `.48` HDMI 电脑模式，3840×2560、50 Hz。备份后原子更新 `/system/app/SceneBoard/SceneBoard.hap` 与 `/system/etc/param/screencapture_config.para` 并重启，重启后根分区保持只读，保留用户数据，不影响 LCD2。

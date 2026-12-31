@@ -1179,3 +1179,46 @@ index 2fe1157..8cead7b 100644
          if (this.showArrowButton) {
            this.arrowButton()
          }
+diff --git a/feature/smartdock/pcsmartdock/src/main/ets/default/manager/PcDockVisibilityMgr.ets b/feature/smartdock/pcsmartdock/src/main/ets/default/manager/PcDockVisibilityMgr.ets
+index 0000000..1111111 100644
+--- a/feature/smartdock/pcsmartdock/src/main/ets/default/manager/PcDockVisibilityMgr.ets
++++ b/feature/smartdock/pcsmartdock/src/main/ets/default/manager/PcDockVisibilityMgr.ets
+@@ -45,7 +45,7 @@ export class DockVisibilityMgr {
+     }
+     try {
+       // 设置为开源该开关，先写死设置为 false
+-      this.isAutoHide = true;
++      this.isAutoHide = false;
+       // this.isAutoHide = settings.getValueSync(context, DATA_SHARE_DOCK_AUTO_HIDE_STYLE, '0',
+       //   settings.domainName.USER_PROPERTY) === '1';
+       settings.registerKeyObserver(context, DATA_SHARE_DOCK_AUTO_HIDE_STYLE, settings.domainName.USER_PROPERTY,
+@@ -70,7 +70,7 @@ export class DockVisibilityMgr {
+       return;
+     }
+     //设置中没有设置自动隐藏dock的开关
+-    this.isAutoHide = true;
++    this.isAutoHide = false;
+     HiSysEventUtil.reportDockAutoHide(isAutoHide);
+     AppStorage.setOrCreate('isDockAutoHide', this.isAutoHide);
+   }
+diff --git a/product/pcbase/src/main/ets/SceneBoard/systemscene/SCBSmartDock.ets b/product/pcbase/src/main/ets/SceneBoard/systemscene/SCBSmartDock.ets
+index 0000000..1111111 100644
+--- a/product/pcbase/src/main/ets/SceneBoard/systemscene/SCBSmartDock.ets
++++ b/product/pcbase/src/main/ets/SceneBoard/systemscene/SCBSmartDock.ets
+@@ -232,6 +232,16 @@ export struct SCBSmartDock {
+         log.showInfo('onLock needHideDockAfterPopupExit false');
+         this.needHideDockAfterPopupExit = false;
+       }
++      if (this.dockVisibleState && !viewMgrPolicy.isViewShowing(ViewType.SMART_DOCK)) {
++        log.showInfo('onLock recover hidden dock');
++        if (GlobalContext.getInstance().hasObject('showDockViewWithAnimation')) {
++          let showDockViewWithAnimation = (GlobalContext.getInstance()
++            .getObject('showDockViewWithAnimation')) as Function;
++          showDockViewWithAnimation();
++        } else {
++          this.showDockWithNoAnimation();
++        }
++      }
+     }
+   }
+ 
