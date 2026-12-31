@@ -1,5 +1,16 @@
 # Orange Pi 5B · HDMI SceneBoard 离线构建与验证
 
+## HDMI 4K 浏览器（毛玻璃 / WebGL Three.js）与高负载合成大块闪烁根治（Mali-G610 EGL 同步）
+
+2026-12-31，原 Orange Pi 5B `.48` HDMI 电脑模式，3840×2560、50 Hz。备份后原子更新 `/system/lib64/platformsdk/libEGL.so` 并重启，重启后根分区保持只读，保留用户数据，不影响 LCD2。
+
+- **根因**：
+  1. 反汇编 Rockchip 闭源驱动 `libmali-g610-ohos.so`（`rk_so_ver: v2`）确认其 OpenHarmony winsys 对所有 EGL 窗口面强制启用 `egl_color_buffer_set_early_display(buf, 1)`，在 `eglSwapBuffers*` 时不等 GPU 完成当前帧即向 `NativeWindowFlushBuffer` 提交缓冲区。
+  2. 在 4K 分辨率下，当浏览器渲染大量 `backdrop-filter: blur(20px)` 离屏模糊（多 FBO 切换）或大尺寸 WebGL Three.js 3D 场景（单帧 GPU 耗时 20–61 ms，超过 50Hz / 20ms VSync）时，无论是浏览器的 `RosenWeb` 还是 `render_service` 的 `ScreenNode`（`3840×2560`），均存在 GPU 尚未完成所有 `32×32` 硬件瓦片回写即被消费/扫描的竞态，表现为页面整块卡片、侧边栏或 3D 画布瞬时消失露出底层背景并紧接着下一帧恢复（实机 50Hz DRM 硬件扫描最高抓到单帧 69%–75% 画面闪失）。
+- **修复与验证**：
+  - 新增 `patches/06_sceneboard/egl_swap_finish.patch`（接入 `scripts/setup.sh`）：在 `foundation/graphic/graphic_2d/frameworks/opengl_wrapper/src/EGL/egl_wrapper_display.cpp` 的 `SwapBuffers`、`SwapBuffersWithDamageKHR` 与 `SwapBuffersWithDamageEXT` 调用底层驱动前通过线程安全懒解析的 `glFinish()` 完成当前上下文同步；`scripts/sceneboard/compose_lcd2.py` 与 `readback.py` 仅在 `--hdmi` 链路注入并逐字节回读 `/system/lib64/platformsdk/libEGL.so`，新增单测 `scripts/sceneboard/test_egl_swap_finish.py`。
+  - 实机验证：正式版 `libEGL.so`（SHA-256 `6eea3ad2d26b774beb881b1fae9ea41e93d7e89225557534baee53c716b1ae6e`）重启生效且 `/` 恢复只读后，在默认系统参数下对 `three-demo`（静止渲染 + 连续拖拽旋转 3D 地形）与 IWS 泵房全域总览页（20 个 `blur(20px)` 毛玻璃 + SVG 液态玻璃折射 + 高频悬停）跑满 50Hz DRM 硬件扫描回归均实现 **`aba_flickers = 0`**，桌面与 3D 交互流畅，零新增崩溃。
+
 ## HDMI PC 控制中心与任务栏鼠标移动外围阴影闪烁修复
 
 2026-12-31，原 Orange Pi 5B `.48` HDMI 电脑模式，3840×2560、50 Hz。备份后原子更新 `/system/app/SceneBoard/SceneBoard.hap` 并重启，重启后根分区保持只读，保留用户数据，不影响 LCD2。

@@ -1,0 +1,64 @@
+diff --git a/frameworks/opengl_wrapper/src/EGL/egl_wrapper_display.cpp b/frameworks/opengl_wrapper/src/EGL/egl_wrapper_display.cpp
+index 68207f6735..8d17003d54 100644
+--- a/frameworks/opengl_wrapper/src/EGL/egl_wrapper_display.cpp
++++ b/frameworks/opengl_wrapper/src/EGL/egl_wrapper_display.cpp
+@@ -27,6 +27,7 @@
+ #include "external_window.h"
+ #include "surface.h"
+ #include "window.h"
++#include <atomic>
+ #include <parameter.h>
+ #include <parameters.h>
+ 
+@@ -122,6 +123,27 @@ EglWrapperDisplay::~EglWrapperDisplay()
+     WLOGD("");
+ }
+ 
++// Rockchip Mali-G610 OHOS winsys sets early_display=1 and flushes buffers before
++// multi-pass FBO / WebGL fragment jobs complete, causing partial tile dropouts in 4K.
++// Synchronize the active GL context before handing buffers to Surface/DRM.
++static void FinishBeforeSwap(EglWrapperDispatchTablePtr table)
++{
++    using GlFinishFn = void (*)();
++    static std::atomic<GlFinishFn> finishFn{nullptr};
++    static std::atomic<bool> resolved{false};
++    GlFinishFn fn = finishFn.load(std::memory_order_acquire);
++    if (!resolved.load(std::memory_order_acquire)) {
++        if (table != nullptr && table->isLoad && table->egl.eglGetProcAddress != nullptr) {
++            fn = reinterpret_cast<GlFinishFn>(table->egl.eglGetProcAddress("glFinish"));
++            finishFn.store(fn, std::memory_order_release);
++        }
++        resolved.store(true, std::memory_order_release);
++    }
++    if (fn != nullptr) {
++        fn();
++    }
++}
++
+ void EglWrapperDisplay::UpdateQueryValue(EGLint *major, EGLint *minor)
+ {
+     if (minor != nullptr && major != nullptr) {
+@@ -818,6 +840,7 @@ EGLBoolean EglWrapperDisplay::SwapBuffers(EGLSurface surf)
+     EGLBoolean ret = EGL_FALSE;
+     EglWrapperDispatchTablePtr table = &gWrapperHook;
+     if (table->isLoad && table->egl.eglSwapBuffers) {
++        FinishBeforeSwap(table);
+         ret = table->egl.eglSwapBuffers(disp_, surfPtr->GetEglSurface());
+     } else {
+         WLOGE("eglSwapBuffers is invalid.");
+@@ -1146,6 +1169,7 @@ EGLBoolean EglWrapperDisplay::SwapBuffersWithDamageKHR(EGLSurface draw, EGLint *
+     EGLBoolean ret = EGL_FALSE;
+     EglWrapperDispatchTablePtr table = &gWrapperHook;
+     if (table->isLoad && table->egl.eglSwapBuffersWithDamageKHR) {
++        FinishBeforeSwap(table);
+         ret = table->egl.eglSwapBuffersWithDamageKHR(
+             disp_, surfacePtr->GetEglSurface(), rects, nRects);
+     } else {
+@@ -1346,6 +1370,7 @@ EGLBoolean EglWrapperDisplay::SwapBuffersWithDamageEXT(EGLSurface surface, const
+     EGLBoolean ret = EGL_FALSE;
+     EglWrapperDispatchTablePtr table = &gWrapperHook;
+     if (table->isLoad && table->egl.eglSwapBuffersWithDamageEXT) {
++        FinishBeforeSwap(table);
+         ret = table->egl.eglSwapBuffersWithDamageEXT(
+             disp_, surfPtr->GetEglSurface(), rects, nRects);
+     } else {

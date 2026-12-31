@@ -51,6 +51,7 @@ def assemble(root, target, fresh=None, *, hdmi=False, node_id=None):
         files.extend('/system/etc/graphic/' + name for name in graphics)
         files.extend(['/system/etc/param/ohos.para.dac',
                       '/system/lib64/libmmi-server.z.so',
+                      '/system/lib64/platformsdk/libEGL.so',
                       '/system/bin/hdmi_mode_transition',
                       '/system/etc/init/hdmi_mode_transition.cfg',
                       '/system/etc/window/resources/display_manager_config.xml'])
@@ -133,6 +134,7 @@ def assemble(root, target, fresh=None, *, hdmi=False, node_id=None):
         if hdmi:
             rebuilt['libwm.z.so'] = 'window/window_manager'
             rebuilt['libmmi-server.z.so'] = 'multimodalinput/input'
+            rebuilt['libEGL.so'] = 'graphic/graphic_2d'
             rebuilt['hdmi_mode_transition'] = 'graphic/graphic_2d'
         for path in files:
             name = Path(path).name

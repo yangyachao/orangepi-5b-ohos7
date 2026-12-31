@@ -129,6 +129,9 @@ def verify(root, image, *, composed=False, hdmi=False, node_id=None):
                         extract('etc/param/appfwk.para').read_text().splitlines(), 'unexpected child quota')
             mmi = 'libmmi-server.z.so'
             require(filecmp.cmp(extract('lib64/' + mmi), out / 'multimodalinput/input' / mmi, shallow=False), mmi)
+            require(filecmp.cmp(extract('lib64/platformsdk/libEGL.so'),
+                                out / 'graphic/graphic_2d/libEGL.so', shallow=False),
+                    'libEGL.so')
             require(filecmp.cmp(extract('bin/hdmi_mode_transition'),
                                 out / 'graphic/graphic_2d/hdmi_mode_transition', shallow=False),
                     'hdmi_mode_transition')
