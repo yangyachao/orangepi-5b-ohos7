@@ -19,6 +19,8 @@ from preinstall import POLICY, check_policy
 LCD2_PARAMS = """
 abilitymanagerservice.support.appgallery.selector=false
 const.window.multiWindowUIType=TabletSmartWindow
+const.window.support_window_pcmode_switch=true
+persist.sceneboard.ispcmode=false
 const.window.phyrotation.offset=90
 const.window.device.default_screen_rotation=0
 const.window.device.fixed_rotation=0
@@ -63,9 +65,8 @@ def check_window_config(xml, *, hdmi=False):
     # RESIZE_EACH_FRAME resize only when freeMultiWindowSupport_ is false.
     require(not any(node.get('enable') == 'true' for node in root.findall('freeMultiWindow')),
             'free multi-window hides native PC titlebar decor')
-    if hdmi:
-        require(root.findtext('windowEffect/appWindows/cornerRadius/float') == 'defaultCornerRadiusL',
-                'HDMI floating windows require defaultCornerRadiusL to clip square corners')
+    require(root.findtext('windowEffect/appWindows/cornerRadius/float') == 'defaultCornerRadiusL',
+            'floating windows require defaultCornerRadiusL to clip square corners')
 
 
 def verify(root, image, *, composed=False, hdmi=False, node_id=None):
@@ -112,21 +113,14 @@ def verify(root, image, *, composed=False, hdmi=False, node_id=None):
             folder, _, name = lib.rpartition('/')
             path = str(Path('lib64') / folder / ('lib' + name + '.z.so'))
             expected_file = out / 'packages/phone/system' / path
-            if composed and hdmi and lib == 'wm':
+            if composed and lib == 'wm':
                 expected_file = out / 'window/window_manager' / Path(path).name
             if composed and lib in ('platformsdk/scene_session_manager',
                                     'platformsdk/screen_session_manager',
                                     'platformsdk/screen_session_manager_client'):
                 expected_file = out / 'window/window_manager' / Path(path).name
             require(filecmp.cmp(extract(path), expected_file, shallow=False), path)
-        if composed and hdmi:
-            if node_id:
-                probe.check(extract('etc/param/appfwk.para').read_text(),
-                            extract('etc/ability_runtime/' + probe.ALLOW_FILE).read_text(), node_id)
-            else:
-                # Do not accept a diagnostic image as a standard HDMI release.
-                require('const.max_native_child_process = 0' in
-                        extract('etc/param/appfwk.para').read_text().splitlines(), 'unexpected child quota')
+        if composed:
             mmi = 'libmmi-server.z.so'
             require(filecmp.cmp(extract('lib64/' + mmi), out / 'multimodalinput/input' / mmi, shallow=False), mmi)
             require(filecmp.cmp(extract('lib64/platformsdk/libEGL.so'),
@@ -138,6 +132,14 @@ def verify(root, image, *, composed=False, hdmi=False, node_id=None):
             require(filecmp.cmp(extract('etc/init/hdmi_mode_transition.cfg'),
                                 Path(__file__).with_name('hdmi_mode_transition.cfg'), shallow=False),
                     'hdmi_mode_transition.cfg')
+        if composed and hdmi:
+            if node_id:
+                probe.check(extract('etc/param/appfwk.para').read_text(),
+                            extract('etc/ability_runtime/' + probe.ALLOW_FILE).read_text(), node_id)
+            else:
+                # Do not accept a diagnostic image as a standard HDMI release.
+                require('const.max_native_child_process = 0' in
+                        extract('etc/param/appfwk.para').read_text().splitlines(), 'unexpected child quota')
         if composed:
             cast = out / 'castplus/sharing_framework'
             cast_services = root / 'foundation/CastEngine/castengine_wifi_display/services'
@@ -168,17 +170,15 @@ def verify(root, image, *, composed=False, hdmi=False, node_id=None):
                     'dialogconnectionbundlename = "com.ohos.sceneboard"' in capture and
                     'dialogconnectionabilityname = "com.ohos.sceneboard.systemdialog"' in capture,
                     'capture dialog')
-            if hdmi:
-                require('com.ohos.screenshot' not in capture and
-                        'screenrecorderbundlename = "com.ohos.screenrecorder"' in capture and
-                        'screenrecorderabilityname = "com.ohos.screenrecorder.DialogAbility"' in capture,
-                        'hdmi screen recorder bundle')
+            require('com.ohos.screenshot' not in capture and
+                    'screenrecorderbundlename = "com.ohos.screenrecorder"' in capture and
+                    'screenrecorderabilityname = "com.ohos.screenrecorder.DialogAbility"' in capture,
+                    'screen recorder bundle')
             require(filecmp.cmp(extract('app/LocationDialog/LocationDialog.hap'), out / LOCATION, shallow=False),
                     'Location dialog')
             require(filecmp.cmp(extract('app/VpnDialog/VpnDialog.hap'), out / VPN, shallow=False), 'VPN dialog')
             expected_modules = dict(sources(root))
-            if hdmi:
-                expected_modules.update(hdmi_pc_apps.artifacts(root))
+            expected_modules.update(hdmi_pc_apps.artifacts(root))
             for rel, src in expected_modules.items():
                 if rel.startswith('SceneBoard/'):
                     continue
@@ -199,16 +199,19 @@ def verify(root, image, *, composed=False, hdmi=False, node_id=None):
             require([(s['libpath'], s['run-on-create']) for s in services if s['name'] == 4606] ==
                     [('libsms.z.so', False)], 'service 4606')
             require(extract('etc/unirender.config').read_text().strip() == 'ENABLED_FOR_ALL', 'UniRender')
+            dac_lines = extract('etc/param/ohos.para.dac').read_text().splitlines()
+            require(HDMI_DAC_RULE in dac_lines, 'missing persist.sceneboard DAC rule')
             if hdmi:
                 require(not any(p.startswith('const.window.device.orientation_map=') for p in params),
                         'unexpected LCD2 orientation map')
-                dac_lines = extract('etc/param/ohos.para.dac').read_text().splitlines()
-                require(HDMI_DAC_RULE in dac_lines, 'missing persist.sceneboard DAC rule')
                 dmc = ET.fromstring(extract('etc/window/resources/display_manager_config.xml').read_text())
                 require(dmc.findtext('dpi') == HDMI_DPI, f'expected HDMI dpi={HDMI_DPI}')
                 for name, src_name in (('bootpic.zip', 'bootpic_hdmi.zip'), ('bootvideo.mp4', 'bootvideo.mp4')):
                     ref = Path(__file__).resolve().parents[2] / 'prebuilt/graphic' / src_name
                     require(filecmp.cmp(extract('etc/graphic/' + name), ref, shallow=False), name)
+            else:
+                ref = Path(__file__).resolve().parents[2] / 'overlays/lcd2/bootpic.zip'
+                require(filecmp.cmp(extract('etc/graphic/bootpic.zip'), ref, shallow=False), 'bootpic.zip')
             for expected in (HDMI_PARAMS if hdmi else LCD2_PARAMS):
                 prefix = expected.split('=')[0] + '='
                 require([p for p in params if p.startswith(prefix)] == [expected], expected)

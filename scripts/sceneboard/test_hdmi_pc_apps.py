@@ -73,15 +73,13 @@ class HdmiPcAppsTest(unittest.TestCase):
             self.assertEqual('com.ohos.smartperf' in bundles, not hdmi)
             self.assertEqual(any(i['bundleName'] == 'com.ohos.smartperf' for i in items), not hdmi)
 
-    def test_manifest_keeps_lcd2_unchanged_and_overrides_hdmi(self):
+    def test_manifest_unifies_pc_apps_on_lcd2_and_hdmi(self):
         lcd2 = {b: v for b, v, _, _ in manifest(hdmi=False)}
         hdmi = {b: v for b, v, _, _ in manifest(hdmi=True)}
-        self.assertEqual(lcd2['com.ohos.browser'], '10000001')
-        self.assertEqual(lcd2['com.ohos.calculator'], '180000117')
-        self.assertEqual(lcd2['com.example.kikakeyboard'], '1001013')
-        self.assertEqual(hdmi['com.ohos.browser'], '10000002')
-        self.assertEqual(hdmi['com.ohos.calculator'], '180000118')
-        self.assertEqual(hdmi['com.example.kikakeyboard'], '1001014')
+        for m in (lcd2, hdmi):
+            self.assertEqual(m['com.ohos.browser'], '10000002')
+            self.assertEqual(m['com.ohos.calculator'], '180000118')
+            self.assertEqual(m['com.example.kikakeyboard'], '1001014')
 
     def test_hardkey_patch_avoids_duplicate_english_input(self):
         patch_text = (Path(__file__).parent / 'ime/hardkey.patch').read_text()

@@ -65,10 +65,10 @@ index afdaea9167..63a4e722b4 100644
    source = "data/bootpic.zip"
 diff --git a/frameworks/bootanimation/src/hdmi_mode_transition.cpp b/frameworks/bootanimation/src/hdmi_mode_transition.cpp
 new file mode 100644
-index 0000000000..ae1f7abb72
+index 0000000000..bb383d9493
 --- /dev/null
 +++ b/frameworks/bootanimation/src/hdmi_mode_transition.cpp
-@@ -0,0 +1,451 @@
+@@ -0,0 +1,458 @@
 +// SPDX-License-Identifier: Apache-2.0
 +#include <algorithm>
 +#include <atomic>
@@ -208,6 +208,13 @@ index 0000000000..ae1f7abb72
 +    auto mode = rs.GetScreenActiveMode(id);
 +    float w = mode.GetScreenWidth();
 +    float h = mode.GetScreenHeight();
++    // AttachToDisplay uses logical coordinates. The LCD2 panel is mounted
++    // sideways, and the display node already handles the physical rotation.
++    if (w == 800 && h == 1280 &&
++        OHOS::system::GetParameter("const.window.screen.scan_type", "") == "1" &&
++        OHOS::system::GetParameter("const.window.phyrotation.offset", "") == "90") {
++        std::swap(w, h);
++    }
 +    auto director = RSUIDirector::Create(nullptr);
 +    auto ctx = director ? director->GetRSUIContext() : nullptr;
 +    if (!ctx || w <= 0 || h <= 0) {

@@ -41,20 +41,25 @@ def assemble(root, target, fresh=None, *, hdmi=False, node_id=None):
     verify(root, fresh)
     files = Path(__file__).with_name('lcd2_files.txt').read_text().splitlines()
     require(len(files) == len(set(files)) == 52, 'LCD2 manifest')
-    graphics = {}
+    files.extend(['/system/etc/param/ohos.para.dac',
+                  '/system/lib64/libmmi-server.z.so',
+                  '/system/lib64/platformsdk/libEGL.so',
+                  '/system/bin/hdmi_mode_transition',
+                  '/system/etc/init/hdmi_mode_transition.cfg'])
+    repo_root = Path(__file__).resolve().parents[2]
     if hdmi:
-        graphic_dir = Path(__file__).resolve().parents[2] / 'prebuilt/graphic'
+        graphic_dir = repo_root / 'prebuilt/graphic'
         graphics = {
             'bootpic.zip': graphic_dir / 'bootpic_hdmi.zip',
             'bootvideo.mp4': graphic_dir / 'bootvideo.mp4',
         }
         files.extend('/system/etc/graphic/' + name for name in graphics)
-        files.extend(['/system/etc/param/ohos.para.dac',
-                      '/system/lib64/libmmi-server.z.so',
-                      '/system/lib64/platformsdk/libEGL.so',
-                      '/system/bin/hdmi_mode_transition',
-                      '/system/etc/init/hdmi_mode_transition.cfg',
-                      '/system/etc/window/resources/display_manager_config.xml'])
+        files.append('/system/etc/window/resources/display_manager_config.xml')
+    else:
+        graphics = {
+            'bootpic.zip': repo_root / 'overlays/lcd2/bootpic.zip',
+        }
+        files.append('/system/etc/graphic/bootpic.zip')
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         work = Path(tmp).resolve()
         img = work / 'trial.img'
@@ -96,8 +101,7 @@ def assemble(root, target, fresh=None, *, hdmi=False, node_id=None):
         dirs = entries(app)
         current = {d + '/' + f for d in dirs for f in entries(app + d) if f.endswith('.hap')}
         modules = dict(sources(root))
-        if hdmi:
-            modules.update(hdmi_pc_apps.artifacts(root))
+        modules.update(hdmi_pc_apps.artifacts(root))
         remove = app_changes(current, set(modules), hdmi=hdmi)
         for rel in sorted(remove):
             commands.append('rm ' + app + rel)
@@ -130,12 +134,11 @@ def assemble(root, target, fresh=None, *, hdmi=False, node_id=None):
             'libscene_session_manager.z.so': 'window/window_manager',
             'libscreen_session_manager.z.so': 'window/window_manager',
             'libscreen_session_manager_client.z.so': 'window/window_manager',
+            'libwm.z.so': 'window/window_manager',
+            'libmmi-server.z.so': 'multimodalinput/input',
+            'libEGL.so': 'graphic/graphic_2d',
+            'hdmi_mode_transition': 'graphic/graphic_2d',
         }
-        if hdmi:
-            rebuilt['libwm.z.so'] = 'window/window_manager'
-            rebuilt['libmmi-server.z.so'] = 'multimodalinput/input'
-            rebuilt['libEGL.so'] = 'graphic/graphic_2d'
-            rebuilt['hdmi_mode_transition'] = 'graphic/graphic_2d'
         for path in files:
             name = Path(path).name
             dest = work / name
@@ -157,16 +160,15 @@ def assemble(root, target, fresh=None, *, hdmi=False, node_id=None):
                 decor = '<decor enable="true"></decor>'
                 require(xml.count(decor) == 1, 'unexpected classic decor configuration')
                 xml = xml.replace(decor, '<decor enable="true"><supportedMode>floating split pip fb</supportedMode></decor>')
-                if hdmi:
-                    float_cr = '<float>off</float>'
-                    require(xml.count(float_cr) == 1, 'unexpected floating cornerRadius configuration')
-                    xml = xml.replace(float_cr, '<float>defaultCornerRadiusL</float>', 1)
+                float_cr = '<float>off</float>'
+                require(xml.count(float_cr) == 1, 'unexpected floating cornerRadius configuration')
+                xml = xml.replace(float_cr, '<float>defaultCornerRadiusL</float>', 1)
                 dest.write_text(xml.replace('<Configs>', '<Configs>\n    <rotationMode>screenRotation</rotationMode>'))
             elif name == 'SceneBoard.hap':
                 shutil.copyfile(source_hap.artifact(root, hdmi=hdmi), dest)
             elif name not in POLICY:
                 extract(fresh, path, dest)
-            if name == 'ohos.para.dac' and hdmi:
+            if name == 'ohos.para.dac':
                 dac_lines = [l for l in dest.read_text().splitlines() if not l.startswith('persist.sceneboard.')]
                 dest.write_text('\n'.join(dac_lines + [HDMI_DAC_RULE]) + '\n')
             if name == 'display_manager_config.xml' and hdmi:
@@ -178,10 +180,9 @@ def assemble(root, target, fresh=None, *, hdmi=False, node_id=None):
                 require(cfg.count('com.ohos.systemui') == 2, 'unexpected screen capture dialog')
                 cfg = (cfg.replace('com.ohos.systemui.dialog', 'com.ohos.sceneboard.systemdialog')
                           .replace('com.ohos.systemui', 'com.ohos.sceneboard'))
-                if hdmi:
-                    require(cfg.count('com.ohos.screenshot') == 2, 'unexpected screen recorder bundle')
-                    cfg = (cfg.replace('com.ohos.screenshot.DialogAbility', 'com.ohos.screenrecorder.DialogAbility')
-                              .replace('com.ohos.screenshot', 'com.ohos.screenrecorder'))
+                require(cfg.count('com.ohos.screenshot') == 2, 'unexpected screen recorder bundle')
+                cfg = (cfg.replace('com.ohos.screenshot.DialogAbility', 'com.ohos.screenrecorder.DialogAbility')
+                          .replace('com.ohos.screenshot', 'com.ohos.screenrecorder'))
                 dest.write_text(cfg)
             if name == 'foundation.json':
                 # SceneBoard publishes SA 4606 when its client connects.
@@ -199,8 +200,7 @@ def assemble(root, target, fresh=None, *, hdmi=False, node_id=None):
             mode = {'appfwk.para': '0100500', 'ohos.para': '0100500', 'write_updater': '0100755', 'hdmi_mode_transition': '0100755'}.get(name, '0100644')
             commands += [f'write {name} {path}', f'set_inode_field {path} mode {mode}']
         commands.append('set_inode_field /system/bin/write_updater gid 2000')
-        if hdmi:
-            commands.append('set_inode_field /system/bin/hdmi_mode_transition gid 2000')
+        commands.append('set_inode_field /system/bin/hdmi_mode_transition gid 2000')
         subprocess.run(['debugfs', '-w', '-f', '-', img], cwd=work, text=True,
                        input='\n'.join(commands) + '\n', check=True)
         for path in files:

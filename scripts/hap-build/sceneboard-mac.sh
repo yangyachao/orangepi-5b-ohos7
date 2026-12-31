@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build in an isolated directory. No changes to the system SDK or the board.
 set -euo pipefail
-[[ $# == 1 || ( $# == 2 && ( $2 == --upstream || $2 == --hdmi-pc ) ) ]] || { echo "Usage: $0 NEW_DIRECTORY [--upstream|--hdmi-pc]" >&2; exit 2; }
+[[ $# == 1 || ( $# == 2 && ( $2 == --upstream || $2 == --hdmi-pc || $2 == --lcd2-pc ) ) ]] || { echo "Usage: $0 NEW_DIRECTORY [--upstream|--hdmi-pc|--lcd2-pc]" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd -P)
 repo=$(cd "$here/../.." && pwd -P)
 host=${BUILD_HOST:?Set BUILD_HOST to the SSH host of your OpenHarmony build machine}
@@ -30,8 +30,11 @@ if [[ ${2:-} != --upstream ]]; then
     patch="$repo/patches/06_sceneboard/window_scene_board.patch"
     GIT_CEILING_DIRECTORIES="$base" git apply "$patch"
     GIT_CEILING_DIRECTORIES="$base" git apply --reverse --check "$patch"
-    if [[ ${2:-} == --hdmi-pc ]]; then
+    if [[ ${2:-} == --hdmi-pc || ${2:-} == --lcd2-pc ]]; then
         GIT_CEILING_DIRECTORIES="$base" git apply "$repo/patches/06_sceneboard/hdmi_pc.patch"
+    fi
+    if [[ ${2:-} == --lcd2-pc ]]; then
+        GIT_CEILING_DIRECTORIES="$base" git apply "$repo/patches/06_sceneboard/lcd2_pc_rotation.patch"
     fi
     grep -q 'defaultScreenOrientation: number = 1;' staticcommon/basecommon/windowscene/src/main/ets/screen/session/SCBScreenSession.ts
 fi
@@ -55,7 +58,7 @@ echo "sdk.dir=$OHOS_SDK_HOME" >local.properties
 ohpm install
 hvigorw --no-daemon --mode module -p product=default -p buildMode=release -p module=phone_sceneboard@default assembleHap
 out_product=phone
-if [[ ${2:-} == --hdmi-pc ]]; then
+if [[ ${2:-} == --hdmi-pc || ${2:-} == --lcd2-pc ]]; then
     out_product=pad
 fi
 cp "product/$out_product/build/default/outputs/default/phone_sceneboard-default-unsigned.hap" "$base/SceneBoard-unsigned.hap"

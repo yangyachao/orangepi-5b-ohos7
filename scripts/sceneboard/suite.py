@@ -82,7 +82,7 @@ def sources(root):
     yield 'com.kaiquan.lcd2.toggles/TabletToggles.hap', overlay
     # The upstream SceneBoard directory has no dedicated keyboard.
     ime = Path(__file__).parent / 'ime/kikaInput.hap'
-    if hashlib.sha256(ime.read_bytes()).hexdigest() != '40ee9f5515195aec6c7f2470b56fd23405d7e468f1df9d97943a97c2f4cece78':
+    if hashlib.sha256(ime.read_bytes()).hexdigest() != '606320f9f58ecb0f53f826ccc9b57a954567da71c9862332a9b03d562d1a6bbd':
         raise ValueError('Unexpected tablet keyboard')
     yield 'com.example.kikakeyboard/SCB-kikaInput.hap', ime
 

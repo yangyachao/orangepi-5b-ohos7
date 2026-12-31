@@ -1,4 +1,4 @@
-"""Validate HDMI mode-switch transition init config, patch safety, and HDMI-only gating."""
+"""Validate mode transition init, display geometry and packaging for LCD2 and HDMI."""
 import json
 from pathlib import Path
 import unittest
@@ -20,7 +20,7 @@ class ModeTransitionTest(unittest.TestCase):
         self.assertEqual(service['disabled'], 1)
         self.assertEqual(service['once'], 1)
 
-    def test_patch_keeps_lcd2_uninstalled_and_has_timeout_and_pixel_ready_gate(self):
+    def test_transition_is_packaged_explicitly_and_has_timeout_and_pixel_ready_gate(self):
         repo = Path(__file__).resolve().parents[2]
         patch = (repo / 'patches/06_sceneboard/hdmi_mode_transition.patch').read_text()
         self.assertIn('ohos_executable("hdmi_mode_transition")', patch)
@@ -30,7 +30,19 @@ class ModeTransitionTest(unittest.TestCase):
         self.assertIn('TakeSurfaceCapture', patch)
         self.assertIn('DetachToDisplay', patch)
 
-    def test_compose_and_readback_gate_transition_to_hdmi_only(self):
+    def test_lcd2_uses_landscape_bounds_before_surface_and_icon_layout(self):
+        repo = Path(__file__).resolve().parents[2]
+        patch = (repo / 'patches/06_sceneboard/hdmi_mode_transition.patch').read_text()
+        geometry = patch[patch.index('float w = mode.GetScreenWidth()'):patch.index('auto director =')]
+        self.assertIn('w == 800 && h == 1280 &&', geometry)
+        self.assertIn('GetParameter("const.window.screen.scan_type", "") == "1" &&', geometry)
+        self.assertIn('GetParameter("const.window.phyrotation.offset", "") == "90"', geometry)
+        self.assertIn('std::swap(w, h);', geometry)
+        for use in ('surface->SetBounds(0, 0, w, h)', 'surface->SetFrame(0, 0, w, h)',
+                    'sky->BeginRecording(w, h)', 'cx = w * 0.5f', 'cy = h * 0.5f'):
+            self.assertGreater(patch.index(use), patch.index('std::swap(w, h);'))
+
+    def test_compose_and_readback_include_transition_for_both_profiles(self):
         here = Path(__file__).parent
         lcd2_files = (here / 'lcd2_files.txt').read_text().splitlines()
         self.assertNotIn('/system/bin/hdmi_mode_transition', lcd2_files)

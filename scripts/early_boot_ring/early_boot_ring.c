@@ -15,7 +15,6 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "early_boot_logo.h"
 #include "early_boot_logo_4k.h"
 
 static volatile sig_atomic_t g_stop = 0;
@@ -85,6 +84,47 @@ static uint8_t *decode_rle_rgb(const uint8_t *rle, size_t rle_len, int w, int h)
         }
     }
     return buf;
+}
+
+static inline void sample_area(const uint8_t *img, int w, int h,
+                               float x0f, float y0f, float x1f, float y1f,
+                               uint8_t *or_, uint8_t *og_, uint8_t *ob_)
+{
+    float total_area = (x1f - x0f) * (y1f - y0f);
+    if (total_area <= 0.0f) {
+        *or_ = *og_ = *ob_ = 0;
+        return;
+    }
+    int ix0 = (int)floorf(x0f);
+    int iy0 = (int)floorf(y0f);
+    int ix1 = (int)ceilf(x1f) - 1;
+    int iy1 = (int)ceilf(y1f) - 1;
+    if (ix0 < 0) ix0 = 0;
+    if (iy0 < 0) iy0 = 0;
+    if (ix1 >= w) ix1 = w - 1;
+    if (iy1 >= h) iy1 = h - 1;
+    float sr = 0.0f, sg = 0.0f, sb = 0.0f;
+    for (int iy = iy0; iy <= iy1; iy++) {
+        float y_lo = (float)iy > y0f ? (float)iy : y0f;
+        float y_hi = (float)(iy + 1) < y1f ? (float)(iy + 1) : y1f;
+        float wy = y_hi - y_lo;
+        if (wy <= 0.0f) continue;
+        const uint8_t *row = img + (size_t)iy * (size_t)w * 3;
+        for (int ix = ix0; ix <= ix1; ix++) {
+            float x_lo = (float)ix > x0f ? (float)ix : x0f;
+            float x_hi = (float)(ix + 1) < x1f ? (float)(ix + 1) : x1f;
+            float wx = x_hi - x_lo;
+            if (wx <= 0.0f) continue;
+            float area = wx * wy;
+            sr += (float)row[(size_t)ix * 3 + 0] * area;
+            sg += (float)row[(size_t)ix * 3 + 1] * area;
+            sb += (float)row[(size_t)ix * 3 + 2] * area;
+        }
+    }
+    float inv_area = 1.0f / total_area;
+    *or_ = (uint8_t)clampf(sr * inv_area + 0.5f, 0.0f, 255.0f);
+    *og_ = (uint8_t)clampf(sg * inv_area + 0.5f, 0.0f, 255.0f);
+    *ob_ = (uint8_t)clampf(sb * inv_area + 0.5f, 0.0f, 255.0f);
 }
 
 static inline void sample_bilinear(const uint8_t *img, int w, int h, float sx, float sy,
@@ -159,109 +199,119 @@ int main(void)
         }
     }
 
-    if (portrait) {
-        // LCD2 portrait path: keep 800x800 rotated logo layout 100% unchanged
-        uint8_t *logo = decode_rle_rgb(g_logo_rle, LOGO_RLE_LEN, LOGO_W, LOGO_H);
-        if (!logo) {
-            munmap(fb, fb_size);
-            close(fd);
-            return 0;
-        }
-        for (int fy = off_y; fy < off_y + real; fy++) {
-            uint32_t *row = (uint32_t *)(fb + (size_t)fy * finfo.line_length);
-            for (int fx = off_x; fx < off_x + real; fx++) {
-                int v = (fx * 800) / real;
-                int u = 799 - ((fy - off_y) * 800) / real;
-                if (u >= LOGO_X0 && u < LOGO_X0 + LOGO_W && v >= LOGO_Y0 && v < LOGO_Y0 + LOGO_H) {
-                    size_t idx = ((size_t)(v - LOGO_Y0) * LOGO_W + (size_t)(u - LOGO_X0)) * 3;
-                    uint8_t r = logo[idx + 0];
-                    uint8_t g = logo[idx + 1];
-                    uint8_t b = logo[idx + 2];
-                    if (r | g | b) {
-                        row[fx] = pack_rgb(&vinfo, r, g, b);
-                    }
-                }
-            }
-        }
-        free(logo);
-    } else {
-        // HDMI landscape path: native 2560x2560 4K master logo (1:1 blit on 3840x2560, bilinear otherwise)
-        uint8_t *logo4k = decode_rle_rgb(g_logo4k_rle, LOGO4K_RLE_LEN, LOGO4K_W, LOGO4K_H);
-        if (!logo4k) {
-            munmap(fb, fb_size);
-            close(fd);
-            return 0;
-        }
-        if (real == LOGO4K_SQ_SIZE) {
-            for (int ly = 0; ly < LOGO4K_H; ly++) {
-                int fy = LOGO4K_Y0 + ly;
-                if (fy < 0 || fy >= (int)vinfo.yres) continue;
-                uint32_t *row = (uint32_t *)(fb + (size_t)fy * finfo.line_length);
-                const uint8_t *src = logo4k + (size_t)ly * LOGO4K_W * 3;
-                for (int lx = 0; lx < LOGO4K_W; lx++) {
-                    int fx = off_x + LOGO4K_X0 + lx;
-                    if (fx < 0 || fx >= (int)vinfo.xres) continue;
-                    uint8_t r = src[lx * 3 + 0];
-                    uint8_t g = src[lx * 3 + 1];
-                    uint8_t b = src[lx * 3 + 2];
-                    if (r | g | b) {
-                        row[fx] = pack_rgb(&vinfo, r, g, b);
-                    }
-                }
-            }
-        } else {
-            const float inv = (float)LOGO4K_SQ_SIZE / (float)real;
-            int dy0 = (int)((float)LOGO4K_Y0 / inv) - 1;
-            int dy1 = (int)((float)(LOGO4K_Y0 + LOGO4K_H) / inv) + 1;
-            int dx0 = off_x + (int)((float)LOGO4K_X0 / inv) - 1;
-            int dx1 = off_x + (int)((float)(LOGO4K_X0 + LOGO4K_W) / inv) + 1;
-            if (dy0 < 0) dy0 = 0;
-            if (dx0 < 0) dx0 = 0;
-            if (dy1 >= (int)vinfo.yres) dy1 = (int)vinfo.yres - 1;
-            if (dx1 >= (int)vinfo.xres) dx1 = (int)vinfo.xres - 1;
-            for (int fy = dy0; fy <= dy1; fy++) {
-                float sy = ((float)fy + 0.5f) * inv - 0.5f - (float)LOGO4K_Y0;
-                if (sy < 0.0f || sy >= (float)(LOGO4K_H - 1)) continue;
-                uint32_t *row = (uint32_t *)(fb + (size_t)fy * finfo.line_length);
-                for (int fx = dx0; fx <= dx1; fx++) {
-                    float sx = ((float)(fx - off_x) + 0.5f) * inv - 0.5f - (float)LOGO4K_X0;
-                    if (sx < 0.0f || sx >= (float)(LOGO4K_W - 1)) continue;
-                    uint8_t r, g, b;
-                    sample_bilinear(logo4k, LOGO4K_W, LOGO4K_H, sx, sy, &r, &g, &b);
-                    if (r | g | b) {
-                        row[fx] = pack_rgb(&vinfo, r, g, b);
-                    }
-                }
-            }
-        }
-        free(logo4k);
+    // Decode unified 2560x2560 4K master logo for both portrait (LCD2, 90° CCW) and landscape (HDMI)
+    uint8_t *logo4k = decode_rle_rgb(g_logo4k_rle, LOGO4K_RLE_LEN, LOGO4K_W, LOGO4K_H);
+    if (!logo4k) {
+        munmap(fb, fb_size);
+        close(fd);
+        return 0;
     }
+
+    const float inv = (float)LOGO4K_SQ_SIZE / (float)real;
+    if (portrait) {
+        // LCD2 portrait path: 90° CCW mapping from 2560x2560 master with area-averaged downsampling
+        int dx0 = (int)((float)LOGO4K_Y0 / inv) - 1;
+        int dx1 = (int)((float)(LOGO4K_Y0 + LOGO4K_H) / inv) + 1;
+        int dy0 = off_y + (int)((float)(LOGO4K_SQ_SIZE - (LOGO4K_X0 + LOGO4K_W)) / inv) - 1;
+        int dy1 = off_y + (int)((float)(LOGO4K_SQ_SIZE - LOGO4K_X0) / inv) + 1;
+        if (dx0 < 0) dx0 = 0;
+        if (dy0 < off_y) dy0 = off_y;
+        if (dx1 >= (int)vinfo.xres) dx1 = (int)vinfo.xres - 1;
+        if (dy1 >= off_y + real) dy1 = off_y + real - 1;
+        for (int fy = dy0; fy <= dy1; fy++) {
+            float u0 = (float)LOGO4K_SQ_SIZE - (float)(fy - off_y + 1) * inv - (float)LOGO4K_X0;
+            float u1 = (float)LOGO4K_SQ_SIZE - (float)(fy - off_y) * inv - (float)LOGO4K_X0;
+            if (u1 <= 0.0f || u0 >= (float)LOGO4K_W) continue;
+            uint32_t *row = (uint32_t *)(fb + (size_t)fy * finfo.line_length);
+            for (int fx = dx0; fx <= dx1; fx++) {
+                float v0 = (float)fx * inv - (float)LOGO4K_Y0;
+                float v1 = (float)(fx + 1) * inv - (float)LOGO4K_Y0;
+                if (v1 <= 0.0f || v0 >= (float)LOGO4K_H) continue;
+                uint8_t r, g, b;
+                if (inv > 1.0f) {
+                    sample_area(logo4k, LOGO4K_W, LOGO4K_H, u0, v0, u1, v1, &r, &g, &b);
+                } else {
+                    sample_bilinear(logo4k, LOGO4K_W, LOGO4K_H, 0.5f * (u0 + u1) - 0.5f, 0.5f * (v0 + v1) - 0.5f, &r, &g, &b);
+                }
+                if (r | g | b) {
+                    row[fx] = pack_rgb(&vinfo, r, g, b);
+                }
+            }
+        }
+    } else if (real == LOGO4K_SQ_SIZE) {
+        for (int ly = 0; ly < LOGO4K_H; ly++) {
+            int fy = LOGO4K_Y0 + ly;
+            if (fy < 0 || fy >= (int)vinfo.yres) continue;
+            uint32_t *row = (uint32_t *)(fb + (size_t)fy * finfo.line_length);
+            const uint8_t *src = logo4k + (size_t)ly * LOGO4K_W * 3;
+            for (int lx = 0; lx < LOGO4K_W; lx++) {
+                int fx = off_x + LOGO4K_X0 + lx;
+                if (fx < 0 || fx >= (int)vinfo.xres) continue;
+                uint8_t r = src[lx * 3 + 0];
+                uint8_t g = src[lx * 3 + 1];
+                uint8_t b = src[lx * 3 + 2];
+                if (r | g | b) {
+                    row[fx] = pack_rgb(&vinfo, r, g, b);
+                }
+            }
+        }
+    } else {
+        int dy0 = (int)((float)LOGO4K_Y0 / inv) - 1;
+        int dy1 = (int)((float)(LOGO4K_Y0 + LOGO4K_H) / inv) + 1;
+        int dx0 = off_x + (int)((float)LOGO4K_X0 / inv) - 1;
+        int dx1 = off_x + (int)((float)(LOGO4K_X0 + LOGO4K_W) / inv) + 1;
+        if (dy0 < 0) dy0 = 0;
+        if (dx0 < 0) dx0 = 0;
+        if (dy1 >= (int)vinfo.yres) dy1 = (int)vinfo.yres - 1;
+        if (dx1 >= (int)vinfo.xres) dx1 = (int)vinfo.xres - 1;
+        for (int fy = dy0; fy <= dy1; fy++) {
+            float sy0 = (float)fy * inv - (float)LOGO4K_Y0;
+            float sy1 = (float)(fy + 1) * inv - (float)LOGO4K_Y0;
+            if (sy1 <= 0.0f || sy0 >= (float)LOGO4K_H) continue;
+            uint32_t *row = (uint32_t *)(fb + (size_t)fy * finfo.line_length);
+            for (int fx = dx0; fx <= dx1; fx++) {
+                float sx0 = (float)(fx - off_x) * inv - (float)LOGO4K_X0;
+                float sx1 = (float)(fx - off_x + 1) * inv - (float)LOGO4K_X0;
+                if (sx1 <= 0.0f || sx0 >= (float)LOGO4K_W) continue;
+                uint8_t r, g, b;
+                if (inv > 1.0f) {
+                    sample_area(logo4k, LOGO4K_W, LOGO4K_H, sx0, sy0, sx1, sy1, &r, &g, &b);
+                } else {
+                    sample_bilinear(logo4k, LOGO4K_W, LOGO4K_H, 0.5f * (sx0 + sx1) - 0.5f, 0.5f * (sy0 + sy1) - 0.5f, &r, &g, &b);
+                }
+                if (r | g | b) {
+                    row[fx] = pack_rgb(&vinfo, r, g, b);
+                }
+            }
+        }
+    }
+    free(logo4k);
     ioctl(fd, FBIOPAN_DISPLAY, &vinfo);
 
-    // Ring geometry matches BootPicturePlayer exact coordinates in each mode
-    const float SQ = portrait ? 800.0f : (float)LOGO4K_SQ_SIZE;
-    const float CX = portrait ? 400.0f : 1280.0f;
-    const float CY = portrait ? 585.0f : 1738.0f;
-    const float R = portrait ? 26.0f : 64.0f;
-    const float HW = portrait ? 2.3f : 5.25f;
-    const float HALF_BOX = portrait ? 44.0f : 90.0f;
+    // Unified concentric rounded-cap ring geometry matching BootPicturePlayer in both portrait and landscape
+    const float SQ = (float)LOGO4K_SQ_SIZE;
+    const float CX = 1280.0f;
+    const float CY = 1738.0f;
+    const float R = 64.0f;
+    const float HW = 5.25f;
+    const float HALF_BOX = 90.0f;
     const float ARC_SPAN = 235.0f;
-    const float AA_HALF = portrait ? 0.7f : 0.75f;
-    const float TRACK_R = portrait ? 36.0f : 34.0f;
-    const float TRACK_G = portrait ? 48.0f : 46.0f;
-    const float TRACK_B = portrait ? 66.0f : 64.0f;
+    const float AA_HALF = 0.75f * (SQ / (float)real);
+    const float TRACK_R = 34.0f;
+    const float TRACK_G = 46.0f;
+    const float TRACK_B = 64.0f;
 
     int rx0, rx1, ry0, ry1;
     if (portrait) {
-        rx0 = (int)((CY - HALF_BOX) * real / SQ);
-        rx1 = (int)((CY + HALF_BOX) * real / SQ);
-        ry0 = off_y + (int)((799.0f - (CX + HALF_BOX)) * real / SQ);
-        ry1 = off_y + (int)((799.0f - (CX - HALF_BOX)) * real / SQ);
+        rx0 = (int)((CY - HALF_BOX) * real / SQ) - 1;
+        rx1 = (int)((CY + HALF_BOX) * real / SQ) + 1;
+        ry0 = off_y + (int)((SQ - (CX + HALF_BOX)) * real / SQ) - 1;
+        ry1 = off_y + (int)((SQ - (CX - HALF_BOX)) * real / SQ) + 1;
     } else {
-        rx0 = off_x + (int)((CX - HALF_BOX) * real / SQ);
-        rx1 = off_x + (int)((CX + HALF_BOX) * real / SQ);
-        ry0 = (int)((CY - HALF_BOX) * real / SQ);
-        ry1 = (int)((CY + HALF_BOX) * real / SQ);
+        rx0 = off_x + (int)((CX - HALF_BOX) * real / SQ) - 1;
+        rx1 = off_x + (int)((CX + HALF_BOX) * real / SQ) + 1;
+        ry0 = (int)((CY - HALF_BOX) * real / SQ) - 1;
+        ry1 = (int)((CY + HALF_BOX) * real / SQ) + 1;
     }
     if (rx0 < 0) rx0 = 0;
     if (ry0 < 0) ry0 = 0;
@@ -290,8 +340,8 @@ int main(void)
             for (int fx = rx0; fx <= rx1; fx++) {
                 float u, v;
                 if (portrait) {
-                    v = ((float)fx * SQ) / (float)real;
-                    u = 799.0f - ((float)(fy - off_y) * SQ) / (float)real;
+                    v = (((float)fx + 0.5f) * SQ) / (float)real;
+                    u = SQ - (((float)(fy - off_y) + 0.5f) * SQ) / (float)real;
                 } else {
                     u = (((float)(fx - off_x) + 0.5f) * SQ) / (float)real;
                     v = (((float)fy + 0.5f) * SQ) / (float)real;
@@ -301,13 +351,10 @@ int main(void)
                 float dist = sqrtf(dx * dx + dy * dy);
                 float edge = fabsf(dist - R);
                 float cov = clampf((HW + AA_HALF - edge) / (2.0f * AA_HALF), 0.0f, 1.0f);
-                float cap_cov = 0.0f;
-                if (!portrait) {
-                    float hdx = dx - hx;
-                    float hdy = dy - hy;
-                    float hdist = sqrtf(hdx * hdx + hdy * hdy);
-                    cap_cov = clampf((HW + AA_HALF - hdist) / (2.0f * AA_HALF), 0.0f, 1.0f);
-                }
+                float hdx = dx - hx;
+                float hdy = dy - hy;
+                float hdist = sqrtf(hdx * hdx + hdy * hdy);
+                float cap_cov = clampf((HW + AA_HALF - hdist) / (2.0f * AA_HALF), 0.0f, 1.0f);
                 float final_cov = cov > cap_cov ? cov : cap_cov;
                 if (final_cov <= 0.0f) {
                     row[fx] = black_px;

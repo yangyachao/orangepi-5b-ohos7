@@ -19,14 +19,12 @@ class EglSwapFinishTest(unittest.TestCase):
         setup = (repo / 'scripts/setup.sh').read_text()
         self.assertIn('apply_patch "foundation/graphic/graphic_2d" "$REPO_ROOT/patches/06_sceneboard/egl_swap_finish.patch"', setup)
 
-    def test_compose_and_readback_gate_libegl_to_hdmi_only(self):
+    def test_compose_and_readback_include_libegl(self):
         here = Path(__file__).parent
-        lcd2_files = (here / 'lcd2_files.txt').read_text().splitlines()
-        self.assertNotIn('/system/lib64/platformsdk/libEGL.so', lcd2_files)
         compose = (here / 'compose_lcd2.py').read_text()
         readback = (here / 'readback.py').read_text()
         self.assertIn("'/system/lib64/platformsdk/libEGL.so'", compose)
-        self.assertIn("rebuilt['libEGL.so'] = 'graphic/graphic_2d'", compose)
+        self.assertIn("'libEGL.so': 'graphic/graphic_2d'", compose)
         self.assertIn("extract('lib64/platformsdk/libEGL.so')", readback)
 
 

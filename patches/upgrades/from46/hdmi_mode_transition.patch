@@ -1,0 +1,14 @@
+--- a/frameworks/bootanimation/src/hdmi_mode_transition.cpp
++++ b/frameworks/bootanimation/src/hdmi_mode_transition.cpp
+@@ -138,4 +138,11 @@
+     float w = mode.GetScreenWidth();
+     float h = mode.GetScreenHeight();
++    // AttachToDisplay uses logical coordinates. The LCD2 panel is mounted
++    // sideways, and the display node already handles the physical rotation.
++    if (w == 800 && h == 1280 &&
++        OHOS::system::GetParameter("const.window.screen.scan_type", "") == "1" &&
++        OHOS::system::GetParameter("const.window.phyrotation.offset", "") == "90") {
++        std::swap(w, h);
++    }
+     auto director = RSUIDirector::Create(nullptr);
+     auto ctx = director ? director->GetRSUIContext() : nullptr;

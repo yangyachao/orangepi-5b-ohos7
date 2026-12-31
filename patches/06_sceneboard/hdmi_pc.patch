@@ -375,6 +375,20 @@ index f53781a..552eed7 100644
  
      this.context.area = 0;
  
+@@ -362,8 +367,12 @@ export default class MainAbility extends ServiceExtensionAbility {
+    */
+   private initRdbDir(): void {
+     let dbDir = GlobalContext.getContext()?.databaseDir;
++    if (!dbDir || dbDir.endsWith(MODULE_NAME_PHONE)) {
++      return;
++    }
+     let phoneDir = DATABASE_PATH + "/phone_sceneboard/";
+-    if (!FileUtils.isExistFs(dbDir + RDB_PATH) && FileUtils.isExistFs(phoneDir)) {
++    if (!FileUtils.isExistFs(dbDir + RDB_PATH) && FileUtils.isExistFs(phoneDir) &&
++      FileUtils.isExistFs(DATABASE_PATH + MODULE_NAME_PAD)) {
+       log.showWarn('rdb Dir rename');
+       fs.renameSync(DATABASE_PATH + MODULE_NAME_PAD, DATABASE_PATH + "/pad_sceneboard_rename");
+       fs.renameSync(DATABASE_PATH + MODULE_NAME_PHONE, DATABASE_PATH + MODULE_NAME_PAD);
 diff --git a/product/pad/src/main/module.json5 b/product/pad/src/main/module.json5
 index a363ca2..698897e 100644
 --- a/product/pad/src/main/module.json5

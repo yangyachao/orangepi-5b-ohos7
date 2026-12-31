@@ -1,0 +1,9 @@
+diff --git a/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScreen.ets b/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScreen.ets
+--- a/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScreen.ets
++++ b/product/pcbase/src/main/ets/SceneBoard/scenemanager/SCBScreen.ets
+@@ -361,3 +361,4 @@
+   private getScreenDisplayRotation(): number {
+-    return this.getScreenProperty().rotation;
++    // Include the panel mounting offset, just as the tablet root does.
++    return this.physicalScreenProperty.displayRotation;
+   }

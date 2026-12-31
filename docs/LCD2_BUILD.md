@@ -50,8 +50,9 @@ bash scripts/tests/lcd2_pack.sh
 
 ### 构建与签名
 
-- 上游为 `applications/standard/window_scene_board` 的 `5289e9d97514c8ee5dc186f7570870d33caf0b96`。沿用支持 tablet 的 `phone_sceneboard`，补丁位于 `patches/06_sceneboard/window_scene_board.patch`。6 个 ArkTS/TS 文件处理逻辑横屏、左右分屏、最近任务、旧任务方向归零及控制中心卡片排布。桌面网格和原生 DMS 继续沿用 .47。通知管理和两个主题模块仍使用原版预编译包。
-- 在 Mac 仓库根目录运行 `BUILD_HOST=ohos-builder scripts/hap-build/sceneboard-mac.sh /tmp/lcd2-build-48`，将示例中的 `ohos-builder` 换成可通过 SSH 连接的编译机地址或别名。目标目录必须不存在。加 `--upstream` 可另建未打补丁的对照包。脚本按清单从编译机导出指定提交，忽略其未提交文件。需要先在主机上同步清单里的 window_scene_board 仓库。Mac 使用 DevEco、OpenHarmony 26.0.0 SDK 和 APFS 克隆副本，导入编译机系统接口、上游 SDK 补充声明及 5 份 `oh-uni-package.json`（保持 `apiReleaseType` 为 `Beta`，与同包其余 3 个预编译 HAP 一致，避免清空 `userdata` 全量刷机时 BMS 报 `ERR_APPEXECFWK_INSTALL_RELEASETYPE_NOT_SAME` 导致 SceneBoard 未安装与 `user 100` 未激活）。原版和横屏版均编译成功。
+- LCD2 双模式的切换动画由 `/system/bin/hdmi_mode_transition` 绘制。物理模式为 800×1280、`const.window.screen.scan_type=1` 且 `const.window.phyrotation.offset=90` 时，将画布宽高交换成 1280×800，显示节点负责旋转。HDMI 沿用活动模式尺寸。修改补丁后重编 `graphic/graphic_2d/hdmi_mode_transition`，再合成并回读镜像。板上分别运行 `/system/bin/hdmi_mode_transition p` 和 `/system/bin/hdmi_mode_transition t` 可预览两个方向。实际切换用控制中心，单独写 restart 参数不会让旧桌面退出。
+- 上游为 `applications/standard/window_scene_board` 的 `5289e9d97514c8ee5dc186f7570870d33caf0b96`。双模式版从 `product/pad` 构建 `phone_sceneboard`，依次应用 `window_scene_board.patch`、`hdmi_pc.patch` 和 `lcd2_pc_rotation.patch`。最后一项仅用于 LCD2，PC 桌面根节点按平板同样的方式读取 `physicalScreenProperty.displayRotation`，将面板的 90° 安装偏移计入旋转。HDMI 继续使用 `--hdmi-pc`，不应用此补丁。6 个 ArkTS/TS 文件处理逻辑横屏、左右分屏、最近任务、旧任务方向归零及控制中心卡片排布。桌面网格和原生 DMS 继续沿用 .47。通知管理和两个主题模块仍使用原版预编译包。
+- 在 Mac 仓库根目录运行 `BUILD_HOST=ohos-builder scripts/hap-build/sceneboard-mac.sh /tmp/lcd2-build-48 --lcd2-pc`，将示例中的 `ohos-builder` 换成可通过 SSH 连接的编译机地址或别名。目标目录必须不存在。加 `--upstream` 可另建未打补丁的对照包。脚本按清单从编译机导出指定提交，忽略其未提交文件。需要先在主机上同步清单里的 window_scene_board 仓库。Mac 使用 DevEco、OpenHarmony 26.0.0 SDK 和 APFS 克隆副本，导入编译机系统接口、上游 SDK 补充声明及 5 份 `oh-uni-package.json`（保持 `apiReleaseType` 为 `Beta`，与同包其余 3 个预编译 HAP 一致，避免清空 `userdata` 全量刷机时 BMS 报 `ERR_APPEXECFWK_INSTALL_RELEASETYPE_NOT_SAME` 导致 SceneBoard 未安装与 `user 100` 未激活）。原版和横屏版均编译成功。
 - 将生成的 `SceneBoard-unsigned.hap` 传至编译机，使用下列命令签名。原版 HAP 用于核对身份、权限和 `apiReleaseType`。脚本复用原证书链及 profile，并确认签名前后所有输入文件字节一致。签名会生成 .pages.info。请保留原有签名包，先将新包写到独立目录。每次重签可能改变摘要，验签通过后更新仓库的 `scripts/sceneboard/source_hap.sha256`，并将它同步至打包工作目录。
 
 ```bash
@@ -59,7 +60,8 @@ bash scripts/tests/lcd2_pack.sh
 set -eu
 out="$HOME/ohos7/out/orangepi_5b/lcd2-sceneboard"
 stage=$(mktemp -d)
-python3 -B scripts/sceneboard/source_hap.py "$HOME/ohos7" "${IN:?}" "$stage/SceneBoard.hap"
+# 双模式使用 product/pad 的权限和组件清单。--hdmi 在此仅选择签名校验规则。
+python3 -B scripts/sceneboard/source_hap.py "$HOME/ohos7" "${IN:?}" "$stage/SceneBoard.hap" --hdmi
 mkdir -p "$out"
 if test -f "$out/SceneBoard.hap"; then cp "$out/SceneBoard.hap" "$stage/previous.hap"; fi
 install -m 0644 "$stage/SceneBoard.hap" "$out/SceneBoard.hap"
