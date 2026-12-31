@@ -1,5 +1,15 @@
 # Orange Pi 5B · HDMI SceneBoard 离线构建与验证
 
+## HDMI PC 物理键盘输入叠字与双倍退格修复（`KikaInput` v1.1.14）
+
+2026-12-31，原 Orange Pi 5B `.48` HDMI 电脑模式，3840×2560、50 Hz。仅接入 `--hdmi` 链路（`hdmi_pc_apps.py`），LCD2 保持 `1.1.13` 原样不受影响。
+
+- **根因**：上游 `KikaInput` 的 `entry/src/main/ets/model/KeyboardController.ets` 在 `inputHardKeyCode()` 中对物理按键调用 `insertText(keyValue)` 或 `processFunctionKeys()`（`deleteForward(1)` / `moveCursor()`）后返回 **`false`（未消费按键）**；OpenHarmony 7.0 的 ArkUI 与 ArkWeb 会将未消费的物理按键再处理一次，导致外接物理键盘每按一次字母/数字/空格即输出叠字（`a` → `aa`）、每按一次退格删除两个字符。
+- **修复与验证**：
+  - 新增 `scripts/sceneboard/ime/hardkey.patch`（通过 `scripts/sceneboard/ime/prepare.sh <副本路径> --hardkey` 应用，版本递增至 `1001014` / `1.1.14`）：英文模式（`!chinese`）不再重复调用 `insertText` / `processFunctionKeys`，直接返回 `false` 交由系统与应用原生处理（完整保留 `CapsLock`、`Shift+符号`、`Ctrl+C/V/A`、`Shift+方向键`）；中文拼音模式拦截 `a-z` / 退格 / 空格 / `1-9` 选词 / 回车 / `Esc` 并返回 `true`，在 `inputStart`/`inputStop` 清理修饰键状态。
+  - 通过 `hdmi_pc_apps.py` 保持与原包一致的证书链与 Profile 签名（SHA-256 `606320f9f58ecb0f53f826ccc9b57a954567da71c9862332a9b03d562d1a6bbd`，已写入 `scripts/sceneboard/hdmi_pc_apps.sha256`）。
+  - 实机验证：在 IWS（ArkUI `TextInput`）键入 `a b c 1 2 Shift+a Shift+2` 精确输出 `abc12A@`，单次退格精确删 1 字符为 `abc12A`；在 PC 浏览器地址栏键入 `ohos7` 精确输出 `ohos7`，全程零叠字、零新增崩溃。
+
 ## HDMI 4K 浏览器（毛玻璃 / WebGL Three.js）与高负载合成大块闪烁根治（Mali-G610 EGL 同步）
 
 2026-12-31，原 Orange Pi 5B `.48` HDMI 电脑模式，3840×2560、50 Hz。备份后原子更新 `/system/lib64/platformsdk/libEGL.so` 并重启，重启后根分区保持只读，保留用户数据，不影响 LCD2。

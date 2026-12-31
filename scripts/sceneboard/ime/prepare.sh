@@ -27,3 +27,12 @@ if ! git apply --reverse --check "$phrases" 2>/dev/null; then
   git apply --check "$phrases"
   git apply "$phrases"
 fi
+
+if [ "${2:-}" = "--hardkey" ]; then
+  hardkey="$(dirname "$patch")/hardkey.patch"
+  if git apply --check "$hardkey" 2>/dev/null; then
+    git apply "$hardkey"
+  else
+    git apply --reverse --check "$hardkey"
+  fi
+fi

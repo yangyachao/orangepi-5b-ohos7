@@ -28,6 +28,18 @@ APPS = {
         'abilities': {'CalculatorAbility'},
         'base': lambda _root: Path(__file__).parent / 'lcd2/Calc_Demo.hap',
     },
+    'keyboard': {
+        'rel': 'com.example.kikakeyboard/SCB-kikaInput.hap',
+        'file': 'SCB-kikaInput.hap',
+        'bundle': 'com.example.kikakeyboard',
+        'version_code': 1001014,
+        'module': 'entry',
+        'main_element': 'MainAbility',
+        'abilities': set(),
+        'extension_abilities': {'ServiceExtAbility'},
+        'use_default_cert': True,
+        'base': lambda _root: Path(__file__).parent / 'ime/kikaInput.hap',
+    },
 }
 
 VERSION_OVERRIDES = {spec['bundle']: str(spec['version_code']) for spec in APPS.values()}
@@ -78,6 +90,10 @@ def check_contents(app_key, candidate):
         abilities = {a['name'] for a in mod.get('abilities', [])}
         if abilities != spec['abilities']:
             raise ValueError(f'Unexpected {app_key} abilities: {abilities}')
+        if 'extension_abilities' in spec:
+            ext_abilities = {a['name'] for a in mod.get('extensionAbilities', [])}
+            if ext_abilities != spec['extension_abilities']:
+                raise ValueError(f'Unexpected {app_key} extensionAbilities: {ext_abilities}')
 
 
 def sign(root, app_key, unsigned, dest):
@@ -105,10 +121,14 @@ def sign(root, app_key, unsigned, dest):
             return cert.read_bytes(), profile.read_bytes()
 
         identity = verify(base_hap, 'base')
-        chain = re.findall(rb'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----', identity[0], re.S)
-        (folder / 'chain.pem').write_bytes(b'\n'.join(reversed(chain)) + b'\n')
+        if APPS[app_key].get('use_default_cert'):
+            cert_file = tools / 'OpenHarmonyApplication.pem'
+        else:
+            chain = re.findall(rb'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----', identity[0], re.S)
+            cert_file = folder / 'chain.pem'
+            cert_file.write_bytes(b'\n'.join(reversed(chain)) + b'\n')
         run('sign-app', '-keyAlias', 'OpenHarmony Application Release', '-signAlg', 'SHA256withECDSA',
-            '-mode', 'localSign', '-appCertFile', folder / 'chain.pem',
+            '-mode', 'localSign', '-appCertFile', cert_file,
             '-profileFile', folder / 'base.p7b', '-inFile', unsigned, '-outFile', signed,
             '-keystoreFile', tools / 'OpenHarmony.p12', '-keyPwd', pw[0], '-keystorePwd', pw[1])
         if verify(signed, 'result') != identity:

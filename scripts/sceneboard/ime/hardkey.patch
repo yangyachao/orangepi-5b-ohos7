@@ -1,0 +1,141 @@
+diff --git a/AppScope/app.json5 b/AppScope/app.json5
+index 9dfcdf0..a861d8e 100644
+--- a/AppScope/app.json5
++++ b/AppScope/app.json5
+@@ -17,8 +17,8 @@
+   "app": {
+     "bundleName": "com.example.kikakeyboard",
+     "vendor": "example",
+-    "versionCode": 1001013,
+-    "versionName": "1.1.13",
++    "versionCode": 1001014,
++    "versionName": "1.1.14",
+     "icon": "$media:app_icon",
+     "label": "$string:app_name",
+     "description" : "$string:description_application",
+diff --git a/entry/src/main/ets/model/KeyboardController.ets b/entry/src/main/ets/model/KeyboardController.ets
+index 3cab3c0..9b394fe 100644
+--- a/entry/src/main/ets/model/KeyboardController.ets
++++ b/entry/src/main/ets/model/KeyboardController.ets
+@@ -410,9 +410,13 @@ export class KeyboardController {
+       this.resizePanel();
+     });
+     InputMethodEngine.on('inputStart', (kbController: inputMethodEngine.KeyboardController, textInputClient: inputMethodEngine.InputClient) => {
++      this.keyCodes = [];
++      this.isSpecialKeyPress = false;
+       this.inputHandle.onInputStart(kbController, textInputClient);
+     })
+     InputMethodEngine.on('inputStop', () => {
++      this.keyCodes = [];
++      this.isSpecialKeyPress = false;
+       this.inputHandle.onInputStop();
+       this.onDestroy();
+       this.mContext.destroy();
+@@ -420,7 +424,7 @@ export class KeyboardController {
+ 
+     this.mKeyboardDelegate = inputMethodEngine.getKeyboardDelegate();
+     this.mKeyboardDelegate.on('keyDown', (keyEvent: inputMethodEngine.KeyEvent) => {
+-      if (this.isKeyboardShow) {
++      if (this.isKeyboardShow && !AppStorage.get<boolean>('chinese')) {
+         this.inputHandle.hideKeyboardSelf();
+       }
+       this.inputHandle.addLog(`keyDown: code = ${keyEvent.keyCode}`);
+@@ -464,53 +468,68 @@ export class KeyboardController {
+     let idx = this.keyCodes.indexOf(keyCode);
+     if (idx === -1) {
+       this.keyCodes.push(keyCode);
+-    } else {
+-      this.inputHandle.addLog(`keyCode down is intercepted: ${keyCode}}`);
+     }
+-    this.inputHandle.addLog(`onKeyDown: this.keyCodes =  ${JSON.stringify(this.keyCodes)}}`);
+-    if (this.isShiftKeyHold() && this.keyCodes.length === 2 && !this.isKeyCodeAZ(keyCode)) {
++    const hasModifier = this.keyCodes.some((c: number) =>
++      c === KeyCode.KEYCODE_CTRL_LEFT || c === KeyCode.KEYCODE_CTRL_RIGHT ||
++      c === KeyCode.KEYCODE_ALT_LEFT || c === KeyCode.KEYCODE_ALT_RIGHT ||
++      c === KeyCode.KEYCODE_META_LEFT || c === KeyCode.KEYCODE_META_RIGHT
++    );
++    if (hasModifier) {
+       this.isSpecialKeyPress = true;
+       return false;
+     }
+-    if (this.isSpecialKeyPress || keyCode === KeyCode.KEYCODE_ALT_LEFT || keyCode === KeyCode.KEYCODE_ALT_RIGHT) {
++    if (this.isSpecialKeyPress) {
+       return false;
+     }
+-    let keyValue: string = GetHardKeyValue(keyCode, this.isShiftKeyHold());
+-    if (keyValue === '') {
+-      this.inputHandle.addLog('onKeyDown: unknown keyCode');
+-      this.isSpecialKeyPress = true;
++    // In English mode let ArkUI / ArkWeb handle physical keys natively to avoid duplicate input.
++    if (!AppStorage.get<boolean>('chinese')) {
+       return false;
+     }
+-    try {
+-      return this.inputHardKeyCode(keyValue, keyCode);
+-    } catch (error) {
+-      // 方向键api需要优化
+-      this.inputHandle.addLog(`inputHardKeyCode error: ${JSON.stringify(error)}`);
+-      return false;
++    const pending = AppStorage.get<string>('spelling') ?? '';
++    if (!this.isShiftKeyHold() && this.isKeyCodeAZ(keyCode)) {
++      const keyValue: string = GetHardKeyValue(keyCode, false);
++      if (keyValue !== '') {
++        this.inputHandle.typeLetter(keyValue);
++        return true;
++      }
+     }
++    if (pending.length > 0) {
++      if (keyCode === KeyCode.KEYCODE_DEL) {
++        this.inputHandle.deleteForward(1);
++        return true;
++      }
++      if (keyCode === KeyCode.KEYCODE_SPACE) {
++        this.inputHandle.insertText(' ');
++        return true;
++      }
++      if (keyCode === KeyCode.KEYCODE_ENTER || keyCode === KeyCode.KEYCODE_NUMPAD_ENTER) {
++        this.inputHandle.sendKeyFunction();
++        return true;
++      }
++      if (keyCode === KeyCode.KEYCODE_ESCAPE) {
++        this.inputHandle.compose('');
++        return true;
++      }
++      if (keyCode >= KeyCode.KEYCODE_1 && keyCode <= KeyCode.KEYCODE_9) {
++        const candidates = AppStorage.get<string[]>('candidates') ?? [];
++        const pick = candidates[keyCode - KeyCode.KEYCODE_1];
++        if (pick) {
++          this.inputHandle.insertText(pick);
++          return true;
++        }
++      }
++    }
++    return false;
+   }
+ 
+   public onKeyUp(keyEvent: inputMethodEngine.KeyEvent): boolean {
+-    this.inputHandle.addLog('OnKeyUp: code = ' + keyEvent.keyCode);
+     let keyCode = keyEvent.keyCode;
+     let idx = this.keyCodes.indexOf(keyCode);
+     if (idx !== -1) {
+       this.keyCodes.splice(idx, 1);
+-    } else {
+-      this.inputHandle.addLog(`keyCode KeyUp is intercepted: ${keyCode}`);
+     }
+-    this.inputHandle.addLog(`OnKeyUp: this.keyCodes = ${JSON.stringify(this.keyCodes)}`);
+-
+-    if (this.isSpecialKeyPress) {
+-      let keyValue: string = GetHardKeyValue(keyCode, this.isShiftKeyHold());
+-      if (keyValue === '') {
+-        this.isSpecialKeyPress = true;
+-      }
+-      if (this.keyCodes.length === 0) {
+-        this.isSpecialKeyPress = false;
+-      }
+-      this.inputHandle.addLog(`OnKeyUp: this.isSpecialKeyPress: ${this.isSpecialKeyPress}`);
+-      return false;
++    if (this.keyCodes.length === 0) {
++      this.isSpecialKeyPress = false;
+     }
+     return false;
+   }

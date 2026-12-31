@@ -24,6 +24,8 @@ class HdmiPcAppsTest(unittest.TestCase):
         mod = dict(name=module_name or spec['module'], type='entry',
                    mainElement=spec['main_element'], deviceTypes=list(devices),
                    abilities=[dict(name=a) for a in sorted(spec['abilities'])])
+        if 'extension_abilities' in spec:
+            mod['extensionAbilities'] = [dict(name=a) for a in sorted(spec['extension_abilities'])]
         with ZipFile(path, 'w') as z:
             z.writestr('module.json', json.dumps(dict(app=app, module=mod)))
             z.writestr('ets/modules.abc', b'abc')
@@ -76,5 +78,13 @@ class HdmiPcAppsTest(unittest.TestCase):
         hdmi = {b: v for b, v, _, _ in manifest(hdmi=True)}
         self.assertEqual(lcd2['com.ohos.browser'], '10000001')
         self.assertEqual(lcd2['com.ohos.calculator'], '180000117')
+        self.assertEqual(lcd2['com.example.kikakeyboard'], '1001013')
         self.assertEqual(hdmi['com.ohos.browser'], '10000002')
         self.assertEqual(hdmi['com.ohos.calculator'], '180000118')
+        self.assertEqual(hdmi['com.example.kikakeyboard'], '1001014')
+
+    def test_hardkey_patch_avoids_duplicate_english_input(self):
+        patch_text = (Path(__file__).parent / 'ime/hardkey.patch').read_text()
+        self.assertIn('"versionCode": 1001014,', patch_text)
+        self.assertIn("if (!AppStorage.get<boolean>('chinese'))", patch_text)
+        self.assertNotIn('+    this.inputHandle.insertText(keyValue);', patch_text)
