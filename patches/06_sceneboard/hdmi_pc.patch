@@ -1222,3 +1222,37 @@ index 0000000..1111111 100644
      }
    }
  
+diff --git a/staticcommon/basecommon/windowscene/src/main/ets/common/ets/SCBSystemScene.ets b/staticcommon/basecommon/windowscene/src/main/ets/common/ets/SCBSystemScene.ets
+index 0000000..1111111
+--- a/staticcommon/basecommon/windowscene/src/main/ets/common/ets/SCBSystemScene.ets
++++ b/staticcommon/basecommon/windowscene/src/main/ets/common/ets/SCBSystemScene.ets
+@@ -374,11 +374,11 @@ export struct SCBSystemScene {
+         log.showError(`${this.systemSessionInfo.sceneName} onShadowChange: {${radius}, ${color}, ${offsetX}, ${offsetY}}, is null`);
+         return;
+       }
+-      log.showInfo(`onShadowChange: {${radius}, ${color}, ${offsetX}, ${offsetY}} systemName: ${this.sysSceneSession.name}`);
+-      this.sysSceneSession.radius = radius;
+-      this.sysSceneSession.color = color;
+-      this.sysSceneSession.offsetX = offsetX;
+-      this.sysSceneSession.offsetY = offsetY;
++      log.showInfo(`onShadowChange suppressed for UniRender dirty-region stability: systemName: ${this.sysSceneSession.name}`);
++      this.sysSceneSession.radius = 0;
++      this.sysSceneSession.color = '#00000000';
++      this.sysSceneSession.offsetX = 0;
++      this.sysSceneSession.offsetY = 0;
+     },
+ 
+     onOpacityChange: (opacity: number) => {
+@@ -547,12 +547,6 @@ export struct SCBSystemScene {
+     .backgroundColor(this.sysSceneSession?.backgroundColor)
+     .borderRadius(this.sysSceneSession?.borderRadius)
+     .backdropBlur(this.sysSceneSession?.backdropBlur, undefined, { disableSystemAdaptation: true })
+-    .shadow({
+-      radius: this.sysSceneSession?.radius,
+-      color: this.sysSceneSession?.color,
+-      offsetX: this.sysSceneSession?.offsetX,
+-      offsetY: this.sysSceneSession?.offsetY
+-    })
+     .responseRegion(this.sysSceneSession?.responseRegion)
+   }
+ 

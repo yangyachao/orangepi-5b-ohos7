@@ -1,5 +1,17 @@
 # Orange Pi 5B · HDMI SceneBoard 离线构建与验证
 
+## HDMI PC 控制中心与任务栏鼠标移动外围阴影闪烁修复
+
+2026-12-31，原 Orange Pi 5B `.48` HDMI 电脑模式，3840×2560、50 Hz。备份后原子更新 `/system/app/SceneBoard/SceneBoard.hap` 并重启，重启后根分区保持只读，保留用户数据，不影响 LCD2。
+
+- **根因**：
+  1. `RenderService` 的 `RSRenderNode::CollectAndUpdateLocalShadowRect()` 仅在 `dirtySlots_` 包含 `SHADOW` 的当帧将外扩阴影区域并入 `selfDrawRect_`，后续任意属性刷新都会把 `selfDrawRect_` 重置为窗口内框；同时 `RSSurfaceRenderNodeDrawable::CalculateVisibleDirtyRegion` 仅与 `Bounds` 生成的 `visibleRegion` 求交。实机 `RSTree` 确认 `status_bar_control_center33`（`ShadowRadius=35.1`、`dY=10`）与 `SCBSmartDock6`（`ShadowRadius=12.0`、`dY=-2`）的 `oldDirty` 均缺失外扩阴影区，导致鼠标移动或计时器触发局部脏区重绘时，外围阴影在多缓冲间反复显隐（实测录屏控制中心外围阴影闪烁 119 帧、任务栏顶部阴影闪烁 10 帧，且关闭控制中心后桌面残留灰框）。
+  2. 此前仅清理了 `SCBStatusBarWrapper.ets` 的初始阴影配置，而 `StatusBarPanelManager` 与 `SCBSmartDock` 仍通过统一底层组件 `SCBSystemScene.ets` 的 `onShadowChange` 与 `.shadow(...)` 动态施加外扩 `SURFACE_NODE` 阴影。
+- **修复与验证**：
+  - `patches/06_sceneboard/hdmi_pc.patch` 在 `staticcommon/basecommon/windowscene/src/main/ets/common/ets/SCBSystemScene.ets` 移除系统窗口节点外扩 `.shadow(...)` 并在 `onShadowChange` 清零，保留控制中心（`SCBControlPanel.ets`）、状态栏二级面板（`SCBSceneLayout.ets`）与任务栏（`DockBackgroundView.ets`）自身的清晰 `1px`/`1vp` 边框；新增单测 `scripts/sceneboard/test_system_scene_shadow.py`（全量 34 项单测与 HDMI 离线合成/69 HAP 回读均通过）。
+  - 实机验证：`RSTree` 确认 `status_bar_control_center33` 与 `SCBSmartDock6` 均为 `shadow=(None, R=None)` 且 `oldDirty == bounds`；实机在最大化白色「设置」窗口上方打开控制中心并悬停多个按钮与面板边缘，控制中心左侧/顶部外围及任务栏顶部像素差均为 **`0`（`max_diff=0`）**，关闭控制中心前后桌面像素差 **`0`**（无残留阴影框），零新增崩溃。
+  - 本次 `SceneBoard.hap` SHA-256 为 `e2899f72fd499607e8a74c37bb9dd5675e066dde81d75a903a56999f5c62950b`。
+
 ## HDMI 4K 原生无损开机 Logo 与动画清晰度升级
 
 2026-12-31，原 Orange Pi 5B `.48` HDMI 电脑模式，3840×2560、50 Hz。备份后原子更新 `/system/etc/graphic/bootpic.zip` 与 `/vendor/bin/early_boot_ring` 并重启，重启后 `/` 与 `/vendor` 均保持只读，保留用户数据，LCD2 竖屏路径完全不受影响。
@@ -200,3 +212,4 @@ bash scripts/hdmi/verify.sh "$dest"
 - 编译机 ~/opi-fix/hdmi48/focus/ 保存 original.so、fixed.so、回读文件与日志。修复库 SHA-256 为 430641e82a0a6db9390349ebc970b0cba05d742a45c2075aee99a13948e81696。原板仅替换 /system/lib64/platformsdk/libscene_session_manager.z.so，原库保留在同目录同名加 .hdmi48orig 后缀，回退可在根分区临时可写时用原库原子替换并重启。新旧库回读一致性分别通过，根分区已恢复只读。重启后通过 inode 核对 SceneBoard 加载新库。
 - 现场确认拔插后恢复出画，SceneBoard PID 保持 1857，未新增崩溃，窗口保持 3840×2560，IWS 登录页正常。软件模拟观察到 DRM disconnected → connected，但显示服务事件记录仅见开机连接，无法确认本轮实机经历与首次故障完全相同的移除和重建序列。
 - 系统合成清单增至 52 项，合成和回读均使用本次编译的窗口管理库。focus/system.img 已通过 70 个 HAP、系统回读、库逐字节比对及 e2fsck 检查。旧 candidate1/update.img 未改动，不含本修复。本次单库测试后另行封装了文首预发布包。高分辨率桌面缩放另行处理。
+
